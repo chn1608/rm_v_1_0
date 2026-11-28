@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # 开发状态 2026-11-27
 
 项目根目录为 `C:/Users/33515/Desktop/rm_v_1_0`。开发分支为 `development/v1.2`。从根目录 README 和本页恢复工作。

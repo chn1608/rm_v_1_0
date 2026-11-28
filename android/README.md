@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # chen_bot_v_1_0 Android 遥控端
 
 按《电控硬件选型与架构方案 V2.0》与固件当前状态实现：BLE 透传 + V1.0 帧协议。

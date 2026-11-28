@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # 2026-11-27 构建与验证记录
 
 ## 已编译
@@ -39,3 +42,14 @@ Flash 1 MiB，DTCM 128 KiB。本次最高约为 Flash 1.76%、DTCM 3.70%。IRQ�
 - 使用 MinGW GCC 的 C99 模拟验证，编译生产 LCD 调度逻辑及实际按键滤波器，替换 HAL/RTOS 接口。正常、LCD 初始化失败、LCD 绘制失败、ADC 初始化失败、UART 不可用五个场景均通过。覆盖五键按下与释放、心跳、串口问号查询和显示失败后的独立诊断。原三种配置的主机测试和 Python 协议向量复查通过。
 - 三页 [台架接线图](lcd-smoke-wiring.pdf) 已逐页渲染检查。该图的主控 USB-C 是唯一台架主板供电入口，转串口 VCC/3.3 V/5 V 全部留空。
 - 尚未连接探头、烧录、读取目标电压或测量屏幕与串口实物状态。上板验收条件见 [LCD 台架指南](LCD_SMOKE_GUIDE.md)。
+
+## 2026-11-28 实测/构建证据
+
+| 项 | 结果 |
+|---|---|
+| Keil 构建 | 0 错误 0 警告，Code 55492 / RO 10564 / RW 136 / ZI 22440 |
+| 主机单元测试 | 9 组用例通过（`python Tools/build.py host`） |
+| 五向键 | 实物确认可用（官方 RAW 窗口判键） |
+| CAN | MCU 节点已启动（CCDR INIT=0）；适配器仍无 ACK，待厂商工具配置 |
+| Android | APK 20.9 KB，minSdk 23 / target 33；STATUS/MOTION/SERVO 三帧与 Python 逐字节一致 |
+| 审查处置 | P0-02、P0-04、P1-09 已修；其余见 `只读审查报告_2026-11-28.MD` 批注 |

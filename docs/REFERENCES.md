@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # 参考资料审查
 
 - 本地 `hard1/hard_lib_1/MC02_data/mc02_control` 为 Apache-2.0 的项目参考快照，初始提交 `f4257af`，origin 为第三方 `rocketman123456/mc02_control`。它给出可用的 HAL、CMSIS、FreeRTOS（MIT）与 Keil 工程。示例 GPIO/主函数会拉高 PC13/14/15，TIM1 为 HAL 时基，TIM2 驱动演示调度，SPI6 用 PA5/PA7，SPI2 使用 DMA1 Stream1/2。新项目复用平台代码和 HSE 时钟思路，另写启动策略。

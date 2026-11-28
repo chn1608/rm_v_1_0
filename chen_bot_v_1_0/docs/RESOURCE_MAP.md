@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # 资源分配
 
 证据等级沿用 `docs/GPIO_MAP.md`：L0 板载固定、L1 已接线确认、L2 暂定、L3 新增/预留。

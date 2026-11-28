@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # 达妙 USB2CAN 官方上位机与资料
 
 来源：`gitee.com/kit-miao/damiao` → 子模块 `模块/通信模块/USB2CAN`

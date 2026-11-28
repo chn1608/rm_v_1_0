@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # Android 遥控端
 
 源码：仓库 `android/`；安装包：`android/chen_bot_v1_0.apk`（本机 debug key 签名，自用）。

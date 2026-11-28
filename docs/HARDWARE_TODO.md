@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # 硬件待确认与联调
 
 > 接线图：`chen_bot_v_1_0/docs/wiring_chen_bot_v1_0.pdf`（同名 `.png`）。

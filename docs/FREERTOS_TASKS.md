@@ -1,3 +1,6 @@
+> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+
 # FreeRTOS 任务与时基
 
 本地参考工程 FreeRTOS V10.3.1（MIT），使用原有 RVDS ARM_CM4F 兼容端口及硬件 FPU 上下文，链接配置是 Cortex-M7.fp.dp。SysTick 对应 RTOS 1 ms，HAL TIM6 独立 1 ms，TIM6_DAC 优先级 15。USART1 IRQ 优先级 7，不调用 FreeRTOS API。采用固定优先级且全静态分配。
