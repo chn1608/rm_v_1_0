@@ -9,7 +9,7 @@ python soft1/development/PC_Debug/monitor.py --replay build/status.bin --csv bui
 python soft1/development/PC_Debug/test_vectors.py
 ```
 
-CSV 与接收日志使用独占新建模式。示例文件已存在时换一个输出名。SIM 由 C 流协议进程响应真实编码请求，生成带 simulated 标签的固定示例电压。串口适配基于 PySerial，可在项目虚拟环境安装后使用 `--list-ports` 和 `--serial COMx`。实物需先核 P10 针序和 TTL 电平。PC 当前只查询状态。
+CSV 与接收日志使用独占新建模式。示例文件已存在时换一个输出名。SIM 由 C 流协议进程响应真实编码请求，生成带 simulated 标签的固定示例电压。串口适配基于 PySerial，可在项目虚拟环境安装后使用 `--list-can` 和 `--serial COMx`。实物需先核 P10 针序和 TTL 电平。PC 当前只查询状态。
 
 ## 标定记录
 

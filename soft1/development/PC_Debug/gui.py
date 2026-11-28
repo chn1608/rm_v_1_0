@@ -170,6 +170,9 @@ class App(ttk.Frame):
                                      font=FONT, state="readonly")
         self.port_box.pack(side="left", padx=6)
         ttk.Button(bar, text="刷新", command=self._refresh_ports).pack(side="left")
+        self.config_btn = ttk.Button(bar, text="配置适配器", command=self._configure_adapter,
+                                     state="disabled")
+        self.config_btn.pack(side="left", padx=(6, 0))
         self.connect_btn = ttk.Button(bar, text="连接", command=self._toggle)
         self.connect_btn.pack(side="left", padx=8)
         self.status_var = tk.StringVar(value="未连接")
@@ -271,10 +274,21 @@ class App(ttk.Frame):
         self._connecting = False
         self.link = link
         self.connect_btn.configure(text="断开", state="normal")
+        self.config_btn.configure(state="normal")
         self._start_worker()
         self.status_var.set("已连接 %s" % port)
         self.status_label.configure(foreground="#1f6f3f")
         self._log("已连接 %s" % port)
+
+    def _configure_adapter(self) -> None:
+        """Explicit, user-driven adapter configuration (not automatic)."""
+        if self.link is None:
+            return
+        try:
+            self.link.configure()
+            self._log("已发送停止/握手/1Mbps 配置命令（结果以适配器指示灯为准）")
+        except Exception as exc:                           # noqa: BLE001
+            self._log("配置失败：" + str(exc))
 
     def _start_demo(self) -> None:
         self._start_worker()
@@ -300,7 +314,16 @@ class App(ttk.Frame):
                 pass
             self.link = None
         self.connect_btn.configure(text="连接", state="normal")
+        self.config_btn.configure(state="disabled")
         self.status_var.set("未连接")
+        # Stale readings must not look live after a disconnect.
+        self.voltage_var.set("--")
+        self.state_var.set("--")
+        self.owner_var.set("--")
+        for var in self.vars.values():
+            var.set("--")
+        self.history.clear()
+        self.canvas.delete("all")
         self.status_label.configure(foreground="#b03030")
         self._log("已断开")
 
@@ -323,6 +346,7 @@ class App(ttk.Frame):
                 elif kind == "open_failed":
                     self._connecting = False
                     self.connect_btn.configure(text="连接", state="normal")
+                    self.config_btn.configure(state="disabled")
                     self.status_var.set("未连接")
                     self.status_label.configure(foreground="#b03030")
                     self._log("打开串口失败：" + str(payload))

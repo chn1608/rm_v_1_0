@@ -22,6 +22,9 @@ void board_motor_set(int16_t left, int16_t right);
 void board_motor_off(void);
 void board_servo_set(uint16_t pulse_us);
 bool board_power_set(bool enable);
+bool board_power_ready(void);
+bool board_pwm_ready(void);
+bool board_analog_ready(void);
 bool board_estop_healthy(void);
 bool board_reenable_pressed(void);
 

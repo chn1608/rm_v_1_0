@@ -48,6 +48,20 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private TextView servoLabel;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean polling;
+    private long lastStatusAt;
+
+    private final Runnable statusPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!link.isConnected()) {
+                polling = false;
+                return;
+            }
+            send(Protocol.MSG_STATUS, null);
+            ui.postDelayed(this, 500);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -152,11 +166,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
         grid.setColumnCount(3);
         grid.setRowCount(3);
 
-        grid.addView(directionButton("↑", 0, SPEED_PERMILLE), cell(1, 0));
+        grid.addView(directionButton("↑", SPEED_PERMILLE, SPEED_PERMILLE), cell(1, 0));
         grid.addView(directionButton("←", -SPEED_PERMILLE, SPEED_PERMILLE), cell(0, 1));
         grid.addView(stopButton(), cell(1, 1));
-        grid.addView(directionButton("→", SPEED_PERMILLE, SPEED_PERMILLE), cell(2, 1));
-        grid.addView(directionButton("↓", 0, -SPEED_PERMILLE), cell(1, 2));
+        grid.addView(directionButton("→", SPEED_PERMILLE, -SPEED_PERMILLE), cell(2, 1));
+        grid.addView(directionButton("↓", -SPEED_PERMILLE, -SPEED_PERMILLE), cell(1, 2));
         return grid;
     }
 
@@ -169,15 +183,27 @@ public class MainActivity extends Activity implements BleLink.Listener {
         return params;
     }
 
+    /** Re-sends the motion command while the button is held: the firmware stops
+     *  the chassis when no command arrives for 200 ms, so a single write is not
+     *  enough for a held key. */
     private Button directionButton(String text, final int left, final int right) {
         Button button = new Button(this);
         button.setText(text);
         button.setTextSize(22);
+        final Runnable repeat = new Runnable() {
+            @Override
+            public void run() {
+                send(Protocol.MSG_MOTION, Protocol.motionPayload(left, right));
+                ui.postDelayed(this, 100);
+            }
+        };
         button.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                send(Protocol.MSG_MOTION, Protocol.motionPayload(left, right));
+                ui.removeCallbacks(repeat);
+                ui.post(repeat);
             } else if (event.getAction() == MotionEvent.ACTION_UP
                     || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                ui.removeCallbacks(repeat);
                 send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
             }
             return false;
@@ -236,6 +262,13 @@ public class MainActivity extends Activity implements BleLink.Listener {
             statusView.setText(text);
             log(text);
             refreshDevices();
+            if (text.startsWith("就绪")) {
+                parser = new Protocol.Parser();   /* never reuse a half frame */
+                if (!polling) {
+                    polling = true;
+                    ui.postDelayed(statusPoll, 100);
+                }
+            }
         });
     }
 
@@ -267,6 +300,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     private void showStatus(Protocol.Frame f) {
+        lastStatusAt = android.os.SystemClock.elapsedRealtime();
         if (f.payload.length < Protocol.STATUS_BYTES) {
             return;
         }

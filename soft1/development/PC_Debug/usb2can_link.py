@@ -114,7 +114,7 @@ class Usb2CanLink:
     """Byte-stream bridge over the USB2CAN adapter, same interface as CanLink."""
 
     def __init__(self, port: str, bitrate_index: int = 0,
-                 serial_baud: int = 10_000_000) -> None:
+                 serial_baud: int = 10_000_000, configure: bool = False) -> None:
         self._port = serial.Serial(port, serial_baud, timeout=0.05, write_timeout=0.5)
         self._rx = bytearray()
         self._pending = bytearray()
@@ -124,16 +124,23 @@ class Usb2CanLink:
         self.tx_ok = 0
         self.tx_fail = 0
 
+        # Opening the port is deliberately read-only: the adapter is configured
+        # by the vendor tool, and an implicit reconfiguration here could fight
+        # with another program holding the bus.
         self._flush()
-        self._port.write(bytes([0x55, CMD_STOP, 0xAA, 0x55]))   # stop any streaming
+        if configure:
+            self.configure(bitrate_index)
+
+    def configure(self, bitrate_index: int = 0) -> None:
+        """Explicitly stop streaming, handshake and set the CAN bitrate."""
+        self._flush()
+        self._port.write(bytes([0x55, CMD_STOP, 0xAA, 0x55]))
         time.sleep(0.1)
         self._flush()
-
         self._port.write(bytes([0x55, CMD_HANDSHAKE, 0xAA, 0x55]))
         time.sleep(1.0)
         self.handshake_reply = self._port.read(64)
         self._flush()
-
         self._port.write(bytes([0x55, 0x05, bitrate_index, 0xAA, 0x55]))
         time.sleep(0.05)
         self._flush()

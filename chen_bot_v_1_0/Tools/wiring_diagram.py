@@ -183,13 +183,13 @@ def main():
         y += 29
 
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "wiring_chen_bot_v1_0.png"
-    pdf = OUT / "wiring_chen_bot_v1_0.pdf"
+    png = OUT / "wiring_v2.png"
+    pdf = OUT / "wiring_v2.pdf"
     img.save(png)
     try:
         img.save(pdf, "PDF", resolution=150.0)
     except PermissionError:
-        pdf = OUT / "wiring_chen_bot_v1_0_new.pdf"
+        pdf = OUT / "wiring_v2.pdf"
         img.save(pdf, "PDF", resolution=150.0)
         print("locked, wrote", pdf)
     print(png)

@@ -156,9 +156,14 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t flags)
         return;
     }
     Segment *slot = (Segment *)&rx_slots[rx_head];
-    slot->length = (uint8_t)(header.DataLength > SEG_DATA ? SEG_DATA : header.DataLength);
+    /* DataLength is the DLC value; for classic CAN it equals the byte count and
+     * is never more than 8. Only copy what the frame really carries. */
+    uint8_t length = (uint8_t)header.DataLength;
+    if (length > SEG_DATA) length = SEG_DATA;
+    if (length > 0u) length -= 1u;        /* segment index byte */
+    slot->length = length;
     slot->sequence = raw[0];
-    memcpy((void *)slot->data, raw + 1, SEG_DATA);
+    if (length > 0u) memcpy((void *)slot->data, raw + 1, length);
     rx_head = next;
 }
 
@@ -182,6 +187,11 @@ static DeviceResult can_read(void *context, uint8_t *out, unsigned capacity, uns
     (void)context;
     *used = 0u;
     if (!link_ready) return DEV_UNAVAILABLE;
+
+    /* rx_lost used to stay non-zero for ever, so every later read reported an
+     * error. Report it once, then clear. */
+    const uint32_t lost_now = rx_lost;
+    rx_lost = 0u;
 
     while (rx_tail != rx_head && *used < capacity) {
         const Segment *slot = (const Segment *)&rx_slots[rx_tail];
@@ -221,7 +231,7 @@ static DeviceResult can_read(void *context, uint8_t *out, unsigned capacity, uns
             rx_expect_seq = 0u;
         }
     }
-    return (rx_lost != 0u) ? DEV_IO : DEV_OK;
+    return (lost_now != 0u) ? DEV_IO : DEV_OK;
 }
 
 static bool can_send(uint8_t sequence, const uint8_t *payload, unsigned length)

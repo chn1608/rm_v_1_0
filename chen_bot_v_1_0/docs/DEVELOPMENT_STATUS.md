@@ -58,7 +58,7 @@
 | 链路故障可见 | 完成 | CAN 初始化失败 → `FAULT_COMM`，屏幕故障码显示 |
 | 主机测试 | 迁移 | 移到仓库 `Tests/test_core.c`，固件目录内不含任何测试代码 |
 | PC 上位机 | 完成 | `gui.py`（tkinter，单实例）、`monitor.py`、`usb2can_link.py`、`can_link.py` |
-| 接线图 | 重做 | `docs/wiring_chen_bot_v1_0.pdf`，绿/黄/红三级，全部使用 MCU 引脚名 |
+| 接线图 | 重做 | `docs/wiring_v2.pdf`，绿/黄/红三级，全部使用 MCU 引脚名 |
 
 ### 阻塞
 
@@ -81,7 +81,7 @@
 | 继电器时序 | 新增 `board_power_set()` 非阻塞时序：K2 →100ms→ K1 |
 | 急停/再使能 | 新增 `board_estop_healthy()` / `board_reenable_pressed()`，PE2/PE3 上拉输入 |
 | 编码器 | 计数常量已定义；**引脚待分配**，未确认前不接线（红线项） |
-| 文档 | 新增 `docs/HARDWARE_V2.md`，接线图更新为 V2.0（`wiring_chen_bot_v1_0.pdf`） |
+| 文档 | 新增 `docs/HARDWARE_V2.md`，接线图更新为 V2.0（`wiring_v2.pdf`） |
 | 编译 | Keil 0 错误 0 警告（Code 55376） |
 
 ### 仍阻塞
@@ -99,3 +99,6 @@
 | 构建 | 无 Gradle，aapt2 + javac + d8 + zipalign + apksigner 全流程脚本化 |
 | 产物 | `android/chen_bot_v1_0.apk`（20.9 KB，minSdk 23 / target 33，debug 签名） |
 | 限制 | BLE UUID 运行时发现；模块型号未锁；固件未使能动力，ARM 会被拒绝 |
+
+> 接线图版本说明：`docs/wiring_v2.pdf` 为 **V2.0 现行版**；
+> 仓库中若存在标注 TIM2/PA1/PD8/PD9 的旧图，一律视为**历史版本**，不得用于接线。

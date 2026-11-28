@@ -59,8 +59,12 @@ void board_safe_defaults(void)
 void board_fatal(void)
 {
     __disable_irq();
+    /* Direct register writes: no HAL tick, no polling, no scheduler. */
+    GPIOC->BSRR = (uint32_t)(GPIO_PIN_10 | GPIO_PIN_11 | GPIO_PIN_12) << 16u;
+    GPIOE->BSRR = (uint32_t)(GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_13 | GPIO_PIN_14) << 16u;
     board_motor_off();
-    (void)board_power_set(false);
+    /* Relays are dropped immediately; a latched sequence would need the tick
+     * that this path can no longer trust. */
     for (;;) { __WFI(); }
 }
 
@@ -127,6 +131,9 @@ static void motor_pin_af(uint16_t pin)
 
 static void safety_inputs_init(void);
 
+static bool pwm_ready;
+static bool analog_ready;
+
 bool board_pwm_init(void)
 {
     __HAL_RCC_TIM5_CLK_ENABLE();
@@ -176,11 +183,17 @@ bool board_pwm_init(void)
     soc.Pulse = BOARD_SERVO_CENTER_US;
     soc.OCPolarity = TIM_OCPOLARITY_HIGH;
     if (HAL_TIM_PWM_ConfigChannel(&servo_pwm, &soc, TIM_CHANNEL_1) != HAL_OK) return false;
-    return HAL_TIM_PWM_Start(&servo_pwm, TIM_CHANNEL_1) == HAL_OK;
+    pwm_ready = HAL_TIM_PWM_Start(&servo_pwm, TIM_CHANNEL_1) == HAL_OK;
+    return pwm_ready;
 }
+
+bool board_pwm_ready(void) { return pwm_ready; }
+
+bool board_analog_ready(void) { return analog_ready; }
 
 void board_motor_set(int16_t left, int16_t right)
 {
+    if (!pwm_ready) return;
     /* Direction pins follow the sign, PWM the magnitude. A zero command leaves
      * both direction pins low, which is coast, not brake. */
     const uint16_t left_mag = (uint16_t)(left < 0 ? -left : left);
@@ -200,6 +213,7 @@ void board_motor_set(int16_t left, int16_t right)
 
 void board_servo_set(uint16_t pulse_us)
 {
+    if (!pwm_ready) return;
     __HAL_TIM_SET_COMPARE(&servo_pwm, TIM_CHANNEL_1, pulse_us);
 }
 
@@ -213,9 +227,14 @@ static struct {
     uint32_t stamp;
 } power_seq;
 
+bool board_power_ready(void)
+{
+    return power_seq.stage == 2u;
+}
+
 bool board_power_set(bool enable)
 {
-    if (!CHEN_REAL_OUTPUTS && enable) return false;
+    if (!CHEN_REAL_OUTPUTS && enable) return false;   /* rejected, not a fault */
 
     if (!enable) {
         if (power_seq.stage == 2u) {
@@ -228,7 +247,7 @@ bool board_power_set(bool enable)
             power_seq.stage = 0u;
         }
         power_seq.requested = false;
-        return power_seq.stage == 0u;
+        return true;                     /* request accepted; OFF is the safe end */
     }
 
     power_seq.requested = true;
@@ -241,7 +260,7 @@ bool board_power_set(bool enable)
         HAL_GPIO_WritePin(GPIOE, GPIO_PIN_1, GPIO_PIN_SET);         /* then K1 */
         power_seq.stage = 2u;
     }
-    return power_seq.stage == 2u;
+    return true;                         /* accepted; poll board_power_ready() */
 }
 
 bool board_estop_healthy(void)
@@ -258,7 +277,10 @@ bool board_reenable_pressed(void)
 static void safety_inputs_init(void)
 {
     GPIO_InitTypeDef gpio = {0};
-    gpio.Pin = BOARD_ESTOP_HEALTH_PIN | BOARD_REENABLE_PIN;
+    /* board_config stores bare pin numbers; HAL wants a bit mask. Building the
+     * mask with "|" on the numbers selected PE0/PE1 (the relays) instead. */
+    gpio.Pin = (uint32_t)(1u << BOARD_ESTOP_HEALTH_PIN) |
+               (uint32_t)(1u << BOARD_REENABLE_PIN);
     gpio.Mode = GPIO_MODE_INPUT;
     gpio.Pull = GPIO_PULLUP;
     HAL_GPIO_Init(GPIOE, &gpio);
@@ -343,7 +365,9 @@ bool board_analog_init(void)
     ch.Rank = ADC_REGULAR_RANK_3;
     if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
 
-    return HAL_ADCEx_Calibration_Start(&analog_adc, ADC_CALIB_OFFSET, ADC_SINGLE_ENDED) == HAL_OK;
+    analog_ready = HAL_ADCEx_Calibration_Start(&analog_adc, ADC_CALIB_OFFSET,
+                                                ADC_SINGLE_ENDED) == HAL_OK;
+    return analog_ready;
 }
 
 /* One scan of the fixed three-rank sequence: battery, e-stop contact, key
@@ -354,6 +378,7 @@ static bool analog_cache_ok;
 
 void board_analog_refresh(void)
 {
+    if (!analog_ready) return;
     analog_cache_ok = false;
     HAL_StatusTypeDef started = HAL_ADC_Start(&analog_adc);
     if (started == HAL_BUSY) {          /* recover a stale transaction */

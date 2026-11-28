@@ -205,8 +205,22 @@ public final class BleLink {
                 listener.onState("未找到可写特征值，无法发送");
                 return;
             }
+            if (rxChar == null) {
+                listener.onState("就绪：仅发送（模块无可通知特征）");
+                return;
+            }
+            /* Do not claim readiness until the CCCD write is confirmed. */
+            listener.onState("订阅通知…");
             enableNotify(g);
-            listener.onState("就绪：" + (rxChar != null ? "可收发" : "仅发送"));
+        }
+
+        @Override
+        public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor descriptor, int status) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                listener.onState("就绪：可收发");
+            } else {
+                listener.onState("订阅失败：" + status + "（仅发送）");
+            }
         }
 
         @Override

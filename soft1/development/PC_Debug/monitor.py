@@ -56,6 +56,8 @@ def main():
                    help="slcan (module flashed with SLCAN) or gs_usb (gs_usb firmware)")
     p.add_argument("--can-channel", default="COM3", help="COMx for slcan, 0 for gs_usb")
     p.add_argument("--port", default="COM10", help="serial port of a USB2CAN adapter")
+    p.add_argument("--configure", action="store_true",
+                   help="send stop/handshake/bitrate to the adapter before reading")
     p.add_argument("--can-bitrate", type=int, default=1000000)
     p.add_argument("--samples", type=int, default=20)
     p.add_argument("--period-ms", type=int, default=50)
@@ -104,7 +106,7 @@ def main():
             results = requests(read, write, decoder, args.samples, args.period_ms, raw)
         else:
             if args.usb2can:
-                link = Usb2CanLink(args.port)
+                link = Usb2CanLink(args.port, configure=args.configure)
                 print("handshake:", link.handshake_reply)
                 stack.callback(link.close)
             else:

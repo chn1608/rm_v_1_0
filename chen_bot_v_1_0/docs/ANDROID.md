@@ -60,3 +60,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | 型号与极性 | BLE 型号、供电、LINK/STA 极性仍待实物核对，确认前不接模块 |
 | ARM 被拒 | 固件 `CHEN_FEATURE_ACTUATION=0`，ARM 会被安全状态机拒绝，属预期 |
 | 参数写入 | `MSG_PARAM_SET` 未接 UI，仅遥控与遥测 |
+
+## 依赖矩阵（按运行模式）
+
+| 模式 | 需要 | 不需要 |
+|---|---|---|
+| Android APK | 无（纯 Android SDK 构建产物） | PC 端任何库 |
+| PC 图形监控（`gui.py`） | `pyserial`（USB2CAN 后端） | `python-can` |
+| PC 命令行 `--usb2can` | `pyserial` | `python-can` |
+| PC `--can`（SLCAN/gs_usb） | `python-can` + 驱动 | `pyserial` |
+| 仿真 / 回放 | 无 | 两者都不需要 |

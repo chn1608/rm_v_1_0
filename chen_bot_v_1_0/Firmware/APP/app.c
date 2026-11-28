@@ -118,6 +118,14 @@ static void on_frame(void *context, const Frame *request)
 {
     DispatchContext *ctx = context;
 
+    /* A frame only reaches this callback after the parser accepted its header,
+     * length and CRC, so this is the authoritative link-activity timestamp. */
+    if (ctx->source == OWNER_PC) {
+        app.last_pc_rx_ms = ctx->now;
+    } else if (ctx->source == OWNER_BLE) {
+        app.last_ble_rx_ms = ctx->now;
+    }
+
     Frame reply;
     debug_handle(&app.debug, ctx->source, request, &reply);
     reply_on(ctx->link, &reply);
@@ -160,11 +168,9 @@ static SafetyInputs gather_inputs(uint32_t now)
                       mv <= app.params.value[PARAM_VBAT_MAX_MV];
     }
 #if CHEN_FEATURE_ESTOP_INPUT
-    Reading estop;
-    if ((app.devices.voltage != NULL) &&
-        app.devices.voltage(app.devices.context, 1u, &estop) == DEV_OK && estop.valid) {
-        in.estop = estop.value < 500;    /* contact open -> asserted */
-    }
+    /* V2.0: the emergency-stop loop is a 2NC dry contact on PE2; PA6 is the K2
+     * downstream voltage and must not be read as an e-stop any more. */
+    in.estop = !board_estop_healthy();
 #endif
     return in;
 }
@@ -234,24 +240,27 @@ static void control_step(uint32_t now)
 
     const bool want_power = armed;
     if (app.devices.power != NULL) {
+        /* The relay sequence runs over several control ticks; a pending state is
+         * not a failure. Only a rejected on-request is. */
         if (app.devices.power(app.devices.context, want_power) != DEV_OK && want_power) {
             safety_trip(&app.safety, FAULT_DEVICE);
         }
     }
+    const bool power_ready = board_power_ready();
 
     snap.state = app.safety.state;
     snap.owner = app.safety.owner;
     snap.faults = app.safety.faults;
     snap.session = app.safety.session;
     snap.arm_count = app.safety.arm_count;
-    snap.motion_permitted = app.safety.motion_permitted && armed;
+    snap.motion_permitted = app.safety.motion_permitted && armed && power_ready;
     snap.left_cmd = app.safety.left;
     snap.right_cmd = app.safety.right;
     snap.left_out = left;
     snap.right_out = right;
     snap.servo_us = pulse;
     snap.servo_mdeg = servo_command_mdeg(&app.servo);
-    snap.power_enabled = want_power;
+    snap.power_enabled = power_ready;
     snap.ble_link = inputs.ble_link;
     snap.pc_link = app.pc_ready && link_recent(app.last_pc_rx_ms, now,
                                                (uint32_t)app.params.value[PARAM_LINK_TIMEOUT_MS]);
@@ -356,6 +365,7 @@ static void hmi_task(void *argument)
             if (!hmi_render(&app.hmi, &display, &hmi_snapshot)) {
                 app.panel_ready = false;
                 smoke_panel_set_backlight(false);
+                app.backlight = false;   /* keep bookkeeping in step */
             } else if (!app.backlight && !hmi_has_pending(&app.hmi)) {
                 smoke_panel_set_backlight(true);
                 app.backlight = true;
