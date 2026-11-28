@@ -76,6 +76,13 @@ Keil：打开 `MDK-ARM/chen_bot_v_1_0.uvprojx`，目标 `CHEN_BOT`，F7 构建�
 仓库已公开。第三方资料（厂商 HAL/CMSIS/FreeRTOS 源码、RM2021_Hero 参考工程）不在仓库内，
 克隆后需另行取得；其余为本项目自身的开发产物。
 
+## 硬件基线 V2.0（2026-11-28）
+
+行走电机换为 **1:90 霍尔编码器 TT（4680 计数/圈）**，引脚全部迁移：
+TIM5_CH1/CH3（PA0/PA2）PWM、STBY=PC10、BIN1/BIN2=PC12/PC11、
+K1/K2=PE1/PE0、急停健康=PE2、人工再使能=PE3；PA1/PB0/PA3 属 W25Q64 禁止占用。
+详见 `docs/HARDWARE_V2.md` 与 `docs/wiring_chen_bot_v1_0.pdf`。
+
 ## 当前状态（2026-11-28）
 
 | 项 | 状态 |

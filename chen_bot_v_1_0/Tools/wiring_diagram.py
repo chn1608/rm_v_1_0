@@ -1,26 +1,23 @@
-"""chen_bot_v_1_0 wiring diagram (finalized hardware).
+"""chen_bot_v_1_0 wiring diagram, V2.0 hardware baseline.
 
 Colour code:
-  green  = connection confirmed / already working
+  green  = confirmed by datasheet / already working
   yellow = pending or questionable
-  red    = serious problem, must be fixed before power-on
-
-Every signal is named by its MCU pin (PAx/PBx/PCx/PDx/PEx); no connector
-position notation such as "P7.4".
+  red    = serious problem (damage risk or protection gap)
+All signals use MCU pin names; no connector-position notation.
 """
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parents[1] / "docs"
-W, H = 2600, 1960
+W, H = 2600, 2000
 
 GREEN = (24, 120, 60)
 YELLOW = (198, 140, 20)
 RED = (200, 32, 32)
 POWER = (176, 42, 42)
 SIGNAL = (30, 78, 150)
-GND = (20, 110, 70)
 TEXT = (25, 25, 25)
 
 
@@ -59,141 +56,130 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 20), "chen_bot_v_1_0 接线图（定稿硬件 · DM-MC-Board02 / STM32H723VGT6）",
+    d.text((40, 20), "chen_bot_v_1_0 接线图 V2.0（4S 16.8V · 强弱电分离 · K1/K2 分切 · 急停优先）",
            font=F_T, fill=TEXT)
-    d.text((44, 64), "红=电源　蓝=信号　绿=地　|　引脚一律用 MCU 引脚名", font=F_S, fill=(90, 90, 90))
+    d.text((44, 64), "红=动力/电源　蓝=信号　绿=地　|　引脚一律用 MCU 引脚名　|　黄=待确认　红框=风险",
+           font=F_S, fill=(90, 90, 90))
     lx = 44
-    for text, color in (("绿框：已确认可用", GREEN), ("黄框：待定/有问题", YELLOW),
-                        ("红框：严重问题", RED)):
+    for text, color in (("绿框：已确认", GREEN), ("黄框：待确认", YELLOW), ("红框：风险/必须处理", RED)):
         d.rounded_rectangle([lx, 96, lx + 26, 122], radius=5, outline=color, width=3)
         d.text((lx + 34, 99), text, font=F_S, fill=color)
-        lx += 240
+        lx += 220
 
-    # ----------------------------------------------------------- 电源链
-    box(d, 40, 150, 390, 96, "4S 锂电池 格氏 ACE 3300mAh", ["14.8V，满电 16.8V，XT60 输出"], GREEN)
-    box(d, 40, 286, 390, 78, "VIFLY Shortsaver2 防短路", ["XT60 输入 / 输出"], GREEN)
-    box(d, 40, 404, 390, 96, "分电 XT60 → 2×XT30（待定）", ["清单无分电板，需自制线束", "18AWG 红正黑负"], YELLOW)
-    box(d, 40, 540, 390, 104, "UBEC-8A 独立供电（待定）",
-        ["输出 5V / 6V / 7.4V 跳线", "本项目用 5V 档", "6V/7.4V 严禁接主板"], YELLOW)
-    box(d, 40, 684, 390, 104, "12V 降压（严重问题）",
-        ["TB6612 VM 绝对最大 15V", "4S 满电 16.8V 超压", "必须补一个 12V 降压"], RED)
+    box(d, 40, 150, 380, 110, "4S 3300mAh 30C（16.8V 满电）",
+        ["XT60 输出　主保险 15A 慢断", "PC4 = ADC1_INP4，11 倍分压（100k/10k）"], GREEN)
+    box(d, 40, 292, 380, 96, "MC02 VIN（12–24V）",
+        ["主母线直供，拔 USB 仍工作", "板载 5V/3.3V 常在"], GREEN)
+    box(d, 40, 420, 380, 96, "LM2596S → 13.0V",
+        ["只给继电器线圈（经急停 NC）", "线圈 85Ω / 141mA"], GREEN)
+    box(d, 40, 548, 380, 96, "DFR0831 → 5V / 4A",
+        ["常在，过载表现为复位", "5V 供 TB6612 VM（经 K1）与编码器"], GREEN)
+    box(d, 40, 676, 380, 110, "K2 → UBEC-8A → 7.4V",
+        ["16.8V 经 K2 触点进 UBEC", "输出 7.4V 只给 LD-220MG"], GREEN)
 
-    arrow(d, 235, 246, 235, 286, POWER)
-    arrow(d, 235, 364, 235, 404, POWER)
-    arrow(d, 235, 500, 235, 540, POWER)
-    arrow(d, 235, 644, 235, 684, POWER)
+    arrow(d, 230, 260, 230, 292, POWER)
+    arrow(d, 230, 388, 230, 420, POWER)
+    arrow(d, 230, 516, 230, 548, POWER)
+    arrow(d, 230, 644, 230, 676, POWER)
 
-    # ----------------------------------------------------------- 主控
-    box(d, 780, 180, 620, 480, "主控 DM-MC-Board02（已确认）",
-        ["供电：USB-C 5V（当前实测方式）",
-         "SWD：PA13 / PA14",
-         "CAN1：PD0(RX) / PD1(TX)",
-         "ADC：PA5 五向键 / PC4 电池 / PA6 急停",
-         "PWM：PA0(TIM2_CH1) / PA2(TIM2_CH3)",
-         "方向：PE13 PE14 PD8 PD9　STBY→PA1",
-         "舵机：PE9（TIM1_CH1）",
+    box(d, 40, 820, 380, 120, "蘑菇头急停（2NC）",
+        ["NC1：切 13V 线圈回路", "NC2：干接点 → PE2 健康监督",
+         "旋出后仍需人工再使能"], GREEN)
+    line(d, [(420, 470), (420, 860)], POWER)
+    label(d, 300, 782, "13V 线圈（经急停 NC1）", POWER)
+    line(d, [(420, 900), (700, 900), (700, 620), (800, 620)], SIGNAL)
+    label(d, 700, 592, "PE2", SIGNAL)
+
+    box(d, 800, 200, 620, 560, "主控 DM-MC-Board02（STM32H723VGT6）",
+        ["VIN 12–24V；SYSCLK 480MHz，定时器 240MHz",
+         "SWD：PA13 / PA14（SPI1 启用后放弃 SWO）",
+         "CAN1：PD0(RX) / PD1(TX)，TIM2 保留 1ms 节拍",
+         "ADC：PC4 母线 / PA4 K1 后 / PA6 K2 后",
+         "电机 PWM：PA0(TIM5_CH1) / PA2(TIM5_CH3)",
+         "AIN1/AIN2：PE13 / PE14　BIN1/BIN2：PC12 / PC11",
+         "STBY：PC10　K1：PE1　K2：PE0",
+         "急停健康：PE2　人工再使能：PE3",
+         "舵机：PE9（TIM1_CH1，50Hz）",
          "SPI1：PB3 PD7 PE15 PD10 PB10 PB11",
-         "UART7：PE7 PE8 / PD14 PD15",
-         "预留编码器：PB4 PB5 / PB6 PB7"], GREEN)
+         "UART7：PE7 PE8，LINK/STA：PD14 PD15"], GREEN)
+    line(d, [(420, 596), (640, 596), (640, 260), (800, 260)], POWER)
+    label(d, 560, 234, "5V（DFR0831）", POWER)
 
-    # 5V：UBEC → 主控
-    line(d, [(430, 566), (600, 566), (600, 240), (780, 240)], POWER)
-    label(d, 452, 214, "5V → 主板", POWER)
-
-    # ----------------------------------------------------------- 右侧
     right = [
-        ("DM_TFT-V1.1 240×280（已确认）",
+        ("LCD 240×280（SPI1）",
          ["CS←PE15　DC←PD10　SCK←PB3　MOSI←PD7",
-          "BLK←PB10　RST←PB11　KEY→PA5", "实物已验证：显示与五向键可用"], 150, 110, GREEN),
-        ("达妙 USB2CAN（待定）",
-         ["CAN_H — PD1　CAN_L — PD0", "UART 座 GND → 主板 GND",
-          "需官方上位机设 CAN2.0 + 1 Mbps"], 300, 110, YELLOW),
-        ("ST-Link V2（已确认）",
-         ["SWDIO — PA13　SWCLK — PA14", "GND → 主板 GND"], 450, 96, GREEN),
-        ("ATK-BLE02（待定，未装）",
-         ["TXD→PE7　RXD→PE8", "LINK→PD14　STA→PD15", "5V / GND"], 586, 110, YELLOW),
+          "BLK←PB10　RST←PB11　KEY→PA5", "驱动 IC / 序列待达妙例程"], 180, 120, YELLOW),
+        ("TB6612FNG（VM=5V，经 K1）",
+         ["PWMA←PA0　PWMB←PA2", "AIN1←PE13　AIN2←PE14",
+          "BIN1←PC12　BIN2←PC11　STBY←PC10"], 330, 110, GREEN),
+        ("LD-220MG 舵机",
+         ["信号←PE9　电源←UBEC 7.4V", "500–2500µs，中位 1500µs", "堵转 2.4–3A，无位置反馈"], 470, 110, GREEN),
+        ("BLE（型号待定）",
+         ["TXD→PE7　RXD→PE8", "LINK→PD14　STA→PD15", "型号/极性未锁，确认前不接"], 610, 110, YELLOW),
     ]
     for title, lines, y, h, color in right:
-        box(d, 1620, y, 560, h, title, lines, color)
+        box(d, 1640, y, 560, h, title, lines, color)
         ymid = y + h / 2
-        line(d, [(1400, ymid), (1620, ymid)], color)
-        d.ellipse([1395, ymid - 5, 1405, ymid + 5], fill=color)
+        line(d, [(1420, ymid), (1640, ymid)], color)
+        d.ellipse([1415, ymid - 5, 1425, ymid + 5], fill=color)
 
-    # ----------------------------------------------------------- 功率级
-    box(d, 880, 900, 620, 210, "TB6612FNG 双通道驱动（待定）",
-        ["VM ← 12V（降压后）　VCC ← 3V3",
-         "PWMA←PA0　AIN1←PE13　AIN2←PE14",
-         "PWMB←PA2　BIN1←PD8　BIN2←PD9",
-         "STBY←PA1（高电平使能）",
-         "A01/A02 左电机　B01/B02 右电机",
-         "GND 与主板单点共地"], YELLOW)
+    box(d, 60, 1000, 520, 150, "行走电机 1:90 霍尔编码器 TT（×2）",
+        ["额定 6V / 200mA，堵转 1.3A，180rpm",
+         "编码器 13 线，4.5–5V 上拉，AB 90°",
+         "四倍频 4680 计数/圈；接口 PH2.0-6P"], GREEN)
+    box(d, 60, 1180, 520, 190, "PH2.0-6P 线序（手册 §5）",
+        ["1 电机+ → TB6612 A01 / B01",
+         "2 编码器负极 → GND（与 MCU 共地）",
+         "3 编码器 B 相 → 待分配",
+         "4 编码器 A 相 → 待分配",
+         "5 编码器正极 → 4.5–5V",
+         "6 电机- → TB6612 A02 / B02"], YELLOW)
 
-    box(d, 60, 900, 480, 96, "左电机 TT + AB 编码器（待定）", ["A01 / A02 → 电机两端"], YELLOW)
-    box(d, 60, 1040, 480, 96, "右电机 TT + AB 编码器（待定）", ["B01 / B02 → 电机两端"], YELLOW)
-    line(d, [(540, 948), (880, 948)], POWER)
-    line(d, [(540, 1088), (700, 1088), (700, 1060), (880, 1060)], POWER)
+    box(d, 800, 940, 620, 200, "TB6612FNG 通道",
+        ["VM ← 5V（经 K1 触点）　VCC ← 3.3V",
+         "A01/A02 → 左电机　B01/B02 → 右电机",
+         "连续 1.0A/通道，脉冲 3.2A/10ms",
+         "堵转 1.3A 超过连续值 → 必须限时",
+         "占空比 ≠ 电流反馈"], GREEN)
+    line(d, [(580, 1075), (800, 1075)], POWER)
 
-    # 12V：分压 → TB6612 VM（走 x=620 通道）
-    line(d, [(430, 736), (620, 736), (620, 1040), (880, 1040)], POWER)
-    label(d, 640, 1010, "12V → VM", POWER)
+    box(d, 800, 1180, 620, 120, "编码器接入（待分配）",
+        ["TIM 编码器模式 CH1/CH2，四倍频",
+         "5V 输出接 3.3V GPIO 前必须确认容忍度",
+         "未确认前不接线、不写死引脚常量"], RED)
 
-    # 舵机
-    box(d, 1620, 900, 560, 120, "LD-220MG 数字舵机（待定）",
-        ["信号 ← PE9（TIM1_CH1，50Hz）", "电源 ← UBEC 5V　GND 共地", "行程/限位未标定"], YELLOW)
-    line(d, [(1400, 700), (1520, 700), (1520, 930), (1620, 930)], SIGNAL)
-    label(d, 1528, 900, "PE9", SIGNAL)
+    box(d, 1640, 1000, 560, 150, "风险 1：编码器电平",
+        ["4.5–5V 上拉输出直接进 3.3V GPIO", "可能损坏引脚；需确认 5V 容忍或加分压"], RED)
+    box(d, 1640, 1180, 560, 130, "风险 2：堵转电流",
+        ["堵转 1.3A > TB6612 连续 1.0A", "无电流传感器：只能靠限时与保险"], RED)
+    box(d, 1640, 1340, 560, 130, "待确认",
+        ["BLE 型号/供电/LINK 极性", "LCD 驱动 IC 与初始化序列",
+         "PC4/PA4/PA6 两点标定"], YELLOW)
 
-    # 5V → 舵机（走 x=580 通道，绕开电机框）
-    line(d, [(430, 600), (580, 600), (580, 1290), (1560, 1290), (1560, 990), (1620, 990)], POWER)
-    label(d, 604, 1262, "UBEC 5V → 舵机", POWER)
-
-    # 编码器
-    box(d, 1620, 1060, 560, 130, "编码器（待定，固件未启用）",
-        ["左：A→PB4(TIM3_CH1)　B→PB5(TIM3_CH2)",
-         "右：A→PB6(TIM4_CH1)　B→PB7(TIM4_CH2)",
-         "CHEN_FEATURE_ENCODER=0，仅预留"], YELLOW)
-
-    # 急停
-    box(d, 880, 1160, 620, 110, "急停与独立断能（待定）",
-        ["硬件 NC 回路未落地，人工再使能未实现",
-         "软件侧 PA6 检测默认关闭（FEATURE_ESTOP_INPUT=0）"], YELLOW)
-
-    # GND 汇流
-    box(d, 60, 1240, 480, 90, "GND 单点汇流（星形）",
-        ["电池负 / UBEC 负 / TB6612 / 主板 / 舵机 / 适配器"], GND)
-    line(d, [(300, 1330), (300, 1380), (2480, 1380)], GND)
-    for x in (880, 1180, 1620, 1900):
-        d.ellipse([x - 6, 1374, x + 6, 1386], fill=GND)
-    label(d, 340, 1388, "所有地线汇到这一点后再连电池负极（避免回流串扰）", GND)
-
-    # ----------------------------------------------------------- 表
-    top = 1430
+    top = 1450
     d.rounded_rectangle([40, top, W - 40, H - 24], radius=10, outline=(70, 70, 70), width=2,
                         fill=(252, 252, 252))
-    d.text((60, top + 8), "接线表（色块含义：绿=已确认 / 黄=待定 / 红=严重问题）",
-           font=F_B, fill=TEXT)
+    d.text((60, top + 8), "V2.0 关键连接表（绿=已确认 / 黄=待确认 / 红=风险）", font=F_B, fill=TEXT)
 
     rows = [
-        (GREEN, "电源", "电池 + → Shortsaver2 → 分电 → UBEC-8A；UBEC 输出取 5V 档"),
-        (YELLOW, "电源", "分电需自制 XT60 一拖二线束（18AWG，红正黑负）"),
-        (RED, "电源", "TB6612 的 VM 经 12V 降压后接入；4S 满电 16.8V 超过其 15V 绝对最大值"),
-        (GREEN, "地", "电池负、UBEC 负、12V 降压负、TB6612 GND、主板 GND、舵机 GND、适配器 GND 单点汇合"),
-        (GREEN, "电机", "PWMA←PA0　AIN1←PE13　AIN2←PE14　PWMB←PA2　BIN1←PD8　BIN2←PD9　STBY←PA1　VCC←3V3"),
-        (YELLOW, "电机", "左电机 A01/A02、右电机 B01/B02 接 TB6612；带载/堵转电流未验证"),
-        (YELLOW, "舵机", "信号←PE9；电源←UBEC 5V；GND 共地；行程限位未标定"),
-        (GREEN, "液晶", "CS←PE15　DC←PD10　SCK←PB3　MOSI←PD7　BLK←PB10　RST←PB11　KEY→PA5　5V/GND"),
-        (YELLOW, "CAN", "CAN_H—PD1　CAN_L—PD0；适配器 UART 座 GND→主板 GND；需 CAN2.0 + 1 Mbps"),
-        (GREEN, "调试", "SWDIO—PA13　SWCLK—PA14　GND→主板 GND"),
-        (YELLOW, "蓝牙", "TXD→PE7　RXD→PE8　LINK→PD14　STA→PD15（模块未装）"),
-        (YELLOW, "编码器", "左 A→PB4　左 B→PB5　右 A→PB6　右 B→PB7（固件未启用）"),
-        (YELLOW, "急停", "硬件 NC 回路与人工再使能未落地；软件 PA6 检测默认关闭"),
-        (GREEN, "充电", "格氏 iMars S60（2S–4S）接电池 XT60，充电时断开整车"),
+        (GREEN, "电源", "4S → 15A 保险 → MC02 VIN；LM2596S 13V 只供线圈；DFR0831 5V 供 VM(经 K1) 与编码器"),
+        (GREEN, "安全", "K2(PE0) 先吸合 → 100ms → K1(PE1) → STBY(PC10)；断电顺序相反"),
+        (GREEN, "急停", "2NC：NC1 切 13V 线圈；NC2 接 PE2（闭合=健康），旋出后须人工再使能(PE3)"),
+        (GREEN, "电机", "PWMA←PA0(TIM5_CH1)　PWMB←PA2(TIM5_CH3)　AIN1←PE13　AIN2←PE14　BIN1←PC12　BIN2←PC11　STBY←PC10"),
+        (GREEN, "舵机", "信号←PE9(TIM1_CH1)　电源←UBEC 7.4V（经 K2）"),
+        (GREEN, "电压", "PC4=母线(11 倍)　PA4=K1 后　PA6=K2 后　两点标定后使用"),
+        (YELLOW, "编码器", "PH2.0-6P：1 电机+ / 2 GND / 3 B 相 / 4 A 相 / 5 4.5–5V / 6 电机-；A/B 引脚待分配"),
+        (RED, "编码器电平", "5V 上拉输出接 3.3V GPIO 存在损坏风险，未确认前禁止接线"),
+        (RED, "堵转", "1.3A > TB6612 连续 1.0A；无电流传感器，只能限时 + 保险"),
+        (YELLOW, "BLE", "PE7/PE8 + PD14/PD15；型号与 LINK/STA 极性待实物确认"),
+        (YELLOW, "LCD", "PE15/PB3/PD7/PD10/PB10/PB11/PA5；驱动 IC 与序列待官方例程"),
+        (GREEN, "禁止占用", "PA1 / PB0 / PA3 为板载 W25Q64，不得作控制信号"),
     ]
-    y = top + 42
+    y = top + 40
     for color, tag, text in rows:
         d.rounded_rectangle([60, y + 1, 76, y + 17], radius=4, outline=color, width=2)
         d.text((88, y), tag, font=F_TB, fill=(120, 60, 30))
-        d.text((170, y), text, font=F_TB, fill=TEXT)
+        d.text((176, y), text, font=F_TB, fill=TEXT)
         y += 29
 
     OUT.mkdir(parents=True, exist_ok=True)

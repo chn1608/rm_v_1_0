@@ -46,14 +46,14 @@ void board_safe_defaults(void)
 
     HAL_GPIO_WritePin(GPIOC, BOARD_FIXED_POWER_PINS, GPIO_PIN_RESET);
 
-    /* Motor bridge: both direction pins low (coast), STBY low (disabled). */
+    /* Motor bridge: directions low (coast), STBY low (disabled). PC10/PC11/PC12
+     * replace the old PD8/PD9/PA1 pins; PA1/PB0/PA3 are W25Q64 and forbidden. */
     output('E', GPIO_PIN_13 | GPIO_PIN_14);
-    output('D', GPIO_PIN_8 | GPIO_PIN_9);
-    output('A', GPIO_PIN_1);
+    output('C', GPIO_PIN_11 | GPIO_PIN_12);
+    output('C', GPIO_PIN_10);
 
-    /* Relays off. The coil drivers are active high on the MC02 board. */
-    output('B', GPIO_PIN_0);
-    output('A', GPIO_PIN_3);
+    /* Relays off (active high through ULN2003A). */
+    output('E', GPIO_PIN_0 | GPIO_PIN_1);
 }
 
 void board_fatal(void)
@@ -105,13 +105,13 @@ void board_clock_init(void)
 
 void board_motor_off(void)
 {
-    if (motor_pwm.Instance == TIM2) {
+    if (motor_pwm.Instance == TIM5) {
         __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_1, 0u);
         __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_3, 0u);
     }
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13 | GPIO_PIN_14, GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_8 | GPIO_PIN_9, GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11 | GPIO_PIN_12, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_RESET);
 }
 
 static void motor_pin_af(uint16_t pin)
@@ -121,20 +121,22 @@ static void motor_pin_af(uint16_t pin)
     gpio.Mode = GPIO_MODE_AF_PP;
     gpio.Pull = GPIO_NOPULL;
     gpio.Speed = GPIO_SPEED_FREQ_HIGH;
-    gpio.Alternate = GPIO_AF1_TIM2;
+    gpio.Alternate = GPIO_AF2_TIM5;
     HAL_GPIO_Init(GPIOA, &gpio);
 }
 
+static void safety_inputs_init(void);
+
 bool board_pwm_init(void)
 {
-    __HAL_RCC_TIM2_CLK_ENABLE();
+    __HAL_RCC_TIM5_CLK_ENABLE();
     __HAL_RCC_TIM1_CLK_ENABLE();
 
-    motor_pin_af(GPIO_PIN_0);   /* TIM2_CH1 */
-    motor_pin_af(GPIO_PIN_2);   /* TIM2_CH3 */
+    motor_pin_af(GPIO_PIN_0);   /* TIM5_CH1 */
+    motor_pin_af(GPIO_PIN_2);   /* TIM5_CH3 */
 
     /* 240 MHz timer clock: /12 = 20 MHz, /1000 = 20 kHz. */
-    motor_pwm.Instance = TIM2;
+    motor_pwm.Instance = TIM5;
     motor_pwm.Init.Prescaler = 11u;
     motor_pwm.Init.CounterMode = TIM_COUNTERMODE_UP;
     motor_pwm.Init.Period = 999u;
@@ -149,6 +151,7 @@ bool board_pwm_init(void)
     oc.OCFastMode = TIM_OCFAST_DISABLE;
     if (HAL_TIM_PWM_ConfigChannel(&motor_pwm, &oc, TIM_CHANNEL_1) != HAL_OK) return false;
     if (HAL_TIM_PWM_ConfigChannel(&motor_pwm, &oc, TIM_CHANNEL_3) != HAL_OK) return false;
+    safety_inputs_init();
     if (HAL_TIM_PWM_Start(&motor_pwm, TIM_CHANNEL_1) != HAL_OK) return false;
     if (HAL_TIM_PWM_Start(&motor_pwm, TIM_CHANNEL_3) != HAL_OK) return false;
 
@@ -185,14 +188,14 @@ void board_motor_set(int16_t left, int16_t right)
 
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, left > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_14, left < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_8, right > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_9, right < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, right > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, right < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
     __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_1,
                           (uint32_t)left_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u);
     __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_3,
                           (uint32_t)right_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u);
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, (left != 0 || right != 0) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, (left != 0 || right != 0) ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
 
 void board_servo_set(uint16_t pulse_us)
@@ -202,12 +205,63 @@ void board_servo_set(uint16_t pulse_us)
 
 /* ------------------------------------------------------------------- power */
 
+/* Relay sequencing, V2.0 §5.2: closing K2 -> 100 ms -> K1; opening the other
+ * way round. Runs from the 5 ms control task, never blocks. */
+static struct {
+    bool requested;
+    unsigned stage;          /* 0 = all off, 1 = K2 closed, 2 = K1 closed */
+    uint32_t stamp;
+} power_seq;
+
 bool board_power_set(bool enable)
 {
     if (!CHEN_REAL_OUTPUTS && enable) return false;
-    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_3, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    return true;
+
+    if (!enable) {
+        if (power_seq.stage == 2u) {
+            HAL_GPIO_WritePin(GPIOE, GPIO_PIN_1, GPIO_PIN_RESET);   /* K1 off first */
+            power_seq.stage = 1u;
+            power_seq.stamp = HAL_GetTick();
+        } else if (power_seq.stage == 1u &&
+                   HAL_GetTick() - power_seq.stamp >= BOARD_RELAY_GAP_MS) {
+            HAL_GPIO_WritePin(GPIOE, GPIO_PIN_0, GPIO_PIN_RESET);   /* then K2 */
+            power_seq.stage = 0u;
+        }
+        power_seq.requested = false;
+        return power_seq.stage == 0u;
+    }
+
+    power_seq.requested = true;
+    if (power_seq.stage == 0u) {
+        HAL_GPIO_WritePin(GPIOE, GPIO_PIN_0, GPIO_PIN_SET);         /* K2 first */
+        power_seq.stage = 1u;
+        power_seq.stamp = HAL_GetTick();
+    } else if (power_seq.stage == 1u &&
+               HAL_GetTick() - power_seq.stamp >= BOARD_RELAY_GAP_MS) {
+        HAL_GPIO_WritePin(GPIOE, GPIO_PIN_1, GPIO_PIN_SET);         /* then K1 */
+        power_seq.stage = 2u;
+    }
+    return power_seq.stage == 2u;
+}
+
+bool board_estop_healthy(void)
+{
+    /* 2NC dry contact to GND with an internal pull-up: closed reads low. */
+    return HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_2) == GPIO_PIN_RESET;
+}
+
+bool board_reenable_pressed(void)
+{
+    return HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_3) == GPIO_PIN_RESET;
+}
+
+static void safety_inputs_init(void)
+{
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = BOARD_ESTOP_HEALTH_PIN | BOARD_REENABLE_PIN;
+    gpio.Mode = GPIO_MODE_INPUT;
+    gpio.Pull = GPIO_PULLUP;
+    HAL_GPIO_Init(GPIOE, &gpio);
 }
 
 bool board_relay_state(unsigned relay, bool *closed)

@@ -78,3 +78,15 @@
 | 右编码器 A/B | **PB6**（TIM4_CH1）/ **PB7**（TIM4_CH2） | 同上 |
 | 急停触点 | **PA6**（ADC1_INP3） | `CHEN_FEATURE_ESTOP_INPUT=0` |
 | 继电器 K1/K2 | **PB0** / **PA3** | 定稿清单未含继电器，保留定义 |
+
+## V2.0 引脚变更（以 `HARDWARE_V2.md` 为准）
+
+| 功能 | V1.x | V2.0 |
+|---|---|---|
+| 电机 PWM | PA0/PA2（TIM2） | **PA0/PA2（TIM5_CH1/CH3）** |
+| BIN1/BIN2 | PD8/PD9 | **PC12/PC11** |
+| STBY | PA1 | **PC10** |
+| K1/K2 | PB0/PA3 | **PE1/PE0** |
+| 急停健康 | PA6 | **PE2**（PA6 改 K2 后电压） |
+| 人工再使能 | 无 | **PE3** |
+| 禁止占用 | — | **PA1/PB0/PA3（W25Q64）** |

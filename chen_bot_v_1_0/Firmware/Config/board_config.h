@@ -61,13 +61,13 @@
 #define BOARD_BLE_STA_PIN 15u         /* PD15 */
 
 /* ---- L2: chassis motors (TB6612FNG) ----------------------------------- */
-#define BOARD_MOTOR_PWM_A_PIN 0u      /* PA0  TIM2_CH1 */
-#define BOARD_MOTOR_PWM_B_PIN 2u      /* PA2  TIM2_CH3 */
+#define BOARD_MOTOR_PWM_A_PIN 0u      /* PA0  TIM5_CH1 (TIM2 reserved for CAN tick) */
+#define BOARD_MOTOR_PWM_B_PIN 2u      /* PA2  TIM5_CH3 */
 #define BOARD_MOTOR_AIN1_PIN 13u      /* PE13 */
 #define BOARD_MOTOR_AIN2_PIN 14u      /* PE14 */
-#define BOARD_MOTOR_BIN1_PIN 8u       /* PD8  (L3, was USART3_TX) */
-#define BOARD_MOTOR_BIN2_PIN 9u       /* PD9  (L3, was USART3_RX) */
-#define BOARD_MOTOR_STBY_PIN 1u       /* PA1 */
+#define BOARD_MOTOR_BIN1_PIN 12u      /* PC12 */
+#define BOARD_MOTOR_BIN2_PIN 11u      /* PC11 */
+#define BOARD_MOTOR_STBY_PIN 10u      /* PC10 (PA1 is W25Q64, forbidden) */
 #define BOARD_MOTOR_PWM_PERIOD_TICKS 1000u  /* 20 kHz from 200 MHz / 1000 */
 
 /* ---- L2: steering servo (LD-220MG) ------------------------------------ */
@@ -76,10 +76,10 @@
 #define BOARD_SERVO_TIMER_HZ 1000000u
 
 /* ---- L2: power stage --------------------------------------------------- */
-#define BOARD_RELAY_K1_PIN 0u         /* PB0 */
-#define BOARD_RELAY_K2_PIN 3u         /* PA3 */
-#define BOARD_ESTOP_ADC_CHANNEL 3u    /* PA6 = ADC1_INP3, contact voltage */
-#define BOARD_ESTOP_ADC_PIN 6u
+#define BOARD_RELAY_K1_PIN 1u         /* PE1, ULN IN1: 5V -> TB6612 VM */
+#define BOARD_RELAY_K2_PIN 0u         /* PE0, ULN IN2: 16.8V -> UBEC servo */
+#define BOARD_ESTOP_ADC_CHANNEL 3u    /* PA6 = ADC1_INP3, K2 downstream voltage */
+#define BOARD_ESTOP_ADC_PIN 6u        /* PA6 = K2 downstream bus voltage */
 #define BOARD_VBAT_ADC_CHANNEL 4u     /* PC4 = ADC1_INP4 */
 #define BOARD_VBAT_ADC_PIN 4u
 #define BOARD_VBAT_DIVIDER_NUM 11u    /* R86 100k / R87 10k -> 11:1 */
@@ -89,6 +89,25 @@
 #define BOARD_CAN_RX_ID 0x600u        /* PC -> MCU  */
 #define BOARD_CAN_TX_ID 0x601u        /* MCU -> PC  */
 #define BOARD_CAN_BITRATE 1000000u    /* classic CAN, 1 Mbit/s */
+
+
+/* ---- V2.0 safety inputs ------------------------------------------------ */
+#define BOARD_ESTOP_HEALTH_PIN 2u      /* PE2, 2NC dry contact, closed = healthy */
+#define BOARD_REENABLE_PIN 3u          /* PE3, manual re-enable, edge triggered */
+#define BOARD_K1_ADC_CHANNEL 18u       /* PA4 = ADC1_INP18, K1 downstream */
+#define BOARD_K1_ADC_PIN 4u
+
+/* Relay sequencing (V2.0 §5.2): K2 -> 100 ms -> K1 -> STBY. */
+#define BOARD_RELAY_GAP_MS 100u
+
+/* ---- encoder (pins not assigned yet, spec §4.2 "待分配") ---------------- */
+#define BOARD_ENCODER_COUNTS_PER_REV 4680u   /* 13 lines x 90 x 4 */
+#define BOARD_WHEEL_DIAMETER_MM 65u          /* TT wheel, to be measured */
+
+/* ---- motor datasheet (松甲 V1.0) --------------------------------------- */
+#define BOARD_MOTOR_RATED_MV 6000
+#define BOARD_MOTOR_STALL_MA 1300
+#define BOARD_MOTOR_FREE_RPM 180
 
 /* ---- L0: board indicators --------------------------------------------- */
 #define BOARD_BUZZER_PIN 15u          /* PB15 */

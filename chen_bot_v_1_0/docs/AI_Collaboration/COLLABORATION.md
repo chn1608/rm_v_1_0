@@ -203,3 +203,16 @@ Keil -r MDK-ARM/chen_bot_v_1_0.uvprojx          ->  0 Error(s), 0 Warning(s)
 1. ST-Link 与 USB2CAN 适配器已从 USB 拔出，无法烧录/抓包；
 2. CAN 无 ACK，需用官方上位机把适配器配成 CAN2.0 + 1 Mbps；
 3. TB6612 VM 超压（红框），需补 12 V 降压后才能带载。
+
+## 2026-11-28 硬件基线 V2.0 落地
+
+| 变更 | 依据 | 代码位置 |
+|---|---|---|
+| 电机 1:90 编码器 TT（4680 计数/圈，堵转 1.3A） | 松甲手册 V1.0 §3/§5/§6 | `board_config.h` 常量 |
+| PWM 迁 TIM5_CH1/CH3，TIM2 留给 CAN 节拍 | V2.0 §2-8 | `board.c` |
+| STBY=PC10、BIN1/2=PC12/PC11、K1/K2=PE1/PE0 | V2.0 §2-9 | `board.c` |
+| 急停健康 PE2、人工再使能 PE3 | V2.0 §4.2 | `board.c` + `board.h` |
+| 继电器时序 K2→100ms→K1 | V2.0 §5.2 | `board_power_set()` |
+| 编码器引脚暂不分配 | V2.0 §4.2「待分配」+ §7.2 | 仅常量，未写死引脚 |
+
+未闭合项按规范不外推：编码器电平兼容、堵转电流、BLE 型号、LCD 驱动、电压标定。
