@@ -89,3 +89,13 @@
 1. 编码器 A/B 引脚分配与 4.5–5V→3.3V 电平兼容（硬件事项，未确认前禁止接线）。
 2. 堵转 1.3A 超 TB6612 连续 1.0A，无电流传感器，只能限时。
 3. 急停/再使能硬件尚未接线，`CHEN_FEATURE_ESTOP_INPUT` 仍为 0，避免误触发。
+
+## 2026-11-28 Android 遥控端
+
+| 项 | 状态 |
+|---|---|
+| App | `android/`（Java，BLE + V1.0 帧），UI 含方向键/STOP/ARM/舵机/遥测/日志 |
+| 协议一致性 | Java 与 Python 参考实现逐字节一致（STATUS/MOTION/SERVO） |
+| 构建 | 无 Gradle，aapt2 + javac + d8 + zipalign + apksigner 全流程脚本化 |
+| 产物 | `android/chen_bot_v1_0.apk`（20.9 KB，minSdk 23 / target 33，debug 签名） |
+| 限制 | BLE UUID 运行时发现；模块型号未锁；固件未使能动力，ARM 会被拒绝 |

@@ -216,3 +216,12 @@ Keil -r MDK-ARM/chen_bot_v_1_0.uvprojx          ->  0 Error(s), 0 Warning(s)
 | 编码器引脚暂不分配 | V2.0 §4.2「待分配」+ §7.2 | 仅常量，未写死引脚 |
 
 未闭合项按规范不外推：编码器电平兼容、堵转电流、BLE 型号、LCD 驱动、电压标定。
+
+## 2026-11-28 Android 遥控端交付
+
+| 项 | 结论 |
+|---|---|
+| 工具链 | 本机无 JDK/SDK，安装 Temurin 17，SDK 组件取自 googledownloads.cn 镜像（dl.google.com 超时） |
+| 构建方式 | 不引入 Gradle/AGP，直接用 aapt2/javac/d8/zipalign/apksigner，可复现 |
+| 协议 | 与固件 CRC-16/CCITT-FALSE 及帧格式逐字节一致，已用 JVM 与 Python 双端比对 |
+| 待确认 | BLE 模块 UUID/型号/极性（V2.0 §7.2），App 采用运行时发现规避 |

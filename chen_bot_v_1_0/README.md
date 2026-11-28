@@ -23,6 +23,12 @@ chen_bot_v_1_0/
 └── docs/                   架构、任务、协议、资源、测试、验收
 ```
 
+## Android 遥控端
+
+`android/` 下是 BLE 遥控 App（Java，无 Gradle 构建），协议与固件逐字节一致：
+`aapt2 → javac → d8 → zipalign → apksigner`。安装包 `android/chen_bot_v1_0.apk`，
+说明见 `docs/ANDROID.md`。
+
 ## 构建
 
 ```bash
