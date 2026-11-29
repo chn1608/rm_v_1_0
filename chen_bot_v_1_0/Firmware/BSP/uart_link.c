@@ -1,13 +1,15 @@
-/* Interrupt driven UART ring buffers.
+/* Interrupt driven UART links (V3.1).
  *
- * Two independent links (V3.0 architecture, CAN removed):
  *   USART1  PA9/PA10  -> PC debug link through a USB-UART bridge
  *   UART7   PE8/PE7   -> ATK-BLE02 transparent BLE module
  *
- * One byte per interrupt keeps the ISR short; the ring absorbs a burst and
- * reports overflow to the caller instead of losing bytes silently. DMA is
- * deliberately not used: at 115200 8N1 the interrupt path is sufficient and it
- * keeps D-Cache coherency out of the safety-relevant path.
+ * V3.1 fixes two defects found on the bench:
+ *   1. an error callback used to return without re-arming the receiver, so one
+ *      glitch on the line stopped RX for ever (commands were accepted once and
+ *      then silently ignored);
+ *   2. replies were written straight into a single buffer, so a frame sent
+ *      while the telemetry stream was still transmitting was dropped. TX now
+ *      goes through a ring that chains chunks on TX-complete.
  */
 #include "board.h"
 #include "board_config.h"
@@ -17,20 +19,50 @@
 #include <string.h>
 
 #define LINK_RING 256u
-#define LINK_TX 96u
+#define LINK_TXQ 192u
+#define LINK_CHUNK 64u
 
 typedef struct {
     UART_HandleTypeDef handle;
     IRQn_Type irq;
     uint8_t rx[LINK_RING];
-    uint8_t tx[LINK_TX];
-    volatile unsigned head, tail;
-    volatile bool lost, ready;
+    uint8_t txq[LINK_TXQ];
+    uint8_t txbuf[LINK_CHUNK];
+    volatile unsigned head, tail;      /* RX */
+    volatile unsigned txh, txt;        /* TX queue */
+    volatile bool txbusy, lost, ready;
     uint8_t byte;
 } Link;
 
 static Link pc_link;
 static Link ble_link;
+
+static inline uint32_t irq_save(void)
+{
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    return primask;
+}
+
+static inline void irq_restore(uint32_t primask)
+{
+    if ((primask & 1u) == 0u) __enable_irq();
+}
+
+static void tx_kick(Link *link)
+{
+    if (link->txbusy || link->txh == link->txt) return;
+    unsigned chunk = link->txh >= link->txt ? (link->txh - link->txt)
+                                            : (LINK_TXQ - link->txt);
+    if (chunk > LINK_CHUNK) chunk = LINK_CHUNK;
+    memcpy(link->txbuf, &link->txq[link->txt], chunk);
+    link->txt = (link->txt + chunk) % LINK_TXQ;
+    link->txbusy = true;
+    if (HAL_UART_Transmit_IT(&link->handle, link->txbuf, (uint16_t)chunk) != HAL_OK) {
+        link->txbusy = false;
+        link->lost = true;
+    }
+}
 
 static bool link_start(Link *link, USART_TypeDef *instance, IRQn_Type irq, uint32_t baud)
 {
@@ -58,35 +90,45 @@ static void link_irq(Link *link)
     HAL_UART_IRQHandler(&link->handle);
 }
 
+static void rx_arm(Link *link)
+{
+    /* Re-arm unconditionally: HAL leaves RX stopped after framing/overrun
+     * errors, and a single unplugged pulse must not kill the link. */
+    if (HAL_UART_Receive_IT(&link->handle, &link->byte, 1u) != HAL_OK) {
+        link->lost = true;
+    }
+}
+
 static void link_rx_complete(Link *link)
 {
     if (link->handle.ErrorCode != HAL_UART_ERROR_NONE) {
         link->lost = true;
+        link->handle.ErrorCode = HAL_UART_ERROR_NONE;
+        rx_arm(link);
         return;
     }
     const unsigned next = (link->head + 1u) % LINK_RING;
-    if (next == link->tail) link->lost = true;
-    else {
+    if (next == link->tail) {
+        link->lost = true;
+    } else {
         link->rx[link->head] = link->byte;
         link->head = next;
     }
-    if (HAL_UART_Receive_IT(&link->handle, &link->byte, 1u) != HAL_OK) link->lost = true;
+    rx_arm(link);
 }
 
 static void link_error(Link *link)
 {
     link->lost = true;
-    if (link->handle.RxState == HAL_UART_STATE_READY &&
-        HAL_UART_Receive_IT(&link->handle, &link->byte, 1u) != HAL_OK) {
-        link->ready = false;
-    }
+    link->handle.ErrorCode = HAL_UART_ERROR_NONE;
+    rx_arm(link);
 }
 
 static DeviceResult link_read(Link *link, uint8_t *out, unsigned capacity, unsigned *used)
 {
     *used = 0u;
     if (!link->ready) return DEV_UNAVAILABLE;
-    HAL_NVIC_DisableIRQ(link->irq);
+    const uint32_t primask = irq_save();
     const bool lost = link->lost;
     if (lost) {
         link->tail = link->head;   /* drop the damaged burst */
@@ -96,17 +138,28 @@ static DeviceResult link_read(Link *link, uint8_t *out, unsigned capacity, unsig
         out[(*used)++] = link->rx[link->tail];
         link->tail = (link->tail + 1u) % LINK_RING;
     }
-    HAL_NVIC_EnableIRQ(link->irq);
+    irq_restore(primask);
     return lost ? DEV_IO : DEV_OK;
 }
 
 static DeviceResult link_write(Link *link, const uint8_t *data, unsigned length)
 {
-    if (!link->ready || link->handle.gState != HAL_UART_STATE_READY) return DEV_UNAVAILABLE;
-    if (length == 0u || length > sizeof(link->tx)) return DEV_INVALID;
-    memcpy(link->tx, data, length);
-    return HAL_UART_Transmit_IT(&link->handle, link->tx, (uint16_t)length) == HAL_OK
-               ? DEV_OK : DEV_IO;
+    if (!link->ready) return DEV_UNAVAILABLE;
+    if (length == 0u || length > LINK_TXQ / 2u) return DEV_INVALID;
+
+    const uint32_t primask = irq_save();
+    unsigned free_space = (link->txt + LINK_TXQ - link->txh - 1u) % LINK_TXQ;
+    if (free_space < length) {
+        irq_restore(primask);
+        return DEV_IO;   /* TX queue full: report, do not block */
+    }
+    for (unsigned i = 0; i < length; ++i) {
+        link->txq[link->txh] = data[i];
+        link->txh = (link->txh + 1u) % LINK_TXQ;
+    }
+    tx_kick(link);
+    irq_restore(primask);
+    return DEV_OK;
 }
 
 /* --------------------------------------------------------------- adapters */
@@ -180,8 +233,6 @@ static bool ble_pins(void)
     gpio.Alternate = GPIO_AF7_UART7;
     HAL_GPIO_Init(GPIOE, &gpio);
 
-    /* LINK is an output from the module: input, pulled up so an unplugged
-     * module reads "not connected" instead of floating. */
     GPIO_InitTypeDef status = {0};
     status.Pin = GPIO_PIN_14 | GPIO_PIN_15;
     status.Mode = GPIO_MODE_INPUT;
@@ -211,6 +262,15 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *uart)
 {
     if (uart == &pc_link.handle) link_rx_complete(&pc_link);
     else if (uart == &ble_link.handle) link_rx_complete(&ble_link);
+}
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *uart)
+{
+    Link *link = (uart == &pc_link.handle) ? &pc_link
+               : (uart == &ble_link.handle) ? &ble_link : NULL;
+    if (link == NULL) return;
+    link->txbusy = false;
+    tx_kick(link);                       /* chain the next queued chunk */
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *uart)
