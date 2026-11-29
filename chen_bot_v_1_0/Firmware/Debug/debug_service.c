@@ -36,7 +36,7 @@ void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *sna
     svc->safety = safety;
     svc->snapshot = snapshot;
     svc->version_major = 1u;
-    svc->version_minor = 0u;
+    svc->version_minor = 3u;
     svc->version_patch = 0u;
 }
 
