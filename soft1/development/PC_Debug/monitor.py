@@ -1,4 +1,8 @@
-"""Read-only MC02 status monitor over USB2CANFD, C simulation, or binary replay."""
+"""Read-only MC02 status monitor over UART (V3.0).
+
+Link: PC -> USB-UART bridge -> MCU USART1 (PA9/PA10) at 115200 8N1.
+Sources: --serial PORT, --sim (C simulator), --replay FILE.
+"""
 import argparse
 from contextlib import ExitStack
 import csv
@@ -7,8 +11,6 @@ from pathlib import Path
 import subprocess
 import time
 
-from can_link import CanLink, open_bus
-from usb2can_link import Usb2CanLink
 from protocol import Decoder, Frame, STATUS, STATUS_REPLY, decode_status
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -46,19 +48,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--sim", action="store_true")
-    source.add_argument("--can", action="store_true",
-                        help="Damiao USB2CANFD adapter (SLCAN or gs_usb firmware)")
-    source.add_argument("--usb2can", action="store_true",
-                        help="Damiao USB2CAN adapter, factory CDC firmware")
-    source.add_argument("--list-can", action="store_true")
+    source.add_argument("--serial", metavar="PORT")
+    source.add_argument("--list-ports", action="store_true")
     source.add_argument("--replay", type=Path)
-    p.add_argument("--can-interface", default="slcan",
-                   help="slcan (module flashed with SLCAN) or gs_usb (gs_usb firmware)")
-    p.add_argument("--can-channel", default="COM3", help="COMx for slcan, 0 for gs_usb")
-    p.add_argument("--port", default="COM10", help="serial port of a USB2CAN adapter")
-    p.add_argument("--configure", action="store_true",
-                   help="send stop/handshake/bitrate to the adapter before reading")
-    p.add_argument("--can-bitrate", type=int, default=1000000)
+    p.add_argument("--baud", type=int, default=115200)
     p.add_argument("--samples", type=int, default=20)
     p.add_argument("--period-ms", type=int, default=50)
     p.add_argument("--csv", type=Path)
@@ -72,11 +65,16 @@ def main():
 
     decoder = Decoder()
     with ExitStack() as stack:
-        if args.list_can:
-            import can
-            for entry in can.detect_available_configs():
-                print(entry)
+        if args.list_ports:
+            from serial_link import list_ports
+            for port in list_ports():
+                print(port)
             return
+        link = None
+        if args.serial:
+            from serial_link import SerialLink
+            link = SerialLink(args.serial, args.baud)
+            stack.callback(link.close)
         raw = stack.enter_context(args.record.open("xb")) if args.record else None
         if args.replay:
             results = replay(stack.enter_context(args.replay.open("rb")), decoder)
@@ -86,35 +84,31 @@ def main():
                 p.error("build the C simulator first with Tools/build.py host")
             sim = stack.enter_context(subprocess.Popen([exe], stdin=subprocess.PIPE,
                                                         stdout=subprocess.PIPE, bufsize=0))
-            # Windows anonymous pipes require a separate reader for a bounded response timeout.
             from queue import Empty, Queue
             from threading import Thread
             inbox = Queue(maxsize=16)
+
             def pump():
                 while (chunk := sim.stdout.read(73)):
                     inbox.put(chunk, timeout=2.0)
-            worker = Thread(target=pump, daemon=True)
-            worker.start()
+
+            Thread(target=pump, daemon=True).start()
+
             def read():
                 try:
                     return inbox.get(timeout=0.1)
                 except Empty:
                     return b""
+
             def write(data):
                 sim.stdin.write(data)
                 sim.stdin.flush()
+
             results = requests(read, write, decoder, args.samples, args.period_ms, raw)
         else:
-            if args.usb2can:
-                link = Usb2CanLink(args.port, configure=args.configure)
-                print("handshake:", link.handshake_reply)
-                stack.callback(link.close)
-            else:
-                bus = stack.enter_context(open_bus(args.can_interface, args.can_channel,
-                                                   args.can_bitrate))
-                link = CanLink(bus)
             results = requests(lambda: link.read(73), link.write, decoder, args.samples,
                                args.period_ms, raw)
+
         output = stack.enter_context(args.csv.open("x", encoding="utf-8", newline="")) if args.csv else None
         writer = None
         for row in results:

@@ -62,7 +62,6 @@ int main(void)
     (void)board_pwm_init();
     const bool analog_ok = board_analog_init();
     (void)analog_ok;
-    (void)board_can_init();
 
         const bool lcd_ok = smoke_panel_init();
     if (lcd_ok) smoke_panel_set_backlight(true);

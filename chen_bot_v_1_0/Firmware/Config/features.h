@@ -21,13 +21,9 @@
 #ifndef CHEN_FEATURE_BLE
 #define CHEN_FEATURE_BLE 1
 #endif
-/* PC link. The USART1 + USB-TTL status output is retired; the PC now talks to
- * the board over Damiao USB2CANFD on CAN1. */
-#ifndef CHEN_FEATURE_PC_DEBUG
-#define CHEN_FEATURE_PC_DEBUG 0
-#endif
-#ifndef CHEN_FEATURE_PC_CAN
-#define CHEN_FEATURE_PC_CAN 1
+/* PC link: USART1 (PA9/PA10) through a USB-UART bridge. V3.0 removed CAN. */
+#ifndef CHEN_FEATURE_PC_UART
+#define CHEN_FEATURE_PC_UART 1
 #endif
 #ifndef CHEN_FEATURE_BATTERY_ADC
 #define CHEN_FEATURE_BATTERY_ADC 1

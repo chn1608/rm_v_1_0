@@ -1,10 +1,9 @@
-"""chen_bot_v_1_0 上位机（图形界面）。
+"""chen_bot_v_1_0 上位机 V3.0（UART 版）。
 
-tkinter 写成，Anaconda / 官方 Python 自带，无需额外安装。
-数据来自达妙 USB2CAN 适配器（出厂 CDC 固件，官方串口协议），
-没接硬件时可用「演示模式」查看界面。
+链路：PC ↔ USB-UART 桥（达妙 USB2CAN 适配器的 UART 透传口，或任意 3.3 V
+USB-TTL）↔ MCU USART1（PA9/PA10，115200 8N1）。
 
-启动：
+tkinter 实现，无需额外安装（仅需 pyserial）。
     python gui.py
     python gui.py --demo
 """
@@ -23,12 +22,18 @@ from tkinter import messagebox, ttk
 
 from protocol import Decoder, Frame, STATUS, decode_status
 
-import ctypes
-from ctypes import wintypes
-
-
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
 ERROR_ALREADY_EXISTS = 183
+
+FONT = ("Microsoft YaHei UI", 10)
+FONT_BIG = ("Microsoft YaHei UI", 20, "bold")
+FONT_MID = ("Microsoft YaHei UI", 11, "bold")
+FONT_SMALL = ("Microsoft YaHei UI", 9)
+
+REFRESH_MS = 100
+POLL_INTERVAL = 0.1
+HISTORY = 120
+BAUD_RATES = ("115200", "230400", "460800", "921600")
 
 
 def claim_single_instance():
@@ -42,24 +47,14 @@ def claim_single_instance():
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         hwnd = user32.FindWindowW(None, "chen_bot_v_1_0 上位机")
         if hwnd:
-            user32.ShowWindow(hwnd, 9)      # SW_RESTORE
+            user32.ShowWindow(hwnd, 9)
             user32.SetForegroundWindow(hwnd)
         return None
     return handle
 
 
-FONT = ("Microsoft YaHei UI", 10)
-FONT_BIG = ("Microsoft YaHei UI", 20, "bold")
-FONT_MID = ("Microsoft YaHei UI", 11, "bold")
-FONT_SMALL = ("Microsoft YaHei UI", 9)
-
-REFRESH_MS = 100
-POLL_INTERVAL = 0.1
-HISTORY = 120
-
-
 class DataWorker(threading.Thread):
-    """在后台线程里轮询主板，把结果放进队列。"""
+    """后台线程：请求状态帧、解析、投递到队列。"""
 
     def __init__(self, link, out: queue.Queue, demo: bool = False) -> None:
         super().__init__(daemon=True)
@@ -84,7 +79,6 @@ class DataWorker(threading.Thread):
 
                 sequence = self._sequence & 0xFFFF
                 self._sequence += 1
-                fails_before = getattr(self._link, "tx_fail", 0)
                 self._link.write(Frame(STATUS, sequence).encode())
 
                 got = False
@@ -101,11 +95,7 @@ class DataWorker(threading.Thread):
                     if got:
                         break
                 if not got:
-                    fails_now = getattr(self._link, "tx_fail", 0)
-                    if fails_now > fails_before:
-                        self._out.put(("noack", ""))
-                    else:
-                        self._out.put(("warn", "本轮没有收到状态帧"))
+                    self._out.put(("warn", "本轮没有收到状态帧"))
             except Exception as exc:                       # noqa: BLE001
                 self._out.put(("error", str(exc)))
                 return
@@ -143,17 +133,15 @@ class App(ttk.Frame):
         self.demo = demo
         self.link = None
         self.worker = None
-        self._connecting = False
-        self._noack_logged = 0.0
         self.queue: queue.Queue = queue.Queue()
         self.history: list[float] = []
         self.vars: dict[str, tk.StringVar] = {}
+        self._connecting = False
         self._build()
         self.after(REFRESH_MS, self._drain)
         if demo:
             self._start_demo()
 
-    # ------------------------------------------------------------------ UI
     def _build(self) -> None:
         self.master.title("chen_bot_v_1_0 上位机")
         self.master.geometry("1120x760")
@@ -170,9 +158,10 @@ class App(ttk.Frame):
                                      font=FONT, state="readonly")
         self.port_box.pack(side="left", padx=6)
         ttk.Button(bar, text="刷新", command=self._refresh_ports).pack(side="left")
-        self.config_btn = ttk.Button(bar, text="配置适配器", command=self._configure_adapter,
-                                     state="disabled")
-        self.config_btn.pack(side="left", padx=(6, 0))
+        ttk.Label(bar, text="波特率", font=FONT).pack(side="left", padx=(12, 4))
+        self.baud_var = tk.StringVar(value=BAUD_RATES[0])
+        ttk.Combobox(bar, textvariable=self.baud_var, values=BAUD_RATES, width=8,
+                     font=FONT, state="readonly").pack(side="left")
         self.connect_btn = ttk.Button(bar, text="连接", command=self._toggle)
         self.connect_btn.pack(side="left", padx=8)
         self.status_var = tk.StringVar(value="未连接")
@@ -226,15 +215,15 @@ class App(ttk.Frame):
         foot = ttk.Frame(self)
         foot.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         ttk.Button(foot, text="清空事件", command=self._clear_log).pack(side="left")
-        ttk.Label(foot, text="数据来源：达妙 USB2CAN（官方 CDC 协议）   MCU：STM32H723VGT6",
+        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 V1.0",
                   font=FONT_SMALL, foreground="#666666").pack(side="right")
 
     # ------------------------------------------------------------- actions
     def _refresh_ports(self) -> None:
         try:
-            from serial.tools import list_ports
-            ports = [p.device for p in sorted(list_ports.comports())]
-        except Exception:                                  # noqa: BLE001
+            from serial_link import list_ports
+            ports = list_ports()
+        except Exception:                                   # noqa: BLE001
             ports = []
         self.port_box["values"] = ports
         if ports and not self.port_var.get():
@@ -250,7 +239,7 @@ class App(ttk.Frame):
             return
         port = self.port_var.get().strip()
         if not port:
-            messagebox.showwarning("提示", "请先选择串口（适配器以 USB 串行设备出现）")
+            messagebox.showwarning("提示", "请先选择串口")
             return
         if self._connecting:
             return
@@ -258,12 +247,13 @@ class App(ttk.Frame):
         self.connect_btn.configure(text="连接中…", state="disabled")
         self.status_var.set("正在打开 %s …" % port)
         self.status_label.configure(foreground="#7a4b00")
+        baud = int(self.baud_var.get())
 
         def open_port() -> None:
             try:
-                from usb2can_link import Usb2CanLink
-                link = Usb2CanLink(port)           # handshake takes ~1.2 s
-            except Exception as exc:               # noqa: BLE001
+                from serial_link import SerialLink
+                link = SerialLink(port, baud)
+            except Exception as exc:                        # noqa: BLE001
                 self.queue.put(("open_failed", str(exc)))
                 return
             self.queue.put(("opened", (port, link)))
@@ -274,21 +264,10 @@ class App(ttk.Frame):
         self._connecting = False
         self.link = link
         self.connect_btn.configure(text="断开", state="normal")
-        self.config_btn.configure(state="normal")
         self._start_worker()
         self.status_var.set("已连接 %s" % port)
         self.status_label.configure(foreground="#1f6f3f")
-        self._log("已连接 %s" % port)
-
-    def _configure_adapter(self) -> None:
-        """Explicit, user-driven adapter configuration (not automatic)."""
-        if self.link is None:
-            return
-        try:
-            self.link.configure()
-            self._log("已发送停止/握手/1Mbps 配置命令（结果以适配器指示灯为准）")
-        except Exception as exc:                           # noqa: BLE001
-            self._log("配置失败：" + str(exc))
+        self._log("已连接 %s @ %s" % (port, self.baud_var.get()))
 
     def _start_demo(self) -> None:
         self._start_worker()
@@ -310,12 +289,12 @@ class App(ttk.Frame):
         if self.link is not None:
             try:
                 self.link.close()
-            except Exception:                              # noqa: BLE001
+            except Exception:                               # noqa: BLE001
                 pass
             self.link = None
         self.connect_btn.configure(text="连接", state="normal")
-        self.config_btn.configure(state="disabled")
         self.status_var.set("未连接")
+        self.status_label.configure(foreground="#b03030")
         # Stale readings must not look live after a disconnect.
         self.voltage_var.set("--")
         self.state_var.set("--")
@@ -324,7 +303,6 @@ class App(ttk.Frame):
             var.set("--")
         self.history.clear()
         self.canvas.delete("all")
-        self.status_label.configure(foreground="#b03030")
         self._log("已断开")
 
     # -------------------------------------------------------------- update
@@ -336,17 +314,11 @@ class App(ttk.Frame):
                     self._apply(payload)
                 elif kind == "warn":
                     self._log(payload)
-                elif kind == "noack":
-                    now = time.monotonic()
-                    if now - self._noack_logged > 2.0:
-                        self._noack_logged = now
-                        self._log("总线无应答（0x02）：检查 CAN_H/CAN_L、GND 共地与 5V 供电")
                 elif kind == "opened":
                     self._on_opened(*payload)
                 elif kind == "open_failed":
                     self._connecting = False
                     self.connect_btn.configure(text="连接", state="normal")
-                    self.config_btn.configure(state="disabled")
                     self.status_var.set("未连接")
                     self.status_label.configure(foreground="#b03030")
                     self._log("打开串口失败：" + str(payload))
@@ -404,7 +376,7 @@ class App(ttk.Frame):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="chen_bot_v_1_0 图形界面上位机")
+    parser = argparse.ArgumentParser(description="chen_bot_v_1_0 UART 上位机")
     parser.add_argument("--demo", action="store_true", help="用本地生成的数据查看界面")
     args = parser.parse_args()
 

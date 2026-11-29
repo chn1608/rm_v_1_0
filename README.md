@@ -1,3 +1,6 @@
+> **当前进度（2026-11-29）**：架构已升级到 **V3.0 UART**，CAN 为历史方案。
+> 状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+
 # 机甲杯机器人电控 V1.2
 
 > **当前进度（2026-11-28）**：工程状态以 [`chen_bot_v_1_0/docs/CURRENT_STATE.md`](chen_bot_v_1_0/docs/CURRENT_STATE.md) 为准。
@@ -13,7 +16,7 @@
 | 固件工程 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v_1_0.uvprojx` |
 | 当前状态 | `chen_bot_v_1_0/docs/CURRENT_STATE.md` |
 | 硬件基线 V2.0 | `chen_bot_v_1_0/docs/HARDWARE_V2.md` |
-| 接线图（现行） | `chen_bot_v_1_0/docs/wiring_v2.pdf`（历史：`wiring_chen_bot_v1_0.pdf`） |
+| 接线图（现行） | `chen_bot_v_1_0/docs/wiring_v3.pdf`（历史：`wiring_chen_bot_v1_0.pdf`） |
 | PC 图形上位机 | `soft1/development/PC_Debug/gui.py` |
 | PC 命令行 | `soft1/development/PC_Debug/monitor.py` |
 | 安卓遥控 | `android/chen_bot_v1_0.apk`（源码 `android/`） |

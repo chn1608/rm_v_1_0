@@ -1,88 +1,76 @@
 # 当前进度（唯一权威状态）
 
-更新：2026-11-28　提交：`8e727a1`（`main` 与 `development/v1.2` 同步）
+更新：2026-11-29　架构：**V3.0 · UART 上位机（CAN 已彻底移除）**
 
-> 本文件是工程状态的唯一权威入口。其它文档若与本文冲突，以本文为准；
-> 标有「历史」的文档仅保留过程记录。
+> 本文件是工程状态的唯一权威入口；其它文档若冲突以此为准。
 
-## 1. 硬件基线
+## 1. 架构变更（V3.0）
 
-V2.0（详见 `docs/HARDWARE_V2.md`）：
+| 项 | V2.0 | V3.0 |
+|---|---|---|
+| PC 链路 | USB2CAN + FDCAN | **UART：USART1 PA9/PA10，115200 8N1** |
+| USB-UART 桥 | — | 达妙 USB2CAN 适配器的 **UART 透传口**（官方工具「串口窗口」模式）或任意 3.3 V USB-TTL |
+| CAN | 活动功能 | **已删除**：驱动、分段重组、中断、bus-off、故障位、构建依赖、PC 后端 |
+| 释放资源 | — | **PD0/PD1** 回归普通 GPIO 预留；HAL FDCAN 模块不再编译 |
 
-| 项 | 当前值 |
-|---|---|
-| 主控 | DM-MC-Board02 / STM32H723VGT6，VIN 12–24 V |
-| 行走电机 | 1:90 霍尔编码器 TT ×2，13 线，**4680 计数/圈**，6 V/200 mA，堵转 1.3 A，180 rpm |
-| 电机接口 | PH2.0-6P（电机± + 编码器 A/B/VCC/GND） |
-| 驱动 | TB6612FNG，VM=5 V（经 K1），连续 1.0 A/通道 |
-| 舵机 | LD-220MG，PE9，500–2500 µs，UBEC 7.4 V（经 K2） |
-| 传感器 | PC4 母线（11 倍）、PA4 K1 后、PA6 K2 后；PE2 急停健康；PE3 人工再使能 |
-| 电源 | 4S 3300 mAh → 15 A 保险 → LM2596S 13 V（线圈）/ DFR0831 5 V / UBEC 7.4 V |
+蓝牙（UART7）与 LCD 保持不变；PC 串口与 BLE 串口相互独立。
 
-## 2. 引脚（固件常量以此为准）
+## 2. 引脚（V3.0）
 
 | 功能 | 引脚 |
 |---|---|
-| 电机 PWM | **PA0 / PA2**（TIM5_CH1/CH3，20 kHz；TIM2 留给 CAN 节拍） |
+| 上位机串口 | **PA9 (TX) / PA10 (RX)**，115200 8N1，3.3 V TTL |
+| 蓝牙 | TX **PE8** / RX **PE7**；LINK **PD14** / STA **PD15** |
+| 电机 PWM | **PA0 / PA2**（TIM5_CH1/CH3，20 kHz） |
 | AIN1/AIN2 | **PE13 / PE14** |
 | BIN1/BIN2 | **PC12 / PC11** |
 | STBY | **PC10** |
-| K1 / K2 | **PE1 / PE0**（ULN2003A，1=吸合） |
+| K1 / K2 | **PE1 / PE0** |
 | 急停健康 / 再使能 | **PE2 / PE3** |
 | 舵机 | **PE9**（TIM1_CH1） |
+| 电压 | PC4 母线（11 倍）/ PA4 K1 后 / PA6 K2 后 |
 | LCD | PE15 / PB3 / PD7 / PD10 / PB10 / PB11 / PA5 |
-| BLE | PE7 / PE8 / PD14 / PD15 |
-| CAN | PD0 / PD1（FDCAN1，1 Mbps，0x600/0x601） |
+| 已释放 | **PD0 / PD1**（原 CAN1） |
 | 禁止占用 | **PA1 / PB0 / PA3**（W25Q64） |
-| 编码器 A/B | **待分配**（5 V→3.3 V 兼容未确认，禁止接线） |
+| 编码器 A/B | **待分配**（5 V→3.3 V 兼容未确认） |
 
 ## 3. 固件状态
 
 | 项 | 状态 |
 |---|---|
-| 编译 | Keil 0 错误 0 警告，Code 55492 / RO 10564 / RW 136 / ZI 22440 |
-| 任务 | control 5 ms、comm 5 ms、telemetry 50 ms、hmi 20 ms、diag 1000 ms（静态分配） |
-| 五向键 | 官方 RAW 窗口判键，实物已验证可用 |
-| 继电器时序 | `board_power_ready()` + 非阻塞 K2→100 ms→K1；断电反序 |
-| 致命路径 | `board_fatal()` 直接写 BSRR 关断 K1/K2/STBY，不依赖时基 |
-| CAN | 节点已启动（CCCR INIT=0），适配器仍无 ACK，待厂商工具配置 |
-| 动力 | `CHEN_FEATURE_ACTUATION=0`（未启用） |
+| 编译 | Keil 0 错误 0 警告，**Code 50560 / RO 10484 / RW 100 / ZI 22564** |
+| 串口驱动 | 中断收发 + 256 B 环形缓冲；溢出置丢包标志；错误回调恢复 |
+| 任务 | control 5 ms、comm 5 ms、telemetry 50 ms、hmi 20 ms、diag 1000 ms |
+| 安全 | K2→100 ms→K1→STBY；`board_fatal()` 直接写 BSRR 关断 |
+| 审查整改 | P0-02/P0-04/P1-09 已修；其余见 `只读审查报告_2026-11-28.MD` 批注 |
 
-## 4. 审查报告处置（2026-11-28）
+## 4. 上位机与安卓
 
-已修：P0-02（引脚掩码）、P0-04（电源状态/致命路径）、P1-09（收帧时间戳）；
-部分修：P0-01、P0-03、P1-01、P1-07、P1-10、P1-12、P1-13、P1-14、P1-15；
-未处理：P1-02/03/05/08（架构或需实测）、P1-04 旧资源表、P1-06 与 P2 全项（硬件/交付流程）。
-逐条批注见根目录 `只读审查报告_2026-11-28.MD`。
-
-## 5. 上位机与安卓
-
-| 端 | 位置 | 状态 |
+| 端 | 位置 | 说明 |
 |---|---|---|
-| PC 图形 | `soft1/development/PC_Debug/gui.py` | 单实例；断开清空遥测；「配置适配器」显式按钮 |
-| PC 命令行 | `soft1/development/PC_Debug/monitor.py` | `--usb2can --port COMx [--configure]`、`--can`、`--sim`、`--replay` |
-| USB2CAN 驱动 | `usb2can_link.py` | 打开只读，`configure()` 才发停止/握手/波特率 |
-| Android | `android/` | APK `chen_bot_v1_0.apk`（20.9 KB，minSdk 23 / target 33，debug 签名） |
-| 协议一致性 | — | STATUS/MOTION/SERVO 三帧 Java 与 Python 逐字节一致 |
+| PC 图形 | `soft1/development/PC_Debug/gui.py` | 串口 + 波特率、单实例、断开清值、曲线/日志 |
+| PC 命令行 | `soft1/development/PC_Debug/monitor.py` | `--serial COMx [--baud]`、`--list-ports`、`--sim`、`--replay`、`--csv`、`--record` |
+| 串口传输 | `serial_link.py` | PySerial 封装 |
+| 协议测试 | `test_protocol.py` | 7 项：帧向量、CRC、解析、单位 |
+| Android | `android/chen_bot_v1_0.apk` | BLE 遥控，协议与固件逐字节一致 |
 
-## 6. 接线图
+## 5. 接线图
 
-- **现行**：`chen_bot_v_1_0/docs/wiring_v2.pdf`（同名 `.png`，V2.0，绿/黄/红三级）
-- **历史**：`wiring_chen_bot_v1_0.pdf`（V1.x，勿用于接线，文件被预览占用暂未删除）
+- **现行**：`docs/wiring_v3.pdf`（同名 `.png`，UART 版）
+- 历史：`wiring_v2.pdf`（CAN 版）、`wiring_chen_bot_v1_0.pdf`（V1.x）
 
-## 7. 文档索引
+## 6. 文档索引
 
 | 文档 | 用途 |
 |---|---|
-| `docs/HARDWARE_V2.md` | 硬件接口基线 |
-| `docs/PROTOCOL.md` | 通信协议（含单位） |
-| `docs/CAN_LINK.md` | CAN 链路与适配器配置 |
-| `docs/ANDROID.md` | 安卓端说明与依赖矩阵 |
-| `docs/DEVELOPMENT_STATUS.md` | 分期状态与阻塞 |
-| `docs/AI_Collaboration/COLLABORATION.md` | 双模型协作记录 |
+| `docs/HARDWARE_V2.md` | 硬件接口（V3.0 补 UART 段） |
+| `docs/PROTOCOL.md` | 协议（UART 承载） |
+| `docs/HISTORY_CAN_LINK.md` | 历史 CAN 方案（不再作为依据） |
+| `docs/ANDROID.md` | 安卓端 |
+| `docs/DEVELOPMENT_STATUS.md` | 分期状态 |
 | `docs/TEST_REPORT.md` | 构建与测试证据 |
 
-## 8. 未闭合项（软件不可代偿）
+## 7. 未闭合项（软件不可代偿）
 
-编码器电平与引脚、编码器轮径、TB6612 堵转保护、急停/再使能实物接线、
-触点粘连切断路径、BLE 型号与 GATT、PC4/PA4/PA6 两点标定、CAN 适配器配置。
+编码器电平与引脚、轮径、TB6612 堵转保护、急停/再使能实物接线、
+触点粘连、BLE 型号与 GATT、PC4/PA4/PA6 两点标定。

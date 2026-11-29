@@ -61,7 +61,7 @@
 #define BOARD_BLE_STA_PIN 15u         /* PD15 */
 
 /* ---- L2: chassis motors (TB6612FNG) ----------------------------------- */
-#define BOARD_MOTOR_PWM_A_PIN 0u      /* PA0  TIM5_CH1 (TIM2 reserved for CAN tick) */
+#define BOARD_MOTOR_PWM_A_PIN 0u      /* PA0  TIM5_CH1 (TIM2 kept free for the 1 ms tick) */
 #define BOARD_MOTOR_PWM_B_PIN 2u      /* PA2  TIM5_CH3 */
 #define BOARD_MOTOR_AIN1_PIN 13u      /* PE13 */
 #define BOARD_MOTOR_AIN2_PIN 14u      /* PE14 */
@@ -84,11 +84,6 @@
 #define BOARD_VBAT_ADC_PIN 4u
 #define BOARD_VBAT_DIVIDER_NUM 11u    /* R86 100k / R87 10k -> 11:1 */
 #define BOARD_VBAT_DIVIDER_DEN 1u
-
-/* ---- L2: CAN1 (PD0/PD1, on-board transceiver) ------------------------- */
-#define BOARD_CAN_RX_ID 0x600u        /* PC -> MCU  */
-#define BOARD_CAN_TX_ID 0x601u        /* MCU -> PC  */
-#define BOARD_CAN_BITRATE 1000000u    /* classic CAN, 1 Mbit/s */
 
 
 /* ---- V2.0 safety inputs ------------------------------------------------ */

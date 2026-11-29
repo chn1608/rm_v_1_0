@@ -177,7 +177,6 @@ static SafetyInputs gather_inputs(uint32_t now)
 
 static void control_step(uint32_t now)
 {
-    board_can_poll();
     board_analog_refresh();
     Snapshot snap = app.snapshot;
     snap.now_ms = now;
@@ -436,8 +435,8 @@ bool app_init(const Devices *devices, bool can_arm, bool panel_ready)
                           .center_us = BOARD_SERVO_CENTER_US, .max_us = BOARD_SERVO_MAX_US};
     (void)servo_init(&app.servo, &cal, (uint16_t)app.params.value[PARAM_SERVO_SLEW_US]);
 
-    app.pc = board_can_transport();
-    app.pc_ready = board_can_ready();
+    app.pc = board_pc_transport();
+    app.pc_ready = board_pc_ready();
     app.ble = board_ble_transport();
     app.ble_ready = board_ble_ready();
     debug_init(&app.debug, &app.params, &app.safety, &app.snapshot);
