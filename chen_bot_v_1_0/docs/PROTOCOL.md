@@ -92,3 +92,15 @@ NAK 原因码：1 拒绝、2 超范围、3 未知命令/参数、4 长度错误�
 Android 的 Kotlin 解析，以及 `Firmware/Test/test_core.c` 中的向量断言。
 
 > CAN 承载章节已于 V3.0 删除；PC 链路为 USART1 115200 8N1。
+
+## 指令有效期（V1.4）
+
+| 指令 | 有效期 | 刷新方式 |
+|---|---|---|
+| MSG_MOTION（底盘） | 200 ms（CHEN_MOTION_TIMEOUT_MS） | 仅 MOTION 刷新 |
+| MSG_SERVO（舵机） | 300 ms（CHEN_SERVO_TIMEOUT_MS） | 仅 SERVO 刷新，不延长底盘心跳 |
+
+- 底盘超时 → FAULT_TIMEOUT，需重新 ARM；
+- 舵机超时仅 servo_valid=false，保持最后脉宽，不触发底盘故障；
+- 心跳、状态请求等任何其它帧都不延长运动有效期；
+- session 每次 ARM 递增，旧会话指令被拒，重连不恢复运动。

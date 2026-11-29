@@ -1,102 +1,82 @@
 # 当前进度（唯一权威状态）
 
-更新：2026-11-29　架构：**V3.0 · UART 上位机（CAN 已彻底移除）**
+更新：2026-11-29　版本：**V1.4.0**　链路：UART 上位机 + BLE 遥控（CAN 已移除）
 
-> 本文件是工程状态的唯一权威入口；其它文档若冲突以此为准。
+> 本文件是工程状态的唯一入口，其它文档冲突时以本文为准。
 
-## 1. 架构变更（V3.0）
+## 1. 版本
 
-| 项 | V2.0 | V3.0 |
-|---|---|---|
-| PC 链路 | USB2CAN + FDCAN | **UART：USART1 PA9/PA10，115200 8N1** |
-| USB-UART 桥 | — | 达妙 USB2CAN 适配器的 **UART 透传口**（官方工具「串口窗口」模式）或任意 3.3 V USB-TTL |
-| CAN | 活动功能 | **已删除**：驱动、分段重组、中断、bus-off、故障位、构建依赖、PC 后端 |
-| 释放资源 | — | **PD0/PD1** 回归普通 GPIO 预留；HAL FDCAN 模块不再编译 |
-
-蓝牙（UART7）与 LCD 保持不变；PC 串口与 BLE 串口相互独立。
-
-## 2. 引脚（V3.0）
-
-| 功能 | 引脚 |
+| 项 | 值 |
 |---|---|
-| 上位机串口 | **PA9 (TX) / PA10 (RX)**，115200 8N1，3.3 V TTL |
-| 蓝牙 | TX **PE8** / RX **PE7**；LINK **PD14** / STA **PD15** |
-| 电机 PWM | **PA0 / PA2**（TIM5_CH1/CH3，20 kHz） |
-| AIN1/AIN2 | **PE13 / PE14** |
-| BIN1/BIN2 | **PC12 / PC11** |
-| STBY | **PC10** |
-| K1 / K2 | **PE1 / PE0** |
-| 急停健康 / 再使能 | **PE2 / PE3** |
-| 舵机 | **PE9**（TIM1_CH1） |
-| 电压 | PC4 母线（11 倍）/ PA4 K1 后 / PA6 K2 后 |
-| LCD | PE15 / PB3 / PD7 / PD10 / PB10 / PB11 / PA5 |
-| 已释放 | **PD0 / PD1**（原 CAN1） |
-| 禁止占用 | **PA1 / PB0 / PA3**（W25Q64） |
-| 编码器 A/B | **待分配**（5 V→3.3 V 兼容未确认） |
+| 固件 | **1.4.0**（`Firmware/Config/version.h` 唯一来源） |
+| Keil 工程 | Define `CHEN_FW_VERSION_STR="1.4.0"` |
+| LCD | V1.40 |
+| Android | versionName 1.4.0 / versionCode 4 / targetSdk 35 |
+| 协议 | V1.0（帧版本字节 `0x10`，未变） |
 
-## 3. 固件状态
+## 2. 链路
+
+```text
+Android 15 ──BLE GATT──> ATK-BLE02/MW579 ──UART7(PE8/PE7)──> STM32H723
+Windows PC ──USB-UART──> ──USART1(PA9/PA10)──> STM32H723
+```
+
+| 链路 | 参数 |
+|---|---|
+| PC | USART1 PA9(TX)/PA10(RX)，115200 8N1，3.3 V TTL（已实机验证） |
+| BLE | UART7 PE8(TX)/PE7(RX)，115200 8N1；LINK=PD14（低=已连接），STA=PD15 |
+
+## 3. 蓝牙官方资料结论（ATK-MW579 手册 V1.3 / BLE02 旧资料）
+
+| 项 | 结论 |
+|---|---|
+| 模块 | ATK-BLE02（V1.3 PCB），新资料对应 ATK-MW579 芯片 |
+| 供电 | 3.3–5 V（底板）；IO 电平 **3.3 V**，接 5 V 需电平转换 |
+| 串口 | 默认 **115200** 8N1，可 1200–230400 |
+| GATT 服务 | `9ECADC24-0EE5-A9E0-93F3-A3B50100406E` |
+| TX（模块→手机，通知） | `9ECADC24-0EE5-A9E0-93F3-A3B50300406E` |
+| RX（手机→模块，写） | `9ECADC24-0EE5-A9E0-93F3-A3B50200406E` |
+| LINK | **低电平 = 已连接**，高 = 断开 |
+| 分包 | 默认 20 字节/包，可 `AT+UARTTIM` 调打包时间 |
+| AT 模式 | `AT+ENTM` 进入透传 |
+
+固件按 LINK 低电平判定连接；安卓端只绑定官方服务，找不到即报错，不再猜测 UUID。
+
+## 4. 固件状态
 
 | 项 | 状态 |
 |---|---|
-| 编译 | Keil 0 错误 0 警告，**Code 50564 / RO 10484 / RW 100 / ZI 22564** |
-| 串口驱动 | 中断收发 + 256 B 环形缓冲；溢出置丢包标志；错误回调恢复 |
-| 任务 | control 5 ms、comm 5 ms、telemetry 50 ms、hmi 20 ms、diag 1000 ms |
-| 安全 | K2→100 ms→K1→STBY；`board_fatal()` 直接写 BSRR 关断 |
-| 审查整改 | P0-02/P0-04/P1-09 已修；其余见 `只读审查报告_2026-11-28.MD` 批注 |
+| 编译 | Keil 0 错误 0 警告，**Code 50652 / RO 10484 / RW 100 / ZI 22572** |
+| 串口驱动 | 中断收发 + 256 B 环形缓冲（V3.0 基线，未改动） |
+| 舵机有效期 | 独立 `last_servo_ms`/`servo_valid`（`CHEN_SERVO_TIMEOUT_MS=300`），不再延长底盘心跳 |
+| 底盘超时 | `CHEN_MOTION_TIMEOUT_MS=200`，仅由 MOTION 刷新 |
+| BLE 判联 | UART 就绪 + LINK 低 + 应用层收帧在 `CHEN_LINK_TIMEOUT_MS` 内 |
+| 断链 | 所有者是 BLE 且链路失效 → `FAULT_LINK` → 停机 |
+| 动力 | `CHEN_FEATURE_ACTUATION=0`（未启用） |
 
-## 4. 上位机与安卓
+## 5. 交付物
 
-| 端 | 位置 | 说明 |
+| 内容 | 路径 | SHA-256 |
 |---|---|---|
-| PC 图形 | `soft1/development/PC_Debug/gui.py` | 串口 + 波特率、单实例、断开清值、曲线/日志 |
-| PC 命令行 | `soft1/development/PC_Debug/monitor.py` | `--serial COMx [--baud]`、`--list-ports`、`--sim`、`--replay`、`--csv`、`--record` |
-| 串口传输 | `serial_link.py` | PySerial 封装 |
-| 协议测试 | `test_protocol.py` | 7 项：帧向量、CRC、解析、单位 |
-| Android | `android/chen_bot_v1_0.apk` | BLE 遥控，协议与固件逐字节一致 |
+| HEX | `MDK-ARM/chen_bot_v_1_0.hex` | `B3AEE1CA36F193BFE99089F9C4AAD6D12F2CD8F794758C15924ED209F7940EF5` |
+| APK | `android/chen_bot_v1_0.apk` | `41C825D111EBAA9C39CA73CAB9B6E1EF4E56E066C59468702042873B98F0F031` |
 
-## 5. 接线图
+## 6. 测试
 
-- **现行**：`docs/wiring_v3.pdf`（同名 `.png`，UART 版）
-- 历史：`wiring_v2.pdf`（CAN 版）、`wiring_chen_bot_v1_0.pdf`（V1.x）
-
-## 6. 文档索引
-
-| 文档 | 用途 |
+| 项 | 结果 |
 |---|---|
-| `docs/HARDWARE_V2.md` | 硬件接口（V3.0 补 UART 段） |
-| `docs/PROTOCOL.md` | 协议（UART 承载） |
-| `docs/HISTORY_CAN_LINK.md` | 历史 CAN 方案（不再作为依据） |
-| `docs/ANDROID.md` | 安卓端 |
-| `docs/DEVELOPMENT_STATUS.md` | 分期状态 |
-| `docs/TEST_REPORT.md` | 构建与测试证据 |
+| Keil 编译 | 0/0 |
+| 主机 C 用例 | 通过 |
+| PC 协议用例 | 7/7 通过（帧向量、CRC、解析、单位） |
+| APK 构建 | 通过（versionCode 4 / targetSdk 35） |
+| 实机 UART | 已通（2026-11-29 18:22，19 帧 0 错） |
+| BLE 实机 | **未验证**（模块未接） |
 
-## 7. 未闭合项（软件不可代偿）
+## 7. 未闭合（需硬件）
 
-编码器电平与引脚、轮径、TB6612 堵转保护、急停/再使能实物接线、
-触点粘连、BLE 型号与 GATT、PC4/PA4/PA6 两点标定。
+编码器电平/引脚/轮径、TB6612 堵转保护、急停与再使能实物接线、触点粘连切断、
+BLE 实物型号与供电、PC4/PA4/PA6 两点标定。
 
-## 8. 实机验证记录
+## 8. 规则
 
-### 2026-11-29 18:22 · UART 链路首次通联
-
-| 项 | 观测值 |
-|---|---|
-| 端口/波特率 | COM10 @ 115200（USB2CAN 适配器 UART 透传口） |
-| 有效帧 / 错误帧 | **19 / 0** |
-| 系统状态 / 控制权 | standby / none（CHEN_FEATURE_ACTUATION=0 的预期值） |
-| 运行时间 | 556 s（与板子上电时长一致，可排除回环伪造） |
-| 舵机 | 1500 µs / 0 m°（未使能时的中位保持） |
-| 电池电压 | 2.80 V（PC4 ≈ 0.25 V，**未接电池**，非链路问题） |
-
-结论：请求—应答双向成立，CRC 校验通过，遥测字段与固件快照一致。
-
-## 9. 版本与交付规则（2026-11-29 起）
-
-| 项 | 规定 |
-|---|---|
-| 固件版本 | 唯一来源 Firmware/Config/version.h，当前 **1.3.0** |
-| 工程可见性 | 版本字符串写入 Keil 工程 Define：CHEN_FW_VERSION_STR=1.0.0 |
-| 版本记录 | MDK-ARM/VERSION.txt：版本、提交、构建统计、镜像 SHA-256 |
-| 镜像交付 | MDK-ARM/chen_bot_v_1_0_v1.0.0.hex |
-| 烧录 | **仅由负责人本人执行，AI 不烧录、不发起烧录** |
-| 变更流程 | 改代码 → 编 0 错误 0 警告 → 更新版本三件套 → 提交推送 → 由负责人烧录 |
+AI 不烧录；每次改动同步版本号与 MDK-ARM 最新 hex；不新增测试/探针代码。

@@ -32,12 +32,18 @@ import java.util.UUID;
  */
 public final class BleLink {
 
-    /** Common transparent-UART services, tried first. */
-    private static final UUID[] PREFERRED_SERVICES = new UUID[] {
-            UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb"),
-            UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),
-            UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"),
-    };
+    /* Official ATK-BLE02 / ATK-MW579 transparent-UART GATT (vendor manual V1.3):
+     *   service 9ECADC24-...-A3B50100406E
+     *   TX (module -> phone, notify) ...A3B50300406E
+     *   RX (phone -> module, write)  ...A3B50200406E
+     * No guessing: if this service is absent the link reports it instead of
+     * binding to an unrelated writable characteristic. */
+    private static final UUID SERVICE_UUID =
+            UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50100406e");
+    private static final UUID CHAR_TX =
+            UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50300406e");
+    private static final UUID CHAR_RX =
+            UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50200406e");
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
     public interface Listener {
@@ -57,6 +63,12 @@ public final class BleLink {
     private BluetoothGattCharacteristic txChar;
     private BluetoothGattCharacteristic rxChar;
     private boolean scanning;
+
+    private final Object writeLock = new Object();
+    private final java.util.ArrayDeque<byte[]> writeQueue = new java.util.ArrayDeque<>();
+    private boolean writing;
+    /** Bumped on every connect so late callbacks from an old link are ignored. */
+    private int generation;
 
     public static final class DeviceEntry {
         public final BluetoothDevice device;
@@ -116,6 +128,8 @@ public final class BleLink {
 
     public void connect(BluetoothDevice device) {
         stopScan();
+        generation++;
+        clearQueue();
         if (gatt != null) {
             gatt.close();
             gatt = null;
@@ -131,6 +145,8 @@ public final class BleLink {
     }
 
     public void disconnect() {
+        generation++;
+        clearQueue();
         if (gatt != null) {
             gatt.disconnect();
             gatt.close();
@@ -145,13 +161,46 @@ public final class BleLink {
         return gatt != null && txChar != null;
     }
 
+    /** BLE allows one outstanding write; commands are queued and chained. */
     public boolean send(byte[] data) {
         if (gatt == null || txChar == null) {
             return false;
         }
-        txChar.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-        txChar.setValue(data);
-        return gatt.writeCharacteristic(txChar);
+        synchronized (writeLock) {
+            if (writeQueue.size() >= 16) {
+                writeQueue.pollFirst();      /* drop the oldest, keep the link live */
+            }
+            writeQueue.addLast(data);
+        }
+        pumpWrites();
+        return true;
+    }
+
+    private void pumpWrites() {
+        synchronized (writeLock) {
+            if (writing || gatt == null || txChar == null) {
+                return;
+            }
+            byte[] next = writeQueue.pollFirst();
+            if (next == null) {
+                return;
+            }
+            writing = true;
+            txChar.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            txChar.setValue(next);
+            if (!gatt.writeCharacteristic(txChar)) {
+                writing = false;
+                writeQueue.clear();
+                listener.onState("写入失败（链路忙或已断开）");
+            }
+        }
+    }
+
+    private void clearQueue() {
+        synchronized (writeLock) {
+            writeQueue.clear();
+            writing = false;
+        }
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
@@ -215,6 +264,14 @@ public final class BleLink {
         }
 
         @Override
+        public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic ch, int status) {
+            synchronized (writeLock) {
+                writing = false;
+            }
+            pumpWrites();
+        }
+
+        @Override
         public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor descriptor, int status) {
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 listener.onState("就绪：可收发");
@@ -233,41 +290,16 @@ public final class BleLink {
     };
 
     private void pickCharacteristics(BluetoothGatt g) {
-        List<BluetoothGattService> services = g.getServices();
-        // Preferred vendor services first.
-        for (UUID preferred : PREFERRED_SERVICES) {
-            BluetoothGattService service = g.getService(preferred);
-            if (service != null && assign(service)) {
-                return;
-            }
+        BluetoothGattService service = g.getService(SERVICE_UUID);
+        if (service == null) {
+            listener.onState("未找到官方 BLE 服务（模块型号/固件不符）");
+            return;
         }
-        for (BluetoothGattService service : services) {
-            if (assign(service)) {
-                return;
-            }
+        txChar = service.getCharacteristic(CHAR_RX);   /* phone -> module */
+        rxChar = service.getCharacteristic(CHAR_TX);   /* module -> phone */
+        if (txChar == null) {
+            listener.onState("官方服务缺少 RX 写特征");
         }
-    }
-
-    private boolean assign(BluetoothGattService service) {
-        BluetoothGattCharacteristic write = null;
-        BluetoothGattCharacteristic notify = null;
-        for (BluetoothGattCharacteristic ch : service.getCharacteristics()) {
-            int props = ch.getProperties();
-            if (write == null && ((props & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
-                    || (props & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0)) {
-                write = ch;
-            }
-            if (notify == null && ((props & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
-                    || (props & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0)) {
-                notify = ch;
-            }
-        }
-        if (write == null) {
-            return false;
-        }
-        txChar = write;
-        rxChar = notify;
-        return true;
     }
 
     private void enableNotify(BluetoothGatt g) {

@@ -150,6 +150,12 @@ Transport board_ble_transport(void)
 bool board_pc_ready(void) { return pc_link.ready; }
 bool board_ble_ready(void) { return ble_link.ready; }
 
+/* ATK-BLE02 / MW579 LINK pin: low while a central is connected. */
+bool board_ble_linked(void)
+{
+    return HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_14) == GPIO_PIN_RESET;
+}
+
 #if CHEN_FEATURE_PC_UART
 static bool pc_pins(void)
 {

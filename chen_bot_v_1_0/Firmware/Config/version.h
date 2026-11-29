@@ -13,13 +13,13 @@
 #define CHEN_FW_VERSION_MAJOR 0
 #endif
 #ifndef CHEN_FW_VERSION_MINOR
-#define CHEN_FW_VERSION_MINOR 3
+#define CHEN_FW_VERSION_MINOR 4
 #endif
 #ifndef CHEN_FW_VERSION_PATCH
 #define CHEN_FW_VERSION_PATCH 0
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.3.0"
+#define CHEN_FW_VERSION_STR "1.4.0"
 #endif
 
 #endif

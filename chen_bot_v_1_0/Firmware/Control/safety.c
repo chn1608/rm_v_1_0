@@ -51,6 +51,11 @@ void safety_step(Safety *s, SafetyInputs in, uint32_t now)
         if (!in.power_ok) faults |= FAULT_POWER;
         if (s->owner == OWNER_BLE && !in.ble_link) faults |= FAULT_LINK;
         if (now - s->last_motion_ms >= CHEN_MOTION_TIMEOUT_MS) faults |= FAULT_TIMEOUT;
+    /* The servo simply holds its last pulse; expiring it must not raise
+     * a chassis timeout, and must not extend one either. */
+    if (s->servo_valid && now - s->last_servo_ms >= CHEN_SERVO_TIMEOUT_MS) {
+        s->servo_valid = false;
+    }
     }
     if (faults != 0u) safety_trip(s, faults);
 }
@@ -135,7 +140,8 @@ bool safety_servo(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
     if (!authority_ok(s, owner, session)) return false;
     if (pulse_us < 400u || pulse_us > 2600u) return false;
     s->servo_us = pulse_us;
-    s->last_motion_ms = now;
+    s->last_servo_ms = now;   /* NOT last_motion_ms: steering is not a heartbeat */
+    s->servo_valid = true;
     return true;
 }
 

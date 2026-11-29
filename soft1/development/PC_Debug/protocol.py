@@ -9,10 +9,12 @@ import binascii
 import struct
 
 HEADER = b"\xa5\x5a"
-VERSION = 0x10
+VERSION = 0x10        # frame version byte
 MAX_PAYLOAD = 64
 STATUS = 0x02
 STATUS_REPLY = 0x82
+MSG_VERSION = 0x0B    # version query command id
+VERSION_REPLY = 0x8B
 
 # layout_version, state, owner, flags, left_cmd, right_cmd, left_out, right_out,
 # servo_us, servo_decideg, battery_mv, current_ma, faults, uptime_s,

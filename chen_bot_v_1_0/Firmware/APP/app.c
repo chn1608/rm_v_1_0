@@ -159,7 +159,10 @@ static SafetyInputs gather_inputs(uint32_t now)
 {
     SafetyInputs in = {0};
     in.interlocks_valid = true;          /* no interlock chain fitted yet */
-    in.ble_link = app.ble_ready && link_recent(app.last_ble_rx_ms, now,
+    /* UART ready AND the module reports a live link (LINK low) AND the
+     * application layer has heard from the phone recently. */
+    in.ble_link = app.ble_ready && board_ble_linked() &&
+                  link_recent(app.last_ble_rx_ms, now,
                                                (uint32_t)app.params.value[PARAM_LINK_TIMEOUT_MS]);
     in.power_ok = true;
     if (app.snapshot.battery_mv.valid) {
@@ -325,7 +328,7 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_VALID_FRAMES] = value_of((int32_t)snap.good_frames, true);
     out->fields[HMI_CRC_ERRORS] = value_of((int32_t)snap.bad_frames, true);
     out->fields[HMI_COMM_TIMEOUTS] = value_of((int32_t)snap.timeouts, true);
-    out->fields[HMI_VERSION] = value_of(130, true);   /* V1.30 */
+    out->fields[HMI_VERSION] = value_of(140, true);   /* V1.40 */
     out->fields[HMI_UPTIME_S] = value_of((int32_t)snap.uptime_s, true);
     out->fields[HMI_TASK_HEALTH] = value_of(snap.loop_max_us < CHEN_TASK_DEADLINE_MS * 1000u, true);
 }

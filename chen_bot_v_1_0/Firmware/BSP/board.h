@@ -40,5 +40,6 @@ Transport board_pc_transport(void);
 bool board_pc_ready(void);
 Transport board_ble_transport(void);
 bool board_ble_ready(void);
+bool board_ble_linked(void);
 
 #endif

@@ -66,3 +66,16 @@ python Tools/build.py arm --profile all
 Keil：打开 `MDK-ARM/chen_bot_v_1_0.uvprojx`，目标 `CHEN_BOT`，F7。
 烧录前确认 `Options → Debug → Settings → Flash Download` 中有
 `STM32H72x-73x 1 MB`（工程已内置，地址 0x08000000）。
+
+## 2026-11-29 · V1.4.0
+
+| 项 | 结果 |
+|---|---|
+| Keil | 0 错误 0 警告，Code 50652 / RO 10484 / RW 100 / ZI 22572 |
+| 主机 C 用例 | 通过 |
+| PC 协议用例 | 7/7 |
+| APK | 构建通过，versionCode 4 / targetSdk 35 |
+| HEX SHA-256 | `B3AEE1CA36F193BFE99089F9C4AAD6D12F2CD8F794758C15924ED209F7940EF5` |
+| APK SHA-256 | `41C825D111EBAA9C39CA73CAB9B6E1EF4E56E066C59468702042873B98F0F031` |
+| BLE 实机 | 未验证（模块未接，需人工按 ANDROID.md 步骤测试） |
+| 烧录 | 未执行（仅负责人本人烧录） |

@@ -20,7 +20,7 @@ import tkinter as tk
 from ctypes import wintypes
 from tkinter import messagebox, ttk
 
-from protocol import Decoder, Frame, STATUS, decode_status
+from protocol import Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY, decode_status
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
 ERROR_ALREADY_EXISTS = 183
@@ -70,12 +70,18 @@ class DataWorker(threading.Thread):
 
     def run(self) -> None:
         decoder = Decoder()
+        version_asked = False
+        last_ble = None
         while not self._stop.is_set():
             try:
                 if self._demo:
                     self._out.put(("row", self._demo_row()))
                     time.sleep(POLL_INTERVAL)
                     continue
+
+                if not version_asked:
+                    self._link.write(Frame(MSG_VERSION, 1).encode())
+                    version_asked = True
 
                 sequence = self._sequence & 0xFFFF
                 self._sequence += 1
@@ -88,8 +94,14 @@ class DataWorker(threading.Thread):
                     if not chunk:
                         continue
                     for frame in decoder.feed(chunk, 0):
-                        if frame.kind == 0x82:
-                            self._out.put(("row", decode_status(frame)))
+                        if frame.kind == VERSION_REPLY and len(frame.payload) >= 5:
+                            self._out.put(("version", frame.payload[:5]))
+                        elif frame.kind == 0x82:
+                            row = decode_status(frame)
+                            self._out.put(("row", row))
+                            if row.get("ble_link") != last_ble:
+                                last_ble = row.get("ble_link")
+                                self._out.put(("ble", "蓝牙已连接" if last_ble else "蓝牙未连接"))
                             got = True
                             break
                     if got:
@@ -168,6 +180,8 @@ class App(ttk.Frame):
         self.status_label = ttk.Label(bar, textvariable=self.status_var, font=FONT_MID,
                                       foreground="#b03030")
         self.status_label.pack(side="left", padx=10)
+        self.fw_version = tk.StringVar(value="")
+        ttk.Label(bar, textvariable=self.fw_version, font=FONT).pack(side="left", padx=8)
         ttk.Label(bar, text="请求周期 100 ms", font=FONT).pack(side="right")
 
         big = ttk.Frame(self)
@@ -313,6 +327,12 @@ class App(ttk.Frame):
                 if kind == "row":
                     self._apply(payload)
                 elif kind == "warn":
+                    self._log(payload)
+                elif kind == "version":
+                    major, minor, patch, profile, protocol = payload
+                    self.fw_version.set("固件 %d.%d.%d · 协议 0x%02X · 配置 %d"
+                                        % (major, minor, patch, protocol, profile))
+                elif kind == "ble":
                     self._log(payload)
                 elif kind == "opened":
                     self._on_opened(*payload)

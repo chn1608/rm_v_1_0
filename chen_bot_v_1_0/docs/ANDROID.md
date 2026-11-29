@@ -73,3 +73,18 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | PC 命令行 `--usb2can` | `pyserial` | `python-can` |
 | PC `--can`（SLCAN/gs_usb） | `python-can` + 驱动 | `pyserial` |
 | 仿真 / 回放 | 无 | 两者都不需要 |
+
+## V1.4 官方 GATT 与可靠性
+
+| 项 | 值 |
+|---|---|
+| 服务 | `9ECADC24-0EE5-A9E0-93F3-A3B50100406E` |
+| TX（通知） | `9ECADC24-0EE5-A9E0-93F3-A3B50300406E` |
+| RX（写） | `9ECADC24-0EE5-A9E0-93F3-A3B50200406E` |
+| 目标平台 | Android 15（targetSdk 35），minSdk 23 |
+
+- 只绑定官方服务；服务缺失时明确报错，不猜测其它可写特征；
+- 写入串行化队列（一次一个 outstanding write，队列上限 16，超限丢最旧）；
+- 每次连接递增 generation 并清空队列与解析器，旧回调被忽略；
+- `onPause` 立即发送零速 + STOP，重连不恢复历史指令；
+- 版本 1.4.0（versionCode 4）。

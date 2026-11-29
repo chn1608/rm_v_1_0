@@ -29,6 +29,9 @@
 
 /* Watchdog and link supervision. */
 #define CHEN_MOTION_TIMEOUT_MS 200u
+/* Servo commands have their own validity window so a steering
+ * pulse cannot keep the chassis heartbeat alive. */
+#define CHEN_SERVO_TIMEOUT_MS 300u
 #define CHEN_FRAME_TIMEOUT_MS 100u
 #define CHEN_LINK_TIMEOUT_MS 1000u
 #define CHEN_TASK_DEADLINE_MS 20u

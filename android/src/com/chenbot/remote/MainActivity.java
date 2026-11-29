@@ -78,6 +78,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
         link.disconnect();
     }
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        /* Losing focus must stop the chassis; a reconnect never resumes it. */
+        ui.removeCallbacksAndMessages(null);
+        send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
+        send(Protocol.MSG_STOP, null);
+    }
+
     // ------------------------------------------------------------------ UI
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);

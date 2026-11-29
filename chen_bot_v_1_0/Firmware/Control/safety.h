@@ -34,10 +34,12 @@ typedef struct {
     uint32_t session;
     uint32_t last_motion_ms;
     uint32_t last_arm_ms;
+    uint32_t last_servo_ms;   /* independent servo validity */
     uint16_t seq;
     int16_t left, right;
     uint16_t servo_us;
     bool have_seq;
+    bool servo_valid;
     bool motion_permitted;
     uint32_t arm_count, trip_count;
 } Safety;
