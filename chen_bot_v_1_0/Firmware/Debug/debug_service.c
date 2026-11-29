@@ -1,4 +1,5 @@
 #include "debug_service.h"
+#include "version.h"
 #include "features.h"
 #include "profile.h"
 #include <string.h>
@@ -35,9 +36,9 @@ void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *sna
     svc->params = params;
     svc->safety = safety;
     svc->snapshot = snapshot;
-    svc->version_major = 1u;
-    svc->version_minor = 0u;
-    svc->version_patch = 0u;
+    svc->version_major = CHEN_FW_VERSION_MAJOR;
+    svc->version_minor = CHEN_FW_VERSION_MINOR;
+    svc->version_patch = CHEN_FW_VERSION_PATCH;
 }
 
 static bool may_control(Owner source)
