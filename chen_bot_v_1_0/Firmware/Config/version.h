@@ -8,19 +8,18 @@
  *   MINOR  feature batch that changes observable behaviour
  *   PATCH  fixes that do not change the interface
  *
- * Keep this in step with MDK-ARM/VERSION.txt and the versioned hex copy.
  */
 #ifndef CHEN_FW_VERSION_MAJOR
 #define CHEN_FW_VERSION_MAJOR 0
 #endif
 #ifndef CHEN_FW_VERSION_MINOR
-#define CHEN_FW_VERSION_MINOR 0
+#define CHEN_FW_VERSION_MINOR 3
 #endif
 #ifndef CHEN_FW_VERSION_PATCH
 #define CHEN_FW_VERSION_PATCH 0
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.0.0"
+#define CHEN_FW_VERSION_STR "1.3.0"
 #endif
 
 #endif

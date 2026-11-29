@@ -38,7 +38,7 @@
 
 | 项 | 状态 |
 |---|---|
-| 编译 | Keil 0 错误 0 警告，**Code 50560 / RO 10484 / RW 100 / ZI 22564** |
+| 编译 | Keil 0 错误 0 警告，**Code 50564 / RO 10484 / RW 100 / ZI 22564** |
 | 串口驱动 | 中断收发 + 256 B 环形缓冲；溢出置丢包标志；错误回调恢复 |
 | 任务 | control 5 ms、comm 5 ms、telemetry 50 ms、hmi 20 ms、diag 1000 ms |
 | 安全 | K2→100 ms→K1→STBY；`board_fatal()` 直接写 BSRR 关断 |
@@ -94,7 +94,7 @@
 
 | 项 | 规定 |
 |---|---|
-| 固件版本 | 唯一来源 Firmware/Config/version.h，当前 **1.0.0** |
+| 固件版本 | 唯一来源 Firmware/Config/version.h，当前 **1.3.0** |
 | 工程可见性 | 版本字符串写入 Keil 工程 Define：CHEN_FW_VERSION_STR=1.0.0 |
 | 版本记录 | MDK-ARM/VERSION.txt：版本、提交、构建统计、镜像 SHA-256 |
 | 镜像交付 | MDK-ARM/chen_bot_v_1_0_v1.0.0.hex |

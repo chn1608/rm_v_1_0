@@ -1,18 +1,18 @@
 # 待确认问题答复（Q-01…Q-10）
 
-更新：2026-11-29　当前固件版本：**1.0.0**（串口实机验证通过的基线）
+更新：2026-11-29　当前固件版本：**1.3.0**（串口实机验证通过的基线）
 
 > 交付规则：由负责人本人烧录，AI 不执行烧录；每次更新同步
 > `MDK-ARM/VERSION.txt`、`Firmware/Config/version.h` 与带版本号的 hex。
 
 ## Q-01 版本号与 VERSION 命令
 
-- 当前版本 **1.0.0**（`Firmware/Config/version.h` 为唯一来源），HMI 显示 `V1.00`。
+- 当前版本 **1.0.0**（`Firmware/Config/version.h` 为唯一来源），HMI 显示 `V1.30`。
 - `MSG_VERSION(0x0B)` 应答 9 字节：
 
 | 偏移 | 含义 |
 |---|---|
-| 0–2 | major / minor / patch = 1 / 0 / 0 |
+| 0–2 | major / minor / patch = 1 / 3 / 0 |
 | 3 | `CHEN_PROFILE` |
 | 4 | 协议版本 `0x10` |
 | 5–8 | 参数表修订号 u32（LE） |
