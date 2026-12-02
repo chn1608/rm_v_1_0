@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = Path(__file__).resolve().parents[1] / "docs"
+OUT = Path(__file__).resolve().parents[2] / "diag_photo"
 W, H = 2600, 1980
 
 GREEN = (24, 120, 60)
@@ -52,9 +52,9 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 20), "chen_bot_v_1_0 接线图 V3.0（UART 上位机 · CAN 已移除 · K1/K2 分切 · 急停优先）",
+    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.4.0（UART 上位机 · BLE 遥控 · K1/K2 分切 · 急停优先）",
            font=F_T, fill=TEXT)
-    d.text((44, 64), "红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
+    d.text((44, 64), "版本 V1.4.0 ｜ 2026-12-02 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
            font=F_S, fill=(90, 90, 90))
     lx = 44
     for text, color in (("绿框：已确认", GREEN), ("黄框：待确认", YELLOW), ("红框：风险", RED)):
@@ -97,7 +97,7 @@ def main():
     label(d, 560, 234, "5V（DFR0831）", POWER)
 
     # 右侧：上位机 UART + 外设
-    box(d, 1640, 150, 560, 150, "PC + USB-UART 桥（V3.0）",
+    box(d, 1640, 150, 560, 150, "PC + USB-UART 桥（UART 透传）",
         ["达妙 USB2CAN 适配器的 UART 透传口", "（官方工具“串口窗口”模式）",
          "或任意 3.3V USB-TTL"], GREEN)
     line(d, [(1420, 225), (1640, 225)], SIGNAL)
@@ -112,8 +112,11 @@ def main():
         ["信号←PE9　电源←UBEC 7.4V", "500–2500µs，中位 1500µs"], GREEN)
     line(d, [(1420, 550), (1640, 550)], SIGNAL)
 
-    box(d, 1640, 640, 560, 130, "ATK-BLE02（待定）",
-        ["TXD→PE7　RXD→PE8", "LINK→PD14　STA→PD15", "型号/极性未锁，确认前不接"], YELLOW)
+    box(d, 1640, 640, 560, 160, "ATK-BLE02 / MW579（BLE 透传）",
+        ["UART7：PE8(TX)→模块RX　PE7(RX)←模块TX",
+         "LINK→PD14（低=已连接）　STA→PD15",
+         "服务 9ECADC24-…-A3B50100406E",
+         "TX 通知 …0300406E　RX 写 …0200406E"], GREEN)
     line(d, [(1420, 705), (1640, 705)], SIGNAL)
 
     # 电机与驱动
@@ -143,13 +146,13 @@ def main():
     box(d, 1520, 1040, 680, 110, "风险 2：堵转电流",
         ["1.3A > TB6612 连续 1.0A", "无电流传感器：只能限时 + 保险"], RED)
     box(d, 1520, 1170, 680, 130, "待确认",
-        ["BLE 型号/供电/LINK 极性", "LCD 驱动 IC 与序列", "PC4/PA4/PA6 两点标定"], YELLOW)
+        ["实物芯片 BLE02 / MW579 待核", "STA 极性、20 字节分包配置", "PC4/PA4/PA6 两点标定"], YELLOW)
 
     # 表
     top = 1380
     d.rounded_rectangle([40, top, W - 40, H - 24], radius=10, outline=(70, 70, 70), width=2,
                         fill=(252, 252, 252))
-    d.text((60, top + 8), "V3.0 关键连接表", font=F_B, fill=TEXT)
+    d.text((60, top + 8), "V1.4.0 关键连接表", font=F_B, fill=TEXT)
     rows = [
         (GREEN, "上位机", "PA9(TX)→桥 RX　PA10(RX)←桥 TX　GND—GND；115200 8N1，3.3V TTL"),
         (GREEN, "蓝牙", "TXD→PE7　RXD→PE8　LINK→PD14　STA→PD15（与 PC 串口独立）"),
@@ -168,14 +171,17 @@ def main():
         d.text((176, y), text, font=F_TB, fill=TEXT)
         y += 29
 
+    d.rounded_rectangle([W - 300, 150, W - 40, 212], radius=10, outline=GREEN, width=3)
+    d.text((W - 288, 162), "V1.4.0  现行版", font=F_B, fill=GREEN)
+
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "wiring_v3.png"
-    pdf = OUT / "wiring_v3.pdf"
+    png = OUT / "wiring_v1.4.0.png"
+    pdf = OUT / "wiring_v1.4.0.pdf"
     img.save(png)
     try:
         img.save(pdf, "PDF", resolution=150.0)
     except PermissionError:
-        pdf = OUT / "wiring_v3_new.pdf"
+        pdf = OUT / "wiring_v1.4.0.pdf"
         img.save(pdf, "PDF", resolution=150.0)
         print("locked, wrote", pdf)
     print(png)

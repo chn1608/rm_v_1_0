@@ -74,4 +74,4 @@
 | 接线 | PA9→桥 RX，PA10←桥 TX，GND↔GND；桥的 VCC 不接 |
 | 已删除 | CAN/FDCAN 全部；PD0/PD1 释放 |
 
-接线图：`docs/wiring_v3.pdf`。
+接线图：`diag_photo/wiring_v1.4.0.pdf`。
