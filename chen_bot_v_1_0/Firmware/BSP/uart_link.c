@@ -17,15 +17,18 @@
 #include <string.h>
 
 #define LINK_RING 256u
-#define LINK_TX 96u
+#define LINK_TXQ 192u
+#define LINK_CHUNK 64u
 
 typedef struct {
     UART_HandleTypeDef handle;
     IRQn_Type irq;
     uint8_t rx[LINK_RING];
-    uint8_t tx[LINK_TX];
+    uint8_t txq[LINK_TXQ];
+    uint8_t txbuf[LINK_CHUNK];
     volatile unsigned head, tail;
-    volatile bool lost, ready;
+    volatile unsigned txh, txt;
+    volatile bool txbusy, lost, ready;
     uint8_t byte;
 } Link;
 
@@ -61,7 +64,10 @@ static void link_irq(Link *link)
 static void link_rx_complete(Link *link)
 {
     if (link->handle.ErrorCode != HAL_UART_ERROR_NONE) {
+        /* One framing/overrun error used to stop the receiver for ever. */
         link->lost = true;
+        link->handle.ErrorCode = HAL_UART_ERROR_NONE;
+        (void)HAL_UART_Receive_IT(&link->handle, &link->byte, 1u);
         return;
     }
     const unsigned next = (link->head + 1u) % LINK_RING;
@@ -76,8 +82,9 @@ static void link_rx_complete(Link *link)
 static void link_error(Link *link)
 {
     link->lost = true;
-    if (link->handle.RxState == HAL_UART_STATE_READY &&
-        HAL_UART_Receive_IT(&link->handle, &link->byte, 1u) != HAL_OK) {
+    link->handle.ErrorCode = HAL_UART_ERROR_NONE;
+    /* HAL leaves RX stopped after errors; restart it unconditionally. */
+    if (HAL_UART_Receive_IT(&link->handle, &link->byte, 1u) != HAL_OK) {
         link->ready = false;
     }
 }
@@ -100,13 +107,40 @@ static DeviceResult link_read(Link *link, uint8_t *out, unsigned capacity, unsig
     return lost ? DEV_IO : DEV_OK;
 }
 
+static void tx_kick(Link *link)
+{
+    if (link->txbusy || link->txh == link->txt) return;
+    unsigned chunk = (link->txh >= link->txt) ? (link->txh - link->txt)
+                                              : (LINK_TXQ - link->txt);
+    if (chunk > LINK_CHUNK) chunk = LINK_CHUNK;
+    memcpy(link->txbuf, &link->txq[link->txt], chunk);
+    link->txt = (link->txt + chunk) % LINK_TXQ;
+    link->txbusy = true;
+    if (HAL_UART_Transmit_IT(&link->handle, link->txbuf, (uint16_t)chunk) != HAL_OK) {
+        link->txbusy = false;
+        link->lost = true;
+    }
+}
+
 static DeviceResult link_write(Link *link, const uint8_t *data, unsigned length)
 {
-    if (!link->ready || link->handle.gState != HAL_UART_STATE_READY) return DEV_UNAVAILABLE;
-    if (length == 0u || length > sizeof(link->tx)) return DEV_INVALID;
-    memcpy(link->tx, data, length);
-    return HAL_UART_Transmit_IT(&link->handle, link->tx, (uint16_t)length) == HAL_OK
-               ? DEV_OK : DEV_IO;
+    if (!link->ready) return DEV_UNAVAILABLE;
+    if (length == 0u || length > LINK_TXQ / 2u) return DEV_INVALID;
+
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    const unsigned free_space = (link->txt + LINK_TXQ - link->txh - 1u) % LINK_TXQ;
+    if (free_space < length) {
+        if ((primask & 1u) == 0u) __enable_irq();
+        return DEV_IO;           /* queue full: report instead of blocking */
+    }
+    for (unsigned i = 0; i < length; ++i) {
+        link->txq[link->txh] = data[i];
+        link->txh = (link->txh + 1u) % LINK_TXQ;
+    }
+    tx_kick(link);
+    if ((primask & 1u) == 0u) __enable_irq();
+    return DEV_OK;
 }
 
 /* --------------------------------------------------------------- adapters */
@@ -154,6 +188,13 @@ bool board_ble_ready(void) { return ble_link.ready; }
 bool board_ble_linked(void)
 {
     return HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_14) == GPIO_PIN_RESET;
+}
+
+/* STA is the module's second status output; polarity follows the manual
+ * (low while active). Reported for diagnostics only. */
+bool board_ble_sta(void)
+{
+    return HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_15) == GPIO_PIN_RESET;
 }
 
 #if CHEN_FEATURE_PC_UART
@@ -217,6 +258,17 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *uart)
 {
     if (uart == &pc_link.handle) link_rx_complete(&pc_link);
     else if (uart == &ble_link.handle) link_rx_complete(&ble_link);
+}
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *uart)
+{
+    if (uart == &pc_link.handle) {
+        pc_link.txbusy = false;
+        tx_kick(&pc_link);
+    } else if (uart == &ble_link.handle) {
+        ble_link.txbusy = false;
+        tx_kick(&ble_link);
+    }
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *uart)

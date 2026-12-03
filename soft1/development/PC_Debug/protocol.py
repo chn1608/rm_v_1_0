@@ -15,6 +15,8 @@ STATUS = 0x02
 STATUS_REPLY = 0x82
 MSG_VERSION = 0x0B    # version query command id
 VERSION_REPLY = 0x8B
+MSG_HEALTH = 0x0A    # health query
+HEALTH_REPLY = 0x8A
 
 # layout_version, state, owner, flags, left_cmd, right_cmd, left_out, right_out,
 # servo_us, servo_decideg, battery_mv, current_ma, faults, uptime_s,

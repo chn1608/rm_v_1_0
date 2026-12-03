@@ -20,7 +20,8 @@ import tkinter as tk
 from ctypes import wintypes
 from tkinter import messagebox, ttk
 
-from protocol import Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY, decode_status
+from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
+                      MSG_HEALTH, HEALTH_REPLY, decode_status)
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
 ERROR_ALREADY_EXISTS = 183
@@ -63,6 +64,7 @@ class DataWorker(threading.Thread):
         self._demo = demo
         self._stop = threading.Event()
         self._sequence = 0
+        self._tick = 0
         self._t0 = time.monotonic()
 
     def stop(self) -> None:
@@ -82,6 +84,9 @@ class DataWorker(threading.Thread):
                 if not version_asked:
                     self._link.write(Frame(MSG_VERSION, 1).encode())
                     version_asked = True
+                self._tick += 1
+                if self._tick % 20 == 0:
+                    self._link.write(Frame(MSG_HEALTH, 2).encode())
 
                 sequence = self._sequence & 0xFFFF
                 self._sequence += 1
@@ -94,7 +99,9 @@ class DataWorker(threading.Thread):
                     if not chunk:
                         continue
                     for frame in decoder.feed(chunk, 0):
-                        if frame.kind == VERSION_REPLY and len(frame.payload) >= 5:
+                        if frame.kind == HEALTH_REPLY and len(frame.payload) >= 16:
+                            self._out.put(("blepin", frame.payload[15]))
+                        elif frame.kind == VERSION_REPLY and len(frame.payload) >= 5:
                             self._out.put(("version", frame.payload[:5]))
                         elif frame.kind == 0x82:
                             row = decode_status(frame)
@@ -180,6 +187,8 @@ class App(ttk.Frame):
         self.status_label = ttk.Label(bar, textvariable=self.status_var, font=FONT_MID,
                                       foreground="#b03030")
         self.status_label.pack(side="left", padx=10)
+        self.ble_var = tk.StringVar(value="")
+        ttk.Label(bar, textvariable=self.ble_var, font=FONT).pack(side="left", padx=6)
         self.fw_version = tk.StringVar(value="")
         ttk.Label(bar, textvariable=self.fw_version, font=FONT).pack(side="left", padx=8)
         ttk.Label(bar, text="请求周期 100 ms", font=FONT).pack(side="right")
@@ -334,6 +343,10 @@ class App(ttk.Frame):
                                         % (major, minor, patch, protocol, profile))
                 elif kind == "ble":
                     self._log(payload)
+                elif kind == "blepin":
+                    link = "LINK低(连接)" if payload & 0x01 else "LINK高(断开)"
+                    sta = "STA低" if payload & 0x02 else "STA高"
+                    self.ble_var.set("蓝牙 %s %s" % (link, sta))
                 elif kind == "opened":
                     self._on_opened(*payload)
                 elif kind == "open_failed":

@@ -51,6 +51,7 @@ typedef struct {
     uint32_t dropped_tx;
     uint32_t loop_max_us;
     bool ble_link;
+    uint8_t ble_pins;   /* bit0 LINK, bit1 STA (raw module pins) */
     bool pc_link;
 } Snapshot;
 

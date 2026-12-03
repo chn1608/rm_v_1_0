@@ -58,7 +58,7 @@ Write-Host "jdk         : $($jdk.Name)"
 $baseApk = Join-Path $build "base.apk"
 & $aapt2 link -o $baseApk --manifest (Join-Path $root "AndroidManifest.xml") `
     -I $androidJar --min-sdk-version 23 --target-sdk-version 35 `
-    --version-code 4 --version-name "1.4.0"
+    --version-code 5 --version-name "1.4.1"
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
 # 2. classes

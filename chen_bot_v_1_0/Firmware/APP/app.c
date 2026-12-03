@@ -159,9 +159,11 @@ static SafetyInputs gather_inputs(uint32_t now)
 {
     SafetyInputs in = {0};
     in.interlocks_valid = true;          /* no interlock chain fitted yet */
-    /* UART ready AND the module reports a live link (LINK low) AND the
-     * application layer has heard from the phone recently. */
-    in.ble_link = app.ble_ready && board_ble_linked() &&
+    /* V1.4.1: transport readiness plus a recent application frame decide
+     * liveness. LINK/STA are diagnostics only, so a module that reports the pin
+     * differently can still answer read-only requests. Motion still needs the
+     * usual session, timeout and actuation gates. */
+    in.ble_link = app.ble_ready &&
                   link_recent(app.last_ble_rx_ms, now,
                                                (uint32_t)app.params.value[PARAM_LINK_TIMEOUT_MS]);
     in.power_ok = true;
@@ -264,6 +266,8 @@ static void control_step(uint32_t now)
     snap.servo_mdeg = servo_command_mdeg(&app.servo);
     snap.power_enabled = power_ready;
     snap.ble_link = inputs.ble_link;
+    snap.ble_pins = (uint8_t)((board_ble_linked() ? 0x01u : 0u) |
+                              (board_ble_sta() ? 0x02u : 0u));
     snap.pc_link = app.pc_ready && link_recent(app.last_pc_rx_ms, now,
                                                (uint32_t)app.params.value[PARAM_LINK_TIMEOUT_MS]);
     snap.good_frames = app.pc_parser.good + app.ble_parser.good;
@@ -328,7 +332,7 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_VALID_FRAMES] = value_of((int32_t)snap.good_frames, true);
     out->fields[HMI_CRC_ERRORS] = value_of((int32_t)snap.bad_frames, true);
     out->fields[HMI_COMM_TIMEOUTS] = value_of((int32_t)snap.timeouts, true);
-    out->fields[HMI_VERSION] = value_of(140, true);   /* V1.40 */
+    out->fields[HMI_VERSION] = value_of(141, true);   /* V1.41 */
     out->fields[HMI_UPTIME_S] = value_of((int32_t)snap.uptime_s, true);
     out->fields[HMI_TASK_HEALTH] = value_of(snap.loop_max_us < CHEN_TASK_DEADLINE_MS * 1000u, true);
 }

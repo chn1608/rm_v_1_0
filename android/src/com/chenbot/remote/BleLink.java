@@ -12,50 +12,105 @@ import android.bluetooth.BluetoothProfile;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Minimal BLE serial link.
+ * BLE transport with maximum compatibility (V1.4.1).
  *
- * The ATK-BLE02 is delivered as a transparent UART bridge; its service and
- * characteristic UUIDs are not documented in the material we have, so the link
- * discovers them at runtime: the first writable characteristic is used for TX
- * and the first notifiable one for RX. If the vendor UUIDs are known later they
- * are preferred automatically.
+ * Connection policy:
+ *   - a previous system bond is never required to start a connection;
+ *   - if the peripheral answers with an authentication error, ask the system to
+ *     bond once and retry (the module's link-match password is 000000);
+ *   - if the direct connection fails, the same device can be retried with
+ *     autoConnect=true, which the stack keeps retrying in the background.
+ *
+ * Channel policy:
+ *   - prefer the official ATK-BLE02 / MW579 transparent-UART service;
+ *   - otherwise enumerate every service/characteristic, auto-select a plausible
+ *     pair and let the user override the choice;
+ *   - nothing is written before a channel is selected.
  */
 public final class BleLink {
 
-    /* Official ATK-BLE02 / ATK-MW579 transparent-UART GATT (vendor manual V1.3):
-     *   service 9ECADC24-...-A3B50100406E
-     *   TX (module -> phone, notify) ...A3B50300406E
-     *   RX (phone -> module, write)  ...A3B50200406E
-     * No guessing: if this service is absent the link reports it instead of
-     * binding to an unrelated writable characteristic. */
     private static final UUID SERVICE_UUID =
             UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50100406e");
-    private static final UUID CHAR_TX =
-            UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50300406e");
-    private static final UUID CHAR_RX =
-            UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50200406e");
+    private static final UUID CHAR_TX = UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50300406e");
+    private static final UUID CHAR_RX = UUID.fromString("9ecadc24-0ee5-a9e0-93f3-a3b50200406e");
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+
+    private static final int GATT_AUTH_FAILED = 5;
+    private static final int GATT_INSUFFICIENT_ENCRYPTION = 15;
 
     public interface Listener {
         void onState(String text);
 
         void onData(byte[] data);
+
+        void onChoices(List<String> labels, ChannelChoice callback);
+    }
+
+    public interface ChannelChoice {
+        void select(int index);
+    }
+
+    public static final class DeviceEntry {
+        public final BluetoothDevice device;
+        public final String name;
+        public final int rssi;
+        public final int bondState;
+
+        DeviceEntry(BluetoothDevice device, String name, int rssi, int bondState) {
+            this.device = device;
+            this.name = name;
+            this.rssi = rssi;
+            this.bondState = bondState;
+        }
+
+        public String label() {
+            String bond = bondState == BluetoothDevice.BOND_BONDED ? "已配对" : "未配对";
+            return String.format(Locale.US, "%s  %s  %d dBm  %s",
+                    name == null ? "(未命名)" : name, device.getAddress(), rssi, bond);
+        }
+    }
+
+    private static final class Candidate {
+        final BluetoothGattService service;
+        final BluetoothGattCharacteristic write;
+        final BluetoothGattCharacteristic notify;
+
+        Candidate(BluetoothGattService s, BluetoothGattCharacteristic w, BluetoothGattCharacteristic n) {
+            service = s;
+            write = w;
+            notify = n;
+        }
+
+        String label() {
+            return String.format("%s | 写 %s | 通知 %s",
+                    shortUuid(service.getUuid()), shortUuid(write.getUuid()),
+                    notify == null ? "-" : shortUuid(notify.getUuid()));
+        }
+    }
+
+    private static String shortUuid(UUID id) {
+        String s = id.toString();
+        return s.length() > 8 ? s.substring(0, 8) : s;
     }
 
     private final Context context;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<DeviceEntry> found = new ArrayList<>();
+    private final List<Candidate> candidates = new ArrayList<>();
 
     private BluetoothAdapter adapter;
     private BluetoothLeScanner scanner;
@@ -65,27 +120,11 @@ public final class BleLink {
     private boolean scanning;
 
     private final Object writeLock = new Object();
-    private final java.util.ArrayDeque<byte[]> writeQueue = new java.util.ArrayDeque<>();
+    private final ArrayDeque<byte[]> writeQueue = new ArrayDeque<>();
     private boolean writing;
-    /** Bumped on every connect so late callbacks from an old link are ignored. */
+    private boolean tryNoResponse;
     private int generation;
-
-    public static final class DeviceEntry {
-        public final BluetoothDevice device;
-        public final String name;
-        public final int rssi;
-
-        DeviceEntry(BluetoothDevice device, String name, int rssi) {
-            this.device = device;
-            this.name = name;
-            this.rssi = rssi;
-        }
-
-        @Override
-        public String toString() {
-            return (name == null ? "(未命名)" : name) + "  " + rssi + " dBm";
-        }
-    }
+    private boolean bondRequested;
 
     public BleLink(Context context, Listener listener) {
         this.context = context;
@@ -104,6 +143,10 @@ public final class BleLink {
         return found;
     }
 
+    public boolean isConnected() {
+        return gatt != null && txChar != null;
+    }
+
     public void startScan() {
         if (adapter == null || scanning) {
             return;
@@ -116,64 +159,83 @@ public final class BleLink {
         found.clear();
         scanning = true;
         listener.onState("扫描中…");
-        scanner.startScan(scanCallback);
+        ScanSettings settings = new ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build();
+        scanner.startScan(null, settings, scanCallback);   /* no name/service filter */
     }
 
     public void stopScan() {
         if (scanner != null && scanning) {
-            scanner.stopScan(scanCallback);
+            try {
+                scanner.stopScan(scanCallback);
+            } catch (IllegalStateException ignored) {
+                /* Bluetooth turned off mid-scan */
+            }
         }
         scanning = false;
     }
 
     public void connect(BluetoothDevice device) {
+        connect(device, false);
+    }
+
+    public void connect(BluetoothDevice device, boolean useAutoConnect) {
         stopScan();
+        closeGatt();
         generation++;
+        candidates.clear();
         clearQueue();
-        if (gatt != null) {
-            gatt.close();
-            gatt = null;
-        }
-        txChar = null;
-        rxChar = null;
-        listener.onState("连接 " + device.getAddress() + " …");
+        bondRequested = false;
+        listener.onState((useAutoConnect ? "AUTO 连接 " : "连接 ") + device.getAddress() + " …");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
+            gatt = device.connectGatt(context, useAutoConnect, gattCallback,
+                    BluetoothDevice.TRANSPORT_LE);
         } else {
-            gatt = device.connectGatt(context, false, gattCallback);
+            gatt = device.connectGatt(context, useAutoConnect, gattCallback);
         }
     }
 
     public void disconnect() {
         generation++;
         clearQueue();
+        listener.onState("已断开");
+        closeGatt();
+    }
+
+    private void closeGatt() {
+        txChar = null;
+        rxChar = null;
         if (gatt != null) {
-            gatt.disconnect();
+            try {
+                gatt.disconnect();
+            } catch (Exception ignored) {
+                /* already gone */
+            }
             gatt.close();
             gatt = null;
         }
-        txChar = null;
-        rxChar = null;
-        listener.onState("已断开");
     }
 
-    public boolean isConnected() {
-        return gatt != null && txChar != null;
-    }
-
-    /** BLE allows one outstanding write; commands are queued and chained. */
     public boolean send(byte[] data) {
         if (gatt == null || txChar == null) {
             return false;
         }
         synchronized (writeLock) {
             if (writeQueue.size() >= 16) {
-                writeQueue.pollFirst();      /* drop the oldest, keep the link live */
+                writeQueue.pollFirst();
             }
             writeQueue.addLast(data);
         }
         pumpWrites();
         return true;
+    }
+
+    private void clearQueue() {
+        synchronized (writeLock) {
+            writeQueue.clear();
+            writing = false;
+        }
     }
 
     private void pumpWrites() {
@@ -186,20 +248,23 @@ public final class BleLink {
                 return;
             }
             writing = true;
-            txChar.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            int props = txChar.getProperties();
+            boolean canNoResponse = (props & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+            txChar.setWriteType(tryNoResponse && canNoResponse
+                    ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
             txChar.setValue(next);
             if (!gatt.writeCharacteristic(txChar)) {
                 writing = false;
-                writeQueue.clear();
-                listener.onState("写入失败（链路忙或已断开）");
+                if (!tryNoResponse && canNoResponse) {
+                    tryNoResponse = true;
+                    writeQueue.addFirst(next);
+                    pumpWrites();
+                } else {
+                    writeQueue.clear();
+                    listener.onState("写入被拒（特征不支持当前写方式）");
+                }
             }
-        }
-    }
-
-    private void clearQueue() {
-        synchronized (writeLock) {
-            writeQueue.clear();
-            writing = false;
         }
     }
 
@@ -211,15 +276,14 @@ public final class BleLink {
             if (name == null) {
                 name = device.getName();
             }
-            if (name == null) {
-                return;
-            }
-            for (DeviceEntry entry : found) {
-                if (entry.device.getAddress().equals(device.getAddress())) {
+            for (int i = 0; i < found.size(); ++i) {
+                if (found.get(i).device.getAddress().equals(device.getAddress())) {
+                    found.set(i, new DeviceEntry(device, name, result.getRssi(), device.getBondState()));
+                    listener.onState("发现 " + found.size() + " 个设备");
                     return;
                 }
             }
-            found.add(new DeviceEntry(device, name, result.getRssi()));
+            found.add(new DeviceEntry(device, name, result.getRssi(), device.getBondState()));
             listener.onState("发现 " + found.size() + " 个设备");
         }
 
@@ -234,37 +298,33 @@ public final class BleLink {
         @Override
         public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                listener.onState("已连接，发现服务…");
+                listener.onState("已连接 GATT，发现服务…");
                 g.discoverServices();
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                txChar = null;
-                rxChar = null;
-                listener.onState("连接断开");
-                g.close();
-                if (gatt == g) {
-                    gatt = null;
-                }
+                return;
+            }
+            if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                String hint = status == 133 ? "（133：连接超时，可用 AUTO 连接重试）"
+                        : status == GATT_AUTH_FAILED ? "（5：需要配对）" : "（status " + status + "）";
+                listener.onState("连接断开 " + hint);
+                clearQueue();
+                closeGatt();
             }
         }
 
         @Override
         public void onServicesDiscovered(BluetoothGatt g, int status) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                listener.onState("服务发现失败 status " + status);
+                return;
+            }
             pickCharacteristics(g);
-            if (txChar == null) {
-                listener.onState("未找到可写特征值，无法发送");
-                return;
-            }
-            if (rxChar == null) {
-                listener.onState("就绪：仅发送（模块无可通知特征）");
-                return;
-            }
-            /* Do not claim readiness until the CCCD write is confirmed. */
-            listener.onState("订阅通知…");
-            enableNotify(g);
         }
 
         @Override
         public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic ch, int status) {
+            if (status == GATT_AUTH_FAILED || status == GATT_INSUFFICIENT_ENCRYPTION) {
+                requestBond(g.getDevice());
+            }
             synchronized (writeLock) {
                 writing = false;
             }
@@ -273,44 +333,110 @@ public final class BleLink {
 
         @Override
         public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor descriptor, int status) {
+            if (status == GATT_AUTH_FAILED || status == GATT_INSUFFICIENT_ENCRYPTION) {
+                requestBond(g.getDevice());
+                return;
+            }
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 listener.onState("就绪：可收发");
             } else {
-                listener.onState("订阅失败：" + status + "（仅发送）");
+                listener.onState("订阅失败 status " + status + "（仅发送）");
             }
         }
 
         @Override
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic ch) {
-            final byte[] value = ch.getValue();
+            byte[] value = ch.getValue();
             if (value != null) {
                 listener.onData(value);
             }
         }
     };
 
-    private void pickCharacteristics(BluetoothGatt g) {
-        BluetoothGattService service = g.getService(SERVICE_UUID);
-        if (service == null) {
-            listener.onState("未找到官方 BLE 服务（模块型号/固件不符）");
+    private void requestBond(BluetoothDevice device) {
+        if (bondRequested || device == null) {
             return;
         }
-        txChar = service.getCharacteristic(CHAR_RX);   /* phone -> module */
-        rxChar = service.getCharacteristic(CHAR_TX);   /* module -> phone */
-        if (txChar == null) {
-            listener.onState("官方服务缺少 RX 写特征");
+        bondRequested = true;
+        listener.onState("设备要求配对，正在发起系统绑定（配对码 000000）…");
+        try {
+            device.createBond();
+        } catch (Exception exc) {
+            listener.onState("发起配对失败：" + exc.getClass().getSimpleName());
         }
     }
 
-    private void enableNotify(BluetoothGatt g) {
+    private void pickCharacteristics(BluetoothGatt g) {
+        BluetoothGattService official = g.getService(SERVICE_UUID);
+        if (official != null) {
+            txChar = official.getCharacteristic(CHAR_RX);
+            rxChar = official.getCharacteristic(CHAR_TX);
+            if (txChar != null) {
+                listener.onState("已识别官方透传服务");
+                finishChannel(g);
+                return;
+            }
+        }
+        candidates.clear();
+        for (BluetoothGattService service : g.getServices()) {
+            BluetoothGattCharacteristic write = null;
+            BluetoothGattCharacteristic notify = null;
+            for (BluetoothGattCharacteristic ch : service.getCharacteristics()) {
+                int p = ch.getProperties();
+                if (write == null && ((p & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+                        || (p & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0)) {
+                    write = ch;
+                }
+                if (notify == null && ((p & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+                        || (p & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0)) {
+                    notify = ch;
+                }
+            }
+            if (write != null) {
+                candidates.add(new Candidate(service, write, notify));
+            }
+        }
+        if (candidates.isEmpty()) {
+            listener.onState("该设备没有可写特征，无法通信");
+            return;
+        }
+        final Candidate best = candidates.get(0);
+        txChar = best.write;
+        rxChar = best.notify;
+        listener.onState("未找到官方服务，自动选择：" + best.label());
+        List<String> labels = new ArrayList<>();
+        for (Candidate c : candidates) {
+            labels.add(c.label());
+        }
+        listener.onChoices(labels, index -> {
+            if (index >= 0 && index < candidates.size()) {
+                Candidate chosen = candidates.get(index);
+                txChar = chosen.write;
+                rxChar = chosen.notify;
+                listener.onState("已选通道：" + chosen.label());
+                finishChannel(gatt);
+            }
+        });
+        finishChannel(g);
+    }
+
+    private void finishChannel(BluetoothGatt g) {
+        if (txChar == null) {
+            return;
+        }
         if (rxChar == null) {
+            listener.onState("就绪：仅发送（无可通知特征）");
             return;
         }
         g.setCharacteristicNotification(rxChar, true);
         BluetoothGattDescriptor descriptor = rxChar.getDescriptor(CCCD);
-        if (descriptor != null) {
-            descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-            g.writeDescriptor(descriptor);
+        if (descriptor == null) {
+            listener.onState("就绪：仅发送（无 CCCD）");
+            return;
+        }
+        descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        if (!g.writeDescriptor(descriptor)) {
+            listener.onState("CCCD 写入被拒（仅发送）");
         }
     }
 }

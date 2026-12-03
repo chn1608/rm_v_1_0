@@ -2,6 +2,7 @@ package com.chenbot.remote;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -115,7 +116,25 @@ public class MainActivity extends Activity implements BleLink.Listener {
         deviceList.setAdapter(deviceAdapter);
         deviceList.setOnItemClickListener((parent, view, position, id) -> {
             BleLink.DeviceEntry entry = link.devices().get(position);
-            link.connect(entry.device);
+            link.connect(entry.device);                 /* 直连，不要求先配对 */
+        });
+        deviceList.setOnItemLongClickListener((parent, view, position, id) -> {
+            BleLink.DeviceEntry entry = link.devices().get(position);
+            new AlertDialog.Builder(this)
+                    .setTitle(entry.label())
+                    .setItems(new String[]{"直连（默认）", "AUTO 连接（直连失败时用）", "手动重连"},
+                            (dialog, which) -> {
+                                if (which == 0) {
+                                    link.connect(entry.device);
+                                } else if (which == 1) {
+                                    link.connect(entry.device, true);
+                                } else {
+                                    link.disconnect();
+                                    link.connect(entry.device);
+                                }
+                            })
+                    .show();
+            return true;
         });
         root.addView(deviceList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 320));
 
@@ -248,7 +267,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private void refreshDevices() {
         deviceAdapter.clear();
         for (BleLink.DeviceEntry entry : link.devices()) {
-            deviceAdapter.add(entry.toString());
+            deviceAdapter.add(entry.label());
         }
         if (scanButton != null) {
             scanButton.setText("扫描中…");
@@ -279,6 +298,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 }
             }
         });
+    }
+
+    @Override
+    public void onChoices(java.util.List<String> labels, BleLink.ChannelChoice callback) {
+        ui.post(() -> new AlertDialog.Builder(this)
+                .setTitle("选择收发通道")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> callback.select(which))
+                .setCancelable(true)
+                .show());
     }
 
     @Override

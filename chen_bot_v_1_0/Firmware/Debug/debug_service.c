@@ -62,6 +62,8 @@ static void handle_health(DebugService *svc, const Frame *req, Frame *reply)
     reply->sequence = req->sequence;
     reply->length = (uint8_t)SNAPSHOT_HEALTH_BYTES;
     snapshot_encode_health(svc->snapshot, reply->payload);
+    /* Spare byte: physical module state for diagnostics (bit0 LINK, bit1 STA). */
+    reply->payload[15] = svc->snapshot->ble_pins;
 }
 
 static void handle_version(DebugService *svc, const Frame *req, Frame *reply)

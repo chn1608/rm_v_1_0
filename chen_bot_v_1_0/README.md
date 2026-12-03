@@ -90,7 +90,7 @@ Keil：打开 `MDK-ARM/chen_bot_v_1_0.uvprojx`，目标 `CHEN_BOT`，F7 构建�
 行走电机换为 **1:90 霍尔编码器 TT（4680 计数/圈）**，引脚全部迁移：
 TIM5_CH1/CH3（PA0/PA2）PWM、STBY=PC10、BIN1/BIN2=PC12/PC11、
 K1/K2=PE1/PE0、急停健康=PE2、人工再使能=PE3；PA1/PB0/PA3 属 W25Q64 禁止占用。
-详见 `docs/HARDWARE_V2.md` 与 `diag_photo/wiring_v1.4.0.pdf`。
+详见 `docs/HARDWARE_V2.md` 与 `diag_photo/wiring_v1.4.1.pdf`。
 
 ## 当前状态（2026-11-28）
 
@@ -110,4 +110,4 @@ K1/K2=PE1/PE0、急停健康=PE2、人工再使能=PE3；PA1/PB0/PA3 属 W25Q64 
 - **待定**：UBEC-8A 输出档位（必须 5 V 才能接主板）、分电需自制线束。
 - **待定**：CAN 链路（适配器需 CAN2.0 + 1 Mbps）、BLE 模块、编码器、急停与独立断能。
 
-接线图与状态分级见 `diag_photo/wiring_v1.4.0.pdf`（绿=已确认 / 黄=待定 / 红=严重）。
+接线图与状态分级见 `diag_photo/wiring_v1.4.1.pdf`（绿=已确认 / 黄=待定 / 红=严重）。

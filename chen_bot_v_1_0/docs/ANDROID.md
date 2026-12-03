@@ -88,3 +88,18 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - 每次连接递增 generation 并清空队列与解析器，旧回调被忽略；
 - `onPause` 立即发送零速 + STOP，重连不恢复历史指令；
 - 版本 1.4.0（versionCode 4）。
+
+## V1.4.1 最大兼容性
+
+| 模式 | 行为 |
+|---|---|
+| 直连 | 默认，不要求先配对 |
+| AUTO | 直连失败（133）后长按设备选择，后台持续重试 |
+| 手动重连 | 释放旧 GATT 后重建 |
+
+- 扫描不按名称/服务过滤，未命名设备也列出（名称、地址、RSSI、配对状态）；
+- GATT：官方服务优先 → 否则枚举全部服务，自动选写+通知，并弹窗允许手动改选；
+- 写入自适应 Write / Write-No-Response；CCCD 订阅确认后才报"就绪"；
+- 认证错误（5/15）时主动 `createBond()`，配对码 000000；
+- 每次连接递增 generation、清队列与解析器；
+- 版本 1.4.1（versionCode 5）。
