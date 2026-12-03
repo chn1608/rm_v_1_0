@@ -332,7 +332,7 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_VALID_FRAMES] = value_of((int32_t)snap.good_frames, true);
     out->fields[HMI_CRC_ERRORS] = value_of((int32_t)snap.bad_frames, true);
     out->fields[HMI_COMM_TIMEOUTS] = value_of((int32_t)snap.timeouts, true);
-    out->fields[HMI_VERSION] = value_of(141, true);   /* V1.41 */
+    out->fields[HMI_VERSION] = value_of(142, true);   /* V1.42 */
     out->fields[HMI_UPTIME_S] = value_of((int32_t)snap.uptime_s, true);
     out->fields[HMI_TASK_HEALTH] = value_of(snap.loop_max_us < CHEN_TASK_DEADLINE_MS * 1000u, true);
 }

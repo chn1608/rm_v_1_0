@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -12,57 +13,57 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
- * chen_bot_v_1_0 BLE remote.
+ * chen_bot_v_1_0 remote, V1.4.2.
  *
- * Sends the same V1.0 frames the wired link uses (see docs/PROTOCOL.md) and shows
- * the 36-byte status payload. All values are the firmware's own units: permille
- * for wheel output, microseconds for the servo, millivolts for the pack.
+ * Adds a real connection status bar: colour + text for the current BLE stage,
+ * the peer address, and TX/RX/error counters. Controls stay disabled until the
+ * link is actually ready, so a disconnected app no longer spams "send failed".
  */
 public class MainActivity extends Activity implements BleLink.Listener {
 
     private static final int REQUEST_PERMISSIONS = 1;
-    private static final int SPEED_PERMILLE = 300;   // gentle default for bench tests
+    private static final int SPEED_PERMILLE = 300;
+
+    private static final int COLOR_IDLE = 0xFF9E9E9E;
+    private static final int COLOR_BUSY = 0xFFF9A825;
+    private static final int COLOR_READY = 0xFF2E7D32;
+    private static final int COLOR_ERROR = 0xFFC62828;
 
     private BleLink link;
     private Protocol.Parser parser;
     private int sequence;
 
-    private TextView statusView;
+    private TextView stateText;
+    private TextView peerText;
+    private TextView counterText;
     private TextView telemetryView;
     private TextView logView;
+    private TextView servoLabel;
     private ListView deviceList;
     private ArrayAdapter<String> deviceAdapter;
     private Button scanButton;
     private SeekBar servoBar;
-    private TextView servoLabel;
+    private LinearLayout controls;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean polling;
-    private long lastStatusAt;
-
-    private final Runnable statusPoll = new Runnable() {
-        @Override
-        public void run() {
-            if (!link.isConnected()) {
-                polling = false;
-                return;
-            }
-            send(Protocol.MSG_STATUS, null);
-            ui.postDelayed(this, 500);
-        }
-    };
+    private int txCount;
+    private int rxCount;
+    private int errCount;
+    private int linkState = BleLink.STATE_IDLE;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,6 +72,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         link = new BleLink(this, this);
         setContentView(buildUi());
         ensurePermissions();
+        renderState(BleLink.STATE_IDLE, "未连接");
     }
 
     @Override
@@ -82,27 +84,51 @@ public class MainActivity extends Activity implements BleLink.Listener {
     @Override
     protected void onPause() {
         super.onPause();
-        /* Losing focus must stop the chassis; a reconnect never resumes it. */
         ui.removeCallbacksAndMessages(null);
-        send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
-        send(Protocol.MSG_STOP, null);
+        if (linkState == BleLink.STATE_READY) {
+            send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
+            send(Protocol.MSG_STOP, null);
+        }
     }
 
     // ------------------------------------------------------------------ UI
+
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 24, 24, 24);
+        root.setPadding(20, 16, 20, 16);
 
-        statusView = new TextView(this);
-        statusView.setText("未连接");
-        statusView.setTextSize(18);
-        root.addView(statusView);
+        /* ---- status bar ---- */
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setPadding(18, 12, 18, 12);
+        bar.setBackgroundColor(COLOR_IDLE);
 
+        stateText = new TextView(this);
+        stateText.setTextSize(20);
+        stateText.setTextColor(Color.WHITE);
+        stateText.setText("● 未连接");
+
+        peerText = new TextView(this);
+        peerText.setTextSize(13);
+        peerText.setTextColor(0xFFEEEEEE);
+        peerText.setText("未选择设备");
+
+        counterText = new TextView(this);
+        counterText.setTextSize(12);
+        counterText.setTextColor(0xFFEEEEEE);
+        counterText.setText("TX 0 · RX 0 · 错误 0");
+
+        bar.addView(stateText);
+        bar.addView(peerText);
+        bar.addView(counterText);
+        root.addView(bar);
+
+        /* ---- scan row ---- */
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         scanButton = new Button(this);
-        scanButton.setText("扫描");
+        scanButton.setText("扫描设备");
         scanButton.setOnClickListener(v -> toggleScan());
         Button disconnect = new Button(this);
         disconnect.setText("断开");
@@ -114,10 +140,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
         deviceAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
         deviceList = new ListView(this);
         deviceList.setAdapter(deviceAdapter);
-        deviceList.setOnItemClickListener((parent, view, position, id) -> {
-            BleLink.DeviceEntry entry = link.devices().get(position);
-            link.connect(entry.device);                 /* 直连，不要求先配对 */
-        });
+        deviceList.setOnItemClickListener((parent, view, position, id) ->
+                link.connect(link.devices().get(position).device));
         deviceList.setOnItemLongClickListener((parent, view, position, id) -> {
             BleLink.DeviceEntry entry = link.devices().get(position);
             new AlertDialog.Builder(this)
@@ -136,25 +160,29 @@ public class MainActivity extends Activity implements BleLink.Listener {
                     .show();
             return true;
         });
-        root.addView(deviceList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 320));
+        root.addView(deviceList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 300));
 
         telemetryView = new TextView(this);
         telemetryView.setTextSize(15);
         telemetryView.setText("等待状态帧…");
         root.addView(telemetryView);
 
-        root.addView(dPad());
+        /* ---- controls (disabled until ready) ---- */
+        controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setEnabled(false);
+        controls.addView(dPad());
 
         LinearLayout armRow = new LinearLayout(this);
         armRow.setOrientation(LinearLayout.HORIZONTAL);
         armRow.addView(actionButton("ARM", Protocol.MSG_ARM), weight(1));
         armRow.addView(actionButton("DISARM", Protocol.MSG_DISARM), weight(1));
         armRow.addView(actionButton("PING", Protocol.MSG_PING), weight(1));
-        root.addView(armRow);
+        controls.addView(armRow);
 
         servoLabel = new TextView(this);
         servoLabel.setText("舵机 1500 us");
-        root.addView(servoLabel);
+        controls.addView(servoLabel);
         servoBar = new SeekBar(this);
         servoBar.setMax(2000);
         servoBar.setProgress(1000);
@@ -173,7 +201,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 send(Protocol.MSG_SERVO, Protocol.servoPayload(500 + seekBar.getProgress()));
             }
         });
-        root.addView(servoBar);
+        controls.addView(servoBar);
+        root.addView(controls);
 
         logView = new TextView(this);
         logView.setTextSize(13);
@@ -193,7 +222,6 @@ public class MainActivity extends Activity implements BleLink.Listener {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(3);
         grid.setRowCount(3);
-
         grid.addView(directionButton("↑", SPEED_PERMILLE, SPEED_PERMILLE), cell(1, 0));
         grid.addView(directionButton("←", -SPEED_PERMILLE, SPEED_PERMILLE), cell(0, 1));
         grid.addView(stopButton(), cell(1, 1));
@@ -211,9 +239,6 @@ public class MainActivity extends Activity implements BleLink.Listener {
         return params;
     }
 
-    /** Re-sends the motion command while the button is held: the firmware stops
-     *  the chassis when no command arrives for 200 ms, so a single write is not
-     *  enough for a held key. */
     private Button directionButton(String text, final int left, final int right) {
         Button button = new Button(this);
         button.setText(text);
@@ -255,9 +280,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     // ------------------------------------------------------------- actions
+
     private void toggleScan() {
         if (!link.isBluetoothReady()) {
-            log("蓝牙未开启");
+            log("蓝牙未开启，请先在系统里打开蓝牙");
+            renderState(BleLink.STATE_ERROR, "蓝牙未开启");
             return;
         }
         link.startScan();
@@ -269,44 +296,40 @@ public class MainActivity extends Activity implements BleLink.Listener {
         for (BleLink.DeviceEntry entry : link.devices()) {
             deviceAdapter.add(entry.label());
         }
-        if (scanButton != null) {
-            scanButton.setText("扫描中…");
+        if (linkState == BleLink.STATE_SCANNING && scanButton != null) {
+            scanButton.setText("扫描中…（" + deviceAdapter.getCount() + "）");
         }
     }
 
     private void send(int type, byte[] payload) {
-        byte[] frame = Protocol.encode(type, sequence++, payload);
-        if (!link.send(frame)) {
-            log("发送失败（未连接）");
+        if (linkState != BleLink.STATE_READY) {
+            log("未就绪，忽略发送（当前：" + stateLabel(linkState) + "）");
             return;
         }
-        log(String.format(Locale.US, "TX 0x%02X %d B", type, frame.length));
+        byte[] frame = Protocol.encode(type, sequence++, payload);
+        if (!link.send(frame)) {
+            log("发送失败：链路忙");
+            ++errCount;
+            updateCounters();
+            return;
+        }
+        ++txCount;
+        updateCounters();
     }
 
     // -------------------------------------------------------- link callback
+
     @Override
-    public void onState(String text) {
-        ui.post(() -> {
-            statusView.setText(text);
-            log(text);
-            refreshDevices();
-            if (text.startsWith("就绪")) {
-                parser = new Protocol.Parser();   /* never reuse a half frame */
-                if (!polling) {
-                    polling = true;
-                    ui.postDelayed(statusPoll, 100);
-                }
-            }
-        });
+    public void onLinkState(int state, String detail) {
+        ui.post(() -> renderState(state, detail));
     }
 
     @Override
-    public void onChoices(java.util.List<String> labels, BleLink.ChannelChoice callback) {
-        ui.post(() -> new AlertDialog.Builder(this)
-                .setTitle("选择收发通道")
-                .setItems(labels.toArray(new String[0]), (dialog, which) -> callback.select(which))
-                .setCancelable(true)
-                .show());
+    public void onState(String text) {
+        ui.post(() -> {
+            log(text);
+            refreshDevices();
+        });
     }
 
     @Override
@@ -314,10 +337,128 @@ public class MainActivity extends Activity implements BleLink.Listener {
         for (byte b : data) {
             Protocol.Frame frame = parser.feed(b);
             if (frame != null) {
-                ui.post(() -> handleFrame(frame));
+                ++rxCount;
+                ui.post(() -> {
+                    updateCounters();
+                    handleFrame(frame);
+                });
             }
         }
     }
+
+    @Override
+    public void onChoices(List<String> labels, BleLink.ChannelChoice callback) {
+        ui.post(() -> new AlertDialog.Builder(this)
+                .setTitle("选择收发通道")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> callback.select(which))
+                .show());
+    }
+
+    private void renderState(int state, String detail) {
+        linkState = state;
+        int color;
+        String text;
+        switch (state) {
+            case BleLink.STATE_SCANNING:
+                color = COLOR_BUSY;
+                text = "● 扫描中…";
+                break;
+            case BleLink.STATE_CONNECTING:
+                color = COLOR_BUSY;
+                text = "● 正在连接 " + detail;
+                peerText.setText("目标：" + detail);
+                break;
+            case BleLink.STATE_DISCOVERING:
+                color = COLOR_BUSY;
+                text = "● 已连接，发现服务…";
+                break;
+            case BleLink.STATE_READY:
+                color = COLOR_READY;
+                text = "● 已就绪（" + detail + "）";
+                if (detail != null && detail.contains("仅发送")) {
+                    color = COLOR_BUSY;
+                }
+                startPolling();
+                break;
+            case BleLink.STATE_ERROR:
+                color = COLOR_ERROR;
+                text = "● 错误：" + detail;
+                ++errCount;
+                updateCounters();
+                break;
+            default:
+                color = COLOR_IDLE;
+                text = "● 未连接";
+                stopPolling();
+                break;
+        }
+        ((View) stateText.getParent()).setBackgroundColor(color);
+        stateText.setText(text);
+        if (state == BleLink.STATE_SCANNING) {
+            scanButton.setText("扫描中…");
+        } else if (state != BleLink.STATE_READY) {
+            scanButton.setText("扫描设备");
+        }
+        setControlsEnabled(state == BleLink.STATE_READY);
+        log("[状态] " + text.replace("● ", "") + (detail == null ? "" : " " + detail));
+    }
+
+    private String stateLabel(int state) {
+        switch (state) {
+            case BleLink.STATE_SCANNING: return "扫描中";
+            case BleLink.STATE_CONNECTING: return "连接中";
+            case BleLink.STATE_DISCOVERING: return "发现服务";
+            case BleLink.STATE_READY: return "已就绪";
+            case BleLink.STATE_ERROR: return "错误";
+            default: return "未连接";
+        }
+    }
+
+    private void setControlsEnabled(boolean enabled) {
+        controls.setEnabled(enabled);
+        for (int i = 0; i < controls.getChildCount(); ++i) {
+            setEnabledDeep(controls.getChildAt(i), enabled);
+        }
+    }
+
+    private void setEnabledDeep(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); ++i) {
+                setEnabledDeep(group.getChildAt(i), enabled);
+            }
+        }
+    }
+
+    private void updateCounters() {
+        counterText.setText(String.format(Locale.US, "TX %d · RX %d · 错误 %d", txCount, rxCount, errCount));
+    }
+
+    private void startPolling() {
+        if (polling) {
+            return;
+        }
+        polling = true;
+        ui.postDelayed(statusPoll, 300);
+    }
+
+    private void stopPolling() {
+        polling = false;
+        ui.removeCallbacks(statusPoll);
+    }
+
+    private final Runnable statusPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!polling || linkState != BleLink.STATE_READY) {
+                polling = false;
+                return;
+            }
+            send(Protocol.MSG_STATUS, null);
+            ui.postDelayed(this, 500);
+        }
+    };
 
     private void handleFrame(Protocol.Frame frame) {
         switch (frame.type) {
@@ -337,7 +478,6 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     private void showStatus(Protocol.Frame f) {
-        lastStatusAt = android.os.SystemClock.elapsedRealtime();
         if (f.payload.length < Protocol.STATUS_BYTES) {
             return;
         }
@@ -386,6 +526,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     // ----------------------------------------------------------- permissions
+
     private void ensurePermissions() {
         String[] needed;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -411,6 +552,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         for (int result : results) {
             if (result != PackageManager.PERMISSION_GRANTED) {
                 log("权限被拒绝，无法扫描 BLE");
+                renderState(BleLink.STATE_ERROR, "权限被拒绝");
                 return;
             }
         }

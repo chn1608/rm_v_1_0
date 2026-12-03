@@ -90,3 +90,19 @@ Keil：打开 `MDK-ARM/chen_bot_v_1_0.uvprojx`，目标 `CHEN_BOT`，F7。
 | APK | 构建通过，versionCode 5 / targetSdk 35 |
 | 蓝牙实机 | 未执行（本机无手机与模块），已给出人工步骤 |
 | 烧录 | 未执行 |
+
+## 2026-12-03 · V1.4.2
+
+| 项 | 结果 |
+|---|---|
+| Keil | 0 错误 0 警告，Code 50992 |
+| 主机 C 用例 | 通过 |
+| PC 协议用例 | 7/7 |
+| APK | 构建通过，versionCode 6 / targetSdk 35 |
+| 新 UI | 状态栏/计数/控件门控已编译进 dex（含 onLinkState、已就绪） |
+| 蓝牙实机 | 未执行 |
+| 烧录 | 未执行 |
+
+SHA-256：
+  chen_bot_v1.4.2.hex  B69AE38B567B70CEB66AC59A66E1173413C0D67B7127CB8CB5D5600A873D65D0
+  chen_bot_v1.4.2.apk  B88FF84AF83251DDBB1849FCE6C7998C8DCEC1CCDA3DF2B27B37BDD64A2A6403

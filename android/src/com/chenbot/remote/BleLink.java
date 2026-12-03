@@ -51,8 +51,18 @@ public final class BleLink {
     private static final int GATT_AUTH_FAILED = 5;
     private static final int GATT_INSUFFICIENT_ENCRYPTION = 15;
 
+    /* Coarse link state for the UI status bar. */
+    public static final int STATE_IDLE = 0;
+    public static final int STATE_SCANNING = 1;
+    public static final int STATE_CONNECTING = 2;
+    public static final int STATE_DISCOVERING = 3;
+    public static final int STATE_READY = 4;
+    public static final int STATE_ERROR = 5;
+
     public interface Listener {
         void onState(String text);
+
+        void onLinkState(int state, String detail);
 
         void onData(byte[] data);
 
@@ -159,6 +169,7 @@ public final class BleLink {
         found.clear();
         scanning = true;
         listener.onState("扫描中…");
+        listener.onLinkState(STATE_SCANNING, "扫描中");
         ScanSettings settings = new ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build();
@@ -188,6 +199,7 @@ public final class BleLink {
         clearQueue();
         bondRequested = false;
         listener.onState((useAutoConnect ? "AUTO 连接 " : "连接 ") + device.getAddress() + " …");
+        listener.onLinkState(STATE_CONNECTING, device.getAddress());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             gatt = device.connectGatt(context, useAutoConnect, gattCallback,
                     BluetoothDevice.TRANSPORT_LE);
@@ -200,6 +212,7 @@ public final class BleLink {
         generation++;
         clearQueue();
         listener.onState("已断开");
+        listener.onLinkState(STATE_IDLE, "已断开");
         closeGatt();
     }
 
@@ -299,6 +312,7 @@ public final class BleLink {
         public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 listener.onState("已连接 GATT，发现服务…");
+                listener.onLinkState(STATE_DISCOVERING, "发现服务");
                 g.discoverServices();
                 return;
             }
@@ -306,6 +320,7 @@ public final class BleLink {
                 String hint = status == 133 ? "（133：连接超时，可用 AUTO 连接重试）"
                         : status == GATT_AUTH_FAILED ? "（5：需要配对）" : "（status " + status + "）";
                 listener.onState("连接断开 " + hint);
+                listener.onLinkState(STATE_IDLE, "断开");
                 clearQueue();
                 closeGatt();
             }
@@ -339,8 +354,10 @@ public final class BleLink {
             }
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 listener.onState("就绪：可收发");
+                listener.onLinkState(STATE_READY, "可收发");
             } else {
                 listener.onState("订阅失败 status " + status + "（仅发送）");
+                listener.onLinkState(STATE_READY, "仅发送");
             }
         }
 
@@ -398,6 +415,7 @@ public final class BleLink {
         }
         if (candidates.isEmpty()) {
             listener.onState("该设备没有可写特征，无法通信");
+            listener.onLinkState(STATE_ERROR, "无可写特征");
             return;
         }
         final Candidate best = candidates.get(0);

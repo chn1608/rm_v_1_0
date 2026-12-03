@@ -16,10 +16,10 @@
 | 固件工程 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v_1_0.uvprojx` |
 | 当前状态 | `chen_bot_v_1_0/docs/CURRENT_STATE.md` |
 | 硬件基线 V2.0 | `chen_bot_v_1_0/docs/HARDWARE_V2.md` |
-| 接线图（现行） | `chen_bot_v_1_0/diag_photo/wiring_v1.4.1.pdf`（历史：`wiring_chen_bot_v1_0.pdf`） |
+| 接线图（现行） | `chen_bot_v_1_0/diag_photo/wiring_v1.4.2.pdf`（历史：`wiring_chen_bot_v1_0.pdf`） |
 | PC 图形上位机 | `soft1/development/PC_Debug/gui.py` |
 | PC 命令行 | `soft1/development/PC_Debug/monitor.py` |
-| 安卓遥控 | `android/chen_bot_v1_0.apk`（源码 `android/`） |
+| 安卓遥控 | `android/chen_bot_v1.4.2.apk`（源码 `android/`） |
 | 审查报告与批注 | `只读审查报告_2026-11-28.MD` |
 
 ## 构建与测试

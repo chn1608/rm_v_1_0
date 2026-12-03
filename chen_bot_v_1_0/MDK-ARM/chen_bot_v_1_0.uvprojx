@@ -334,7 +334,7 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls />
-              <Define>STM32H723xx,USE_HAL_DRIVER,HSE_VALUE=24000000UL,CHEN_PROFILE=2,CHEN_FEATURE_ACTUATION=0,CHEN_FW_VERSION_STR="1.4.1"</Define>
+              <Define>STM32H723xx,USE_HAL_DRIVER,HSE_VALUE=24000000UL,CHEN_PROFILE=2,CHEN_FEATURE_ACTUATION=0,CHEN_FW_VERSION_STR="1.4.2"</Define>
               <Undefine />
               <IncludePath>config;..\Firmware\Config;..\Firmware\BSP;..\Firmware\Device;..\Firmware\Device\Real;..\Firmware\Device\Mock;..\Firmware\Control;..\Firmware\Service;..\Firmware\Debug;..\Firmware\APP;..\Firmware\HMI;..\..\hard1\hard_lib_1\MC02_data\mc02_control\Core\Inc;..\..\hard1\hard_lib_1\MC02_data\mc02_control\Drivers\STM32H7xx_HAL_Driver\Inc;..\..\hard1\hard_lib_1\MC02_data\mc02_control\Drivers\CMSIS\Include;..\..\hard1\hard_lib_1\MC02_data\mc02_control\Drivers\CMSIS\Device\ST\STM32H7xx\Include;..\..\hard1\hard_lib_1\MC02_data\mc02_control\Middlewares\Third_Party\FreeRTOS\Source\include;..\..\hard1\hard_lib_1\MC02_data\mc02_control\Middlewares\Third_Party\FreeRTOS\Source\portable\RVDS\ARM_CM4F</IncludePath>
             </VariousControls>

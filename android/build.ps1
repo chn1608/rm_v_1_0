@@ -1,4 +1,4 @@
-﻿# Build chen_bot_v1_0.apk without Gradle.
+﻿# Build chen_bot_v1.4.2.apk without Gradle.
 #
 # Uses only the Android SDK command line tools:
 #   aapt2 link -> javac -> d8 -> zip merge -> zipalign -> apksigner
@@ -6,7 +6,7 @@
 
 param(
     [string]$Sdk = "C:\Android\sdk",
-    [string]$Out = "chen_bot_v1_0.apk"
+    [string]$Out = "chen_bot_v1.4.2.apk"
 )
 
 $ErrorActionPreference = "Continue"
@@ -58,7 +58,7 @@ Write-Host "jdk         : $($jdk.Name)"
 $baseApk = Join-Path $build "base.apk"
 & $aapt2 link -o $baseApk --manifest (Join-Path $root "AndroidManifest.xml") `
     -I $androidJar --min-sdk-version 23 --target-sdk-version 35 `
-    --version-code 5 --version-name "1.4.1"
+    --version-code 6 --version-name "1.4.2"
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
 # 2. classes

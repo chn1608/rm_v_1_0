@@ -238,7 +238,7 @@ class App(ttk.Frame):
         foot = ttk.Frame(self)
         foot.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         ttk.Button(foot, text="清空事件", command=self._clear_log).pack(side="left")
-        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 V1.0",
+        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 V1.0 · 上位机 V1.4.2",
                   font=FONT_SMALL, foreground="#666666").pack(side="right")
 
     # ------------------------------------------------------------- actions

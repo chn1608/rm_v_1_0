@@ -52,9 +52,9 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.4.1（UART 上位机 · BLE 遥控 · K1/K2 分切 · 急停优先）",
+    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.4.2（UART 上位机 · BLE 遥控 · K1/K2 分切 · 急停优先）",
            font=F_T, fill=TEXT)
-    d.text((44, 64), "版本 V1.4.1 ｜ 2026-12-03 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
+    d.text((44, 64), "版本 V1.4.2 ｜ 2026-12-03 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
            font=F_S, fill=(90, 90, 90))
     lx = 44
     for text, color in (("绿框：已确认", GREEN), ("黄框：待确认", YELLOW), ("红框：风险", RED)):
@@ -152,7 +152,7 @@ def main():
     top = 1380
     d.rounded_rectangle([40, top, W - 40, H - 24], radius=10, outline=(70, 70, 70), width=2,
                         fill=(252, 252, 252))
-    d.text((60, top + 8), "V1.4.1 关键连接表", font=F_B, fill=TEXT)
+    d.text((60, top + 8), "V1.4.2 关键连接表", font=F_B, fill=TEXT)
     rows = [
         (GREEN, "上位机", "PA9(TX)→桥 RX　PA10(RX)←桥 TX　GND—GND；115200 8N1，3.3V TTL"),
         (GREEN, "蓝牙", "TXD→PE7　RXD→PE8　LINK→PD14　STA→PD15（与 PC 串口独立）"),
@@ -172,16 +172,16 @@ def main():
         y += 29
 
     d.rounded_rectangle([W - 300, 150, W - 40, 212], radius=10, outline=GREEN, width=3)
-    d.text((W - 288, 162), "V1.4.1  现行版", font=F_B, fill=GREEN)
+    d.text((W - 288, 162), "V1.4.2  现行版", font=F_B, fill=GREEN)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "wiring_v1.4.1.png"
-    pdf = OUT / "wiring_v1.4.1.pdf"
+    png = OUT / "wiring_v1.4.2.png"
+    pdf = OUT / "wiring_v1.4.2.pdf"
     img.save(png)
     try:
         img.save(pdf, "PDF", resolution=150.0)
     except PermissionError:
-        pdf = OUT / "wiring_v1.4.1.pdf"
+        pdf = OUT / "wiring_v1.4.2.pdf"
         img.save(pdf, "PDF", resolution=150.0)
         print("locked, wrote", pdf)
     print(png)
