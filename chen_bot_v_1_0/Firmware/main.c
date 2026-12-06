@@ -10,6 +10,7 @@
 #include "board.h"
 #include "features.h"
 #include "lcd.h"
+#include "imu.h"
 #include "mock.h"
 #include "profile.h"
 #include "real_devices.h"
@@ -76,6 +77,7 @@ int main(void)
     const bool pwm_ok = board_pwm_init();
     const bool analog_ok = board_analog_init();
     const bool encoder_ok = board_encoder_init();
+    const bool imu_ok = board_imu_init();
     if (!pwm_ok) board_panic(PANIC_INIT);
 
     const bool lcd_ok = smoke_panel_init();
@@ -98,6 +100,7 @@ int main(void)
     /* 6. Hand control to the scheduler; reaching here again is a failure. */
     (void)analog_ok;
     (void)encoder_ok;
+    (void)imu_ok;
     vTaskStartScheduler();
     board_fatal();
     return 1;

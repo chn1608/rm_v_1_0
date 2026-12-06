@@ -33,6 +33,18 @@
 | 急停健康 | PE2 | 输入 | L1 | 2NC 干接点，内部上拉，**闭合=健康** |
 | 人工再使能 | PE3 | 输入 | L1 | NO 按钮，内部上拉，闭合=按下；40 ms 消抖 |
 
+## IMU（BMI088，SPI2）
+
+| 信号 | MCU | 说明 |
+|---|---|---|
+| SPI2_SCK | PB13 | AF5 |
+| SPI2_MOSI | PC1 | AF5 |
+| SPI2_MISO | PC2_C | AF5；需清 `SYSCFG_PMCR_PC2SO` 切数字 |
+| ACCEL_CS | PC0 | 输出，空闲高 |
+| GYRO_CS | PC3 | 输出，空闲高 |
+
+引脚取自厂商板级支持包（`mc02_control/Core/Src/spi.c` 与 `main.h`），不是猜测。
+
 ## 模拟采样（ADC1，固定 4 级序列）
 
 | 级 | 通道 | 引脚 | 分压 | 满量程 | 用途 |
@@ -72,6 +84,7 @@
 | 引脚/资源 | 原因 |
 |---|---|
 | PA1 / PB0 / PA3 | 板载 W25Q64（OCTOSPI），不得作外部控制 |
+| PB15 / PA15 | 板载蜂鸣器与用户按键，本工程不驱动 |
 | TIM2 | 保留给未来 CAN 电机 1 ms 节拍，**不复用** |
 | PD0 / PD1 | CAN 已移除，现为普通 GPIO 预留 |
 | PB4 | 默认 NJTRST；本工程只用 SWD，已释放给 TIM3 |

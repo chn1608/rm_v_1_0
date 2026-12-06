@@ -81,5 +81,6 @@
   "K1_MV": "K1电压",
   "K2_MV": "K2电压",
   "WATCHDOG": "WDG",
-  "RESET_CAUSE": "RST"
+  "RESET_CAUSE": "RST",
+  "IMU": "IMU"
 }

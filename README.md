@@ -16,7 +16,7 @@ STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵�
 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 正式烧录文件（V1.5.0，RUN 配置） |
 | `android/` | 安卓遥控源码与 `chen_bot_v1.5.0.apk` |
 | `pc_host/` | PC 上位机（Python + pyserial） |
-| `docs/` | 现行工程文档（协议、引脚、任务、验收、测试报告等） |
+| `docs/` | 现行工程文档（状态、协议、硬件接口、引脚、任务、验收、测试报告） |
 | `diag_photo/` | 接线图与配电图（`wiring_v1.5.0`、`power_distribution_v1.5.0`） |
 | `hard1/` | 原厂资料与厂商库（只读，不进 Git：HAL / CMSIS / FreeRTOS / 手册） |
 

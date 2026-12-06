@@ -45,6 +45,7 @@ bool debug_is_inline(uint8_t type)
     case MSG_VERSION:
     case MSG_FAULTS:
     case MSG_PARAM_GET:
+    case MSG_IMU:
         return true;
     default:
         return false;
@@ -102,6 +103,24 @@ static void handle_faults(DebugService *svc, const Frame *req, Frame *reply)
     protocol_put_u32(reply->payload + 8, svc->safety->trip_count);
 }
 
+/* Raw BMI088 counts: flags(1), temperature 0.01 degC (i16), accel xyz (i16),
+ * gyro xyz (i16). Deliberately raw: no attitude is computed anywhere. */
+static void handle_imu(DebugService *svc, const Frame *req, Frame *reply)
+{
+    memset(reply, 0, sizeof(*reply));
+    reply->type = MSG_IMU_REPLY;
+    reply->sequence = req->sequence;
+    reply->length = 16u;
+    reply->payload[0] = svc->snapshot->imu_ok ? 0x01u : 0x00u;
+    protocol_put_u16(reply->payload + 2, (uint16_t)svc->snapshot->imu_temp_centi);
+    for (unsigned axis = 0; axis < 3u; ++axis) {
+        protocol_put_u16(reply->payload + 4u + axis * 2u,
+                         (uint16_t)svc->snapshot->imu_accel[axis]);
+        protocol_put_u16(reply->payload + 10u + axis * 2u,
+                         (uint16_t)svc->snapshot->imu_gyro[axis]);
+    }
+}
+
 static void handle_param_get(DebugService *svc, const Frame *req, Frame *reply)
 {
     if (req->length != 1u) { debug_nak(reply, req->sequence, ACK_LENGTH); return; }
@@ -143,6 +162,7 @@ void debug_inline(DebugService *svc, Owner source, const Frame *req, Frame *repl
     case MSG_VERSION: handle_version(svc, req, reply); break;
     case MSG_FAULTS: handle_faults(svc, req, reply); break;
     case MSG_PARAM_GET: handle_param_get(svc, req, reply); break;
+    case MSG_IMU: handle_imu(svc, req, reply); break;
     default:
         debug_nak(reply, req->sequence, ACK_UNKNOWN);
         break;

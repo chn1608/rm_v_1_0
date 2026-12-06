@@ -1,6 +1,7 @@
 # 现行工程状态 · V1.5.0
 
 更新：2026-12-06　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
+配套：[`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md)（模块接口与假定）、[`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md)（阶段与决策记录）。
 
 ## 1. 一句话状态
 
@@ -29,6 +30,7 @@ PC 端 13 项协议用例通过，安卓 APK 构建通过；V3.0 已定版的硬
 | `CHEN_FEATURE_ESTOP_INPUT` | 0 | **1** | PE2 的 2NC 干接点，闭合=健康；RUN 配置下为必需条件 |
 | `CHEN_FEATURE_RELAY_FEEDBACK` | 0 | **1** | 无辅助触点，用 PA4/PA6 两个采样通道推断 K1/K2 是否闭合（带回差） |
 | `CHEN_FEATURE_PARAM_NVM` | 0 | **1** | Flash 扇区 7 追加式记录，CRC + 范围双重校验 |
+| `CHEN_FEATURE_IMU` | 未实现 | **1** | BMI088（SPI2 PB13/PC1/PC2_C，CS PC0/PC3），WHO_AM_I 自检通过才报有效 |
 | `CHEN_FEATURE_CURRENT_SENSOR` | 0 | 0 | **硬件不存在**：TB6612 载板无分流/INA，保持 0 并如实报"未安装" |
 | `CHEN_FEATURE_SERVO_FEEDBACK` | 0 | 0 | **硬件不存在**：LD-220MG 无位置线，只显示指令角度 |
 | IWDG | 未启用 | **启用** | 500 ms，仅在 5 个任务全部健康时喂狗 |
@@ -83,7 +85,7 @@ ACTUATION/ENCODER/ESTOP/RELAY/NVM/IWDG。
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 202,568 B | `0628D6C7A801F979CBD8BA2242F4726AFA66D3408E9D0F5139DA6B74BFA22EBE` |
+| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 209,588 B | `16F389E0F9CEB647BD4942417D6D60A85941D3D8A14076674C74C3C1FE0BCD4A` |
 | `android/chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
 
 APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证书 SHA-256
@@ -93,14 +95,15 @@ APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx` | **0 Error / 0 Warning**，Code 60636 / RO 11164 / RW 200 / ZI 25000 |
+| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx` | **0 Error / 0 Warning**，Code 63116 / RO 11180 / RW 200 / ZI 25168 |
 | ARM 三配置 | `python Tools\build.py arm --profile all` | SIM/BENCH/RUN 全部链接通过，无警告 |
-| 主机单元测试 | `python Tools\build.py host` | 15 组用例通过 |
+| 主机单元测试 | `python Tools\build.py host` | 15 组用例 + **SIM 契约检查**通过 |
 | PC 协议用例 | `python -m unittest test_protocol test_vectors` | 13 项通过 |
 | 安卓构建 | `powershell -File android\build.ps1` | 通过，`aapt2` 报告 versionCode 7 / versionName 1.5.0 |
+| 安卓协议向量 | `javac` + `java com.chenbot.remote.ProtocolVectorTest` | 5 条共享向量通过（与 C/Python 同源） |
 | 清理后复现 | 删除历史工程后再跑以上 4 项 | 全部通过（无失效引用） |
 
-固件镜像的单元测试覆盖：帧编解码/CRC/残帧、参数范围与耦合、参数记录编解码与篡改拒绝、
+主机侧分两个可执行文件：BENCH 行为测试与 **SIM 契约测试**（`-DCHEN_PROFILE=1`，断言无法 ARM、无法输出、运动指令被拒）。固件镜像的单元测试覆盖：帧编解码/CRC/残帧、参数范围与耦合、参数记录编解码与篡改拒绝、
 安全状态机（ARM 前置、序列号、超时软故障、两段断链、急停、再使能）、底盘斜坡与换向、
 堵转守卫、舵机脉冲映射、PID、速度环退化、按键窗口与消抖、48 字节状态编码、协议权限矩阵。
 

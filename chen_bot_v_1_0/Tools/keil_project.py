@@ -37,6 +37,7 @@ GROUPS = [
     ("Application/User/Config", ["Firmware/Config/params.c"], 1),
     ("Drivers/BSP", [
         "Firmware/BSP/board.c",
+        "Firmware/BSP/imu.c",
         "Firmware/BSP/lcd.c",
         "Firmware/BSP/uart_link.c",
         "Firmware/BSP/timebase.c",

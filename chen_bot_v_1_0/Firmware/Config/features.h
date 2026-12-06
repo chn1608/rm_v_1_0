@@ -73,6 +73,11 @@
 #ifndef CHEN_FEATURE_PARAM_NVM
 #define CHEN_FEATURE_PARAM_NVM 1
 #endif
+/* BMI088 on SPI2 (PB13/PC1/PC2_C, CS PC0/PC3), self-checked by WHO_AM_I.
+ * Raw counts only: no attitude maths, nothing invented. */
+#ifndef CHEN_FEATURE_IMU
+#define CHEN_FEATURE_IMU 1
+#endif
 /* Independent watchdog with task health gating (V1.5.0 §7.1). */
 #ifndef CHEN_FEATURE_IWDG
 #define CHEN_FEATURE_IWDG 1
@@ -92,6 +97,7 @@
 #define CHEN_FEATURE_BIT_PC_UART 0x000200u
 #define CHEN_FEATURE_BIT_LCD 0x000400u
 #define CHEN_FEATURE_BIT_KEY 0x000800u
+#define CHEN_FEATURE_BIT_IMU 0x001000u
 
 #define CHEN_FEATURE_BITS \
     ((CHEN_FEATURE_ACTUATION ? CHEN_FEATURE_BIT_ACTUATION : 0u) | \
@@ -105,7 +111,8 @@
      (CHEN_FEATURE_BLE ? CHEN_FEATURE_BIT_BLE : 0u) | \
      (CHEN_FEATURE_PC_UART ? CHEN_FEATURE_BIT_PC_UART : 0u) | \
      (CHEN_FEATURE_LCD ? CHEN_FEATURE_BIT_LCD : 0u) | \
-     (CHEN_FEATURE_LCD_KEY ? CHEN_FEATURE_BIT_KEY : 0u))
+     (CHEN_FEATURE_LCD_KEY ? CHEN_FEATURE_BIT_KEY : 0u) | \
+     (CHEN_FEATURE_IMU ? CHEN_FEATURE_BIT_IMU : 0u))
 
 /* Real actuation is compiled in only when the output stage is present and the
  * build is not the simulated one. SIM must never drive a pin. */

@@ -82,3 +82,4 @@
 #define T_K2_MV "K2\347\224\265\345\216\213"
 #define T_WATCHDOG "WDG"
 #define T_RESET_CAUSE "RST"
+#define T_IMU "IMU"

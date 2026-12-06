@@ -605,6 +605,7 @@ static void test_debug(void)
     assert((features & CHEN_FEATURE_BIT_RELAY_FB) != 0u);
     assert((features & CHEN_FEATURE_BIT_PARAM_NVM) != 0u);
     assert((features & CHEN_FEATURE_BIT_IWDG) != 0u);
+    assert((features & CHEN_FEATURE_BIT_IMU) != 0u);
     assert((features & CHEN_FEATURE_BIT_CURRENT) == 0u);      /* not fitted */
     assert((features & CHEN_FEATURE_BIT_SERVO_FB) == 0u);     /* not fitted */
 

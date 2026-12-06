@@ -44,6 +44,10 @@ python Tools\build.py host                  # 主机单元测试（GCC）
 ```powershell
 cd android; powershell -ExecutionPolicy Bypass -File .\build.ps1
 cd ..\pc_host; python -m unittest test_protocol test_vectors -v
+
+# 三端一致性：安卓实现跑同一份字节向量（桌面 JVM，不需要手机）
+cd ..; javac -encoding UTF-8 -d build\javatest android\src\com\chenbot\remote\Protocol.java android\test\com\chenbot\remote\ProtocolVectorTest.java
+java -cp build\javatest com.chenbot.remote.ProtocolVectorTest pc_host\vectors.txt
 ```
 
 ### 1.4 重新生成 Keil 工程与图纸

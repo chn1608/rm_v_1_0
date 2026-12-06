@@ -38,6 +38,7 @@
 | VERSION | 0x0B | — | 0x8B，12 B | ✔ | ✔ | — |
 | FAULTS | 0x0C | — | 0x8C，12 B | ✔ | ✔ | — |
 | PARAM_SAVE | 0x0D | — | ACK（detail=revision） | ✔（停机时） | ✔（停机时） | — |
+| IMU | 0x0E | — | 0x8E，16 B（原始计数） | ✔ | ✔ | — |
 
 **权限硬约束**：PC 永远不能 ARM/MOTION/SERVO；`ARM_REQUIRE_LOCAL=1` 时远程 ARM 必须先有
 物理再使能确认（见 §7）。PC 对 `PARAM_RUNTIME` 之外的参数只能读。
@@ -203,6 +204,18 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 | 5 | NOT_ARMED | 尚未 ARM |
 | 6 | STATE | 当前状态不允许（如运动中保存参数） |
 | 7 | REENABLE | 需要先按车上再使能按钮 |
+
+## 9.1 IMU 应答（0x8E，16 字节）
+
+| 偏移 | 类型 | 含义 |
+|---:|---|---|
+| 0 | u8 | flags：bit0 = BMI088 自检通过 |
+| 1 | u8 | 保留 |
+| 2 | i16 | 温度，0.01 ℃（芯片 0.125 ℃/LSB 换算后） |
+| 4–9 | i16×3 | 加速度原始计数，±6 g 量程（0.00183 g/count） |
+| 10–15 | i16×3 | 角速度原始计数，±1000 dps 量程（0.0305 dps/count） |
+
+只发原始计数：固件不做姿态解算，也不发"角度"。客户端可自行换算，但不通过则必须显示"未安装"。
 
 ## 10. PARAM 应答（0x83，21 字节）
 

@@ -24,6 +24,16 @@ HAL 时基为 TIM6（1 ms）。
 接收为逐字节中断（不用 DMA，避免 D-Cache 一致性进入安全路径）；发送为中断驱动的队列，
 调用方永不阻塞。任一链路出错会**无条件重挂接收**，不会像 V1.4.1 之前那样停摆。
 
+## SPI
+
+| 外设 | 引脚 | 用途 | 参数 |
+|---|---|---|---|
+| SPI1 | PB3(SCK) PD7(MOSI) PE15(CS) PD10(DC) | ST7789V2 LCD | 主机，8 bit |
+| SPI2 | PB13(SCK) PC1(MOSI) PC2_C(MISO)，CS：PC0(ACCEL) / PC3(GYRO) | BMI088 | 主机，模式 3，120 MHz/16 = 7.5 MHz |
+
+PC2_C 在模拟开关之后，`board_imu_init()` 会清除 `SYSCFG_PMCR_PC2SO` 把它切到数字功能。
+IMU 每次传输 10 ms 超时，WHO_AM_I 不匹配即判定未贴装（不影响启动）。
+
 ## ADC
 
 | 项 | 值 |
@@ -59,10 +69,10 @@ HAL 时基为 TIM6（1 ms）。
 
 | 项 | 值 |
 |---|---|
-| Code | 60,636 B |
-| RO-data | 11,164 B |
+| Code | 63,116 B |
+| RO-data | 11,180 B |
 | RW-data | 200 B |
-| ZI-data | 25,000 B |
+| ZI-data | 25,168 B |
 | 占用率（896 KB 可用） | ≈ 7.9 % |
 
 ## 栈与堆

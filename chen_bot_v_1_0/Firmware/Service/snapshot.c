@@ -12,6 +12,8 @@ void snapshot_clear(Snapshot *s)
     s->wheel_rpm[0] = (Reading){0, 0, DATA_ABSENT, false};
     s->wheel_rpm[1] = (Reading){0, 0, DATA_ABSENT, false};
     s->servo_feedback_mdeg = (Reading){0, 0, DATA_ABSENT, false};
+    s->imu_ok = false;
+    s->imu_temp_centi = 0;
 }
 
 static uint16_t clamp_u16(int32_t value)

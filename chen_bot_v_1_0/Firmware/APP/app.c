@@ -23,6 +23,7 @@
 #include "features.h"
 #include "faults.h"
 #include "hmi.h"
+#include "imu.h"
 #include "keys.h"
 #include "lcd.h"
 #include "param_store.h"
@@ -110,6 +111,13 @@ static struct {
     uint32_t enc_stamp_ms;
     int32_t rpm[2];
     bool rpm_valid[2];
+
+    /* BMI088 raw counts, refreshed at the telemetry rate. */
+    int16_t imu_accel[3];
+    int16_t imu_gyro[3];
+    int16_t imu_temp_centi;
+    bool imu_ok;
+    uint32_t imu_stamp_ms;
     uint32_t enc_still_ms[2];
     bool speed_loop_on;
 
@@ -435,6 +443,22 @@ static void control_step(uint32_t now)
     }
 
     encoder_update(now);
+
+    /* IMU: raw counts only. A part that does not answer WHO_AM_I stays
+     * "absent" (imu_ok false) instead of producing plausible zeros. */
+    if (now - app.imu_stamp_ms >= CHEN_TELEMETRY_PERIOD_MS) {
+        BoardImu imu;
+        app.imu_stamp_ms = now;
+        app.imu_ok = board_imu_ready();
+        if (board_imu_read(&imu) && imu.valid) {
+            for (unsigned axis = 0; axis < 3u; ++axis) {
+                app.imu_accel[axis] = imu.accel[axis];
+                app.imu_gyro[axis] = imu.gyro[axis];
+            }
+            app.imu_temp_centi = imu.temp_centi;
+        }
+    }
+
     for (unsigned wheel = 0; wheel < 2u; ++wheel) {
         snap.wheel_rpm[wheel] = (Reading){app.rpm[wheel], now, DATA_MEASURED,
                                           app.rpm_valid[wheel]};
@@ -560,6 +584,12 @@ static void control_step(uint32_t now)
     snap.estop_active = in.estop_monitored ? in.estop : false;
     snap.reenable_ok = app.safety.reenable_ok;
     snap.encoder_ok = board_encoder_ready();
+    snap.imu_ok = app.imu_ok;
+    snap.imu_temp_centi = app.imu_temp_centi;
+    for (unsigned axis = 0; axis < 3u; ++axis) {
+        snap.imu_accel[axis] = app.imu_accel[axis];
+        snap.imu_gyro[axis] = app.imu_gyro[axis];
+    }
     snap.speed_loop = app.speed_loop_on;
     snap.nvm_ok = param_store_ok();
     snap.stall_ms = chassis_stall_ms(&app.chassis);
@@ -661,6 +691,7 @@ static void fill_hmi(HmiSnapshot *out)
                  snap.k1_mv.valid && snap.k2_mv.valid);
     out->fields[HMI_K1_MV] = value_of(snap.k1_mv.value, snap.k1_mv.valid);
     out->fields[HMI_K2_MV] = value_of(snap.k2_mv.value, snap.k2_mv.valid);
+    out->fields[HMI_IMU] = value_of(snap.imu_ok ? 1 : 0, true);
     out->fields[HMI_VERSION] = value_of(CHEN_FW_VERSION_CODE, true);
     out->fields[HMI_UPTIME_S] = value_of((int32_t)snap.uptime_s, true);
     out->fields[HMI_TASK_HEALTH] = value_of(snap.loop_max_us < CHEN_TASK_DEADLINE_MS * 1000u,

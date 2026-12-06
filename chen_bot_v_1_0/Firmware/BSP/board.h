@@ -32,6 +32,7 @@ void board_power_cut_now(void);
 bool board_pwm_init(void);
 bool board_analog_init(void);
 bool board_encoder_init(void);
+bool board_imu_init(void);
 bool board_links_init(void);
 
 /* Permille of full scale, already limited by the caller. STBY is controlled

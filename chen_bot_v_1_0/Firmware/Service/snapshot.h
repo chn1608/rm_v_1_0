@@ -36,6 +36,12 @@ typedef struct {
     Reading k1_mv;           /* PA4, downstream of K1 */
     Reading k2_mv;           /* PA6, downstream of K2 */
     Reading wheel_rpm[2];    /* from the hall encoders, TIM3/TIM4 */
+    /* BMI088 raw counts (SPI2). No attitude is computed here: the numbers
+     * are exactly what the chip returned, scaled by the datasheet only. */
+    bool imu_ok;
+    int16_t imu_accel[3];
+    int16_t imu_gyro[3];
+    int16_t imu_temp_centi;
     Reading servo_feedback_mdeg;
     /* Sampled once per control tick by the only task that owns the ADC, so the
      * HMI never touches the converter concurrently. */

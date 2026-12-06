@@ -65,6 +65,7 @@ typedef enum {
      * recorded reset cause. Appended so existing field numbers keep meaning. */
     HMI_K1_MV,
     HMI_K2_MV,
+    HMI_IMU,
     HMI_WATCHDOG,
     HMI_RESET_CAUSE,
     HMI_FIELD_COUNT

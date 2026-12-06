@@ -9,7 +9,7 @@
 | 项目 | 命令 | 结果 |
 |---|---|---|
 | Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error(s), 0 Warning(s)** |
-| 镜像尺寸 | — | Code 60,636 / RO-data 11,164 / RW-data 200 / ZI-data 25,000 |
+| 镜像尺寸 | — | Code 63,116 / RO-data 11,180 / RW-data 200 / ZI-data 25,168 |
 | ARM SIM | `python Tools\build.py arm --profile SIM` | 通过，无警告 |
 | ARM BENCH | `python Tools\build.py arm --profile BENCH` | 通过，无警告 |
 | ARM RUN | `python Tools\build.py arm --profile RUN` | 通过，无警告 |
@@ -18,7 +18,7 @@
 
 ## 2. 主机单元测试（GCC，`python Tools\build.py host`）
 
-15 组用例，全部通过：
+15 组用例 + SIM 契约检查，全部通过：
 
 | 组 | 覆盖内容 |
 |---|---|
@@ -37,6 +37,7 @@
 | keys | 官方窗口判定、间隙不误触发、消抖与释放回弹 |
 | snapshot | 48 字节 layout 2 各字段、flags/flags2、20 字节健康帧 |
 | debug | 只读/状态变更分流、版本 12 字节与功能位图、PC 权限、`NAK 7` 语义、运动中拒存参数 |
+| SIM 契约（独立可执行文件，`-DCHEN_PROFILE=1`） | `CHEN_REAL_OUTPUTS==0`；再使能后仍无法 ARM；MOTION/SERVO 被拒；`want_power` 恒 false |
 
 ## 3. PC 端协议测试（`python -m unittest test_protocol test_vectors`）
 
@@ -44,11 +45,17 @@
 解码环回、损坏 CRC 拒绝、48 字节单位换算、36 字节兼容、故障名、版本应答、NAK 原因码、
 共享 `vectors.txt` 逐字节比对。
 
+## 3.1 安卓端协议向量（`javac` + `java`，桌面 JVM）
+
+`android/test/com/chenbot/remote/ProtocolVectorTest.java` 直接编译 `Protocol.java`（无 Android 依赖），
+读取同一份 `pc_host/vectors.txt`，逐条校验编码、逐字节解析、CRC 翻转拒绝与 48/36 字节常量。
+结果：`android protocol vectors ok (5 vectors)`——三端一致性从"约定"变成"执行过的检查"。
+
 ## 4. 构建产物校验
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `chen_bot_v1.5.0.hex` | 202,568 B | `0628D6C7A801F979CBD8BA2242F4726AFA66D3408E9D0F5139DA6B74BFA22EBE` |
+| `chen_bot_v1.5.0.hex` | 209,588 B | `16F389E0F9CEB647BD4942417D6D60A85941D3D8A14076674C74C3C1FE0BCD4A` |
 | `chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
 
 APK 的 dex 已确认包含新增界面字符串（"再使能"、"固件 V"、"K1 后"、"堵转"）与

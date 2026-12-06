@@ -45,6 +45,7 @@ ARM_FILES = [
     "main.c",
     "APP/app.c",
     "BSP/board.c",
+    "BSP/imu.c",
     "BSP/lcd.c",
     "BSP/uart_link.c",
     "BSP/timebase.c",
@@ -75,15 +76,24 @@ def run(argv):
 
 
 def host(out):
+    """Two host binaries: BENCH behaviour tests, then the SIM profile contract."""
     out.mkdir(parents=True, exist_ok=True)
-    exe = out / "tests.exe"
     cc = os.getenv("CHEN_HOST_CC", "gcc")
+    includes = [f"-I{FW / p}" for p in HOST_INCLUDES]
+
+    exe = out / "tests.exe"
     run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
-         "-DCHEN_PROFILE=2", "-DCHEN_FEATURE_ACTUATION=1",
-         *("-I" + str(FW / p) for p in HOST_INCLUDES),
-         *PURE, FW.parent / "Tests" / "test_core.c", "-o", exe])
+         "-DCHEN_PROFILE=2",
+         *includes, *PURE, FW.parent / "Tests" / "test_core.c", "-o", exe])
     run([exe])
     print(f"host tests ok: {exe}")
+
+    sim = out / "tests_sim.exe"
+    run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
+         "-DCHEN_PROFILE=1",
+         *includes, *PURE, FW.parent / "Tests" / "test_sim_profile.c", "-o", sim])
+    run([sim])
+    print(f"SIM profile check ok: {sim}")
 
 
 def patch_conf(dest: Path):
