@@ -1,12 +1,16 @@
-﻿#ifndef CHEN_CONFIG_PROFILE_H
+#ifndef CHEN_CONFIG_PROFILE_H
 #define CHEN_CONFIG_PROFILE_H
 
-/* Build profiles. The profile chooses which devices are linked in, which
- * maintenance features are compiled and whether real actuation is allowed.
+/* Build profiles. The profile chooses which devices are linked in and whether
+ * real actuation is allowed.
  *
  *   SIM   host or MCU with mock devices, never drives real outputs
- *   BENCH single-module bring-up, real buses but actuation gated
- *   RUN   vehicle build, full safety path, actuation allowed when armed
+ *   BENCH single-module bring-up on a bench: the emergency-stop contact is
+ *         monitored but not required (it is usually not wired yet)
+ *   RUN   vehicle build: full chain (e-stop closed, voltage window, re-enable)
+ *         is required before anything may be armed
+ *
+ * Even in RUN, arming needs a fresh physical re-enable and a healthy chain.
  */
 #define CHEN_SIM 1
 #define CHEN_BENCH 2
@@ -27,13 +31,38 @@
 #define CHEN_TELEMETRY_PERIOD_MS 50u
 #define CHEN_DIAG_PERIOD_MS 1000u
 
-/* Watchdog and link supervision. */
+/* Command validity windows (V3.0 §6.3). */
 #define CHEN_MOTION_TIMEOUT_MS 200u
-/* Servo commands have their own validity window so a steering
- * pulse cannot keep the chassis heartbeat alive. */
+/* Servo commands have their own validity window so a steering pulse cannot
+ * keep the chassis heartbeat alive. */
 #define CHEN_SERVO_TIMEOUT_MS 300u
 #define CHEN_FRAME_TIMEOUT_MS 100u
-#define CHEN_LINK_TIMEOUT_MS 1000u
+
+/* Two stage link supervision (V3.0 §6.7 items 2 and 3):
+ *   500 ms without a valid frame  -> PWM 0, relays stay closed, reconnect OK
+ *   10 s still down               -> K1 off, then K2 off, fault latched
+ * Keeping the relays closed for the short window is what makes a reconnect
+ * usable; cutting power on every 500 ms hiccup is what makes it miserable. */
+#define CHEN_LINK_DEGRADE_MS 500u
+#define CHEN_LINK_LOST_MS 10000u
+/* Kept for compatibility with the parameter table and older logs. */
+#define CHEN_LINK_TIMEOUT_MS 500u
+
+/* A physical re-enable press authorises exactly one arming session. The
+ * confirmation lapses if it is not used quickly. */
+#define CHEN_REENABLE_WINDOW_MS 60000u
+
+/* Task health and the independent watchdog (V1.5.0 §7.1). A task is healthy
+ * while its heartbeat is younger than the window below. The watchdog timeout
+ * must exceed the slowest healthy period plus scheduling jitter. */
+#define CHEN_HEALTH_CONTROL_MS 30u
+#define CHEN_HEALTH_COMM_MS 60u
+#define CHEN_HEALTH_HMI_MS 150u
+#define CHEN_HEALTH_TELEMETRY_MS 300u
+#define CHEN_HEALTH_DIAG_MS 2500u
+#define CHEN_IWDG_TIMEOUT_MS 500u
+
+/* Motion deadline used by the LCD/HMI health row. */
 #define CHEN_TASK_DEADLINE_MS 20u
 
 /* Serial links. */
@@ -54,5 +83,10 @@
 #define CHEN_PRIO_TELEMETRY 2u
 #define CHEN_PRIO_DIAG 1u
 #define CHEN_PRIO_HMI 1u
+
+/* Request/reply rings between the communication task and the control task.
+ * Sizes are powers of two so the index arithmetic stays a mask. */
+#define CHEN_REQUEST_RING 16u
+#define CHEN_REPLY_RING 16u
 
 #endif

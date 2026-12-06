@@ -1,37 +1,81 @@
-> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
-> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+# 外设与资源占用 V1.5.0
 
-# 外设资源与余量
+时钟：HSE 24 MHz → PLL1 480 MHz SYSCLK，AHB 240 MHz，APB1/2/3/4 = 120 MHz（定时器 240 MHz）。
+HAL 时基为 TIM6（1 ms）。
 
-| 功能 | 分配 | 影响与预留 |
+## 定时器
+
+| 定时器 | 用途 | 关键配置 | 备注 |
+|---|---|---|---|
+| TIM1 | 舵机 PWM（PE9 / CH1） | PSC 239 → 1 MHz，ARR 19999 → 50 Hz | 时基在 TIM6，无冲突 |
+| TIM2 | **保留** | 不初始化 | 未来 CAN 电机 1 ms 节拍，避免复用时冲突 |
+| TIM3 | 左编码器 | 编码器模式 TI12，ARR 0xFFFF，滤波 4 | PB4/PB5，AF2 |
+| TIM4 | 右编码器 | 同上 | PB6/PB7，AF2 |
+| TIM5 | 电机 PWM A/B（PA0 CH1 / PA2 CH3） | PSC 11 → 20 MHz，ARR 999 → 20 kHz | |
+| TIM6 | HAL 时基 | 1 MHz，ARR 999 | 同时负责看门狗"持有期"喂狗 |
+
+## 串口
+
+| 外设 | 引脚 | 波特率 | 中断 | 缓冲 | 说明 |
+|---|---|---|---:|---|---|
+| USART1 | PA9 / PA10 | 115200 | 优先级 7 | RX 环 256 B / TX 队 192 B（64 B 分块） | PC 上位机 |
+| UART7 | PE8 / PE7 | 115200 | 优先级 7 | 同上 | BLE 透传 |
+
+接收为逐字节中断（不用 DMA，避免 D-Cache 一致性进入安全路径）；发送为中断驱动的队列，
+调用方永不阻塞。任一链路出错会**无条件重挂接收**，不会像 V1.4.1 之前那样停摆。
+
+## ADC
+
+| 项 | 值 |
+|---|---|
+| 实例 | ADC1，12 bit，异步时钟 PLL2（分频 8） |
+| 序列 | 固定 4 级：INP4(PC4) → INP18(PA4) → INP3(PA6) → INP19(PA5) |
+| 触发 | 软件触发，每 5 ms 由 control 任务全扫一次 |
+| 采样时间 | 32.5 周期 |
+| 轮询超时 | 每级 2 ms（有界，不会死等） |
+
+通道号必须经 `__LL_ADC_DECIMAL_NB_TO_CHANNEL()` 转换——直接传十进制会被解码成通道 0。
+
+## 存储
+
+| 区域 | 地址 | 用途 |
 |---|---|---|
-| HAL/RTOS | TIM6 / SysTick，各 1 ms；HAL 优先级 15 | 不占 TIM1/2。IRQ TIM6_DAC 仅 HAL，SysTick/PendSV/SVC 为内核 |
-| 电机/舵机/蜂鸣器/加热 | TIM2 CH1/3、TIM1 CH1、TIM12 CH2、TIM3 CH4 | 轴、分频、波形待实测。20 kHz/50 Hz/4 kHz 为旧表设计目标 |
-| UART | USART1 PC，UART7 BLE，UART5 SBUS；备用 UART9 PD14/15 P16.11/.9 | USART10/UART8 在现有候选中让位；RS485 USART2/3 独立 |
-| SPI | SPI1 LCD，SPI2 BMI088，SPI6 停；SPI3 在当前 GPIO 方案中不成立 | SPI1 的 TFT 线束无独立额外 CS，新增 SPI 待另审 |
-| I2C | I2C2 PB10/11 被官方 TFT GPIO 使用 | I2C1 PB8/9（P16.22/.24 或 DCMI.20/.22，按图与实物复核）可做扩展，需核已有上拉及 3.3 V |
-| ADC | ADC1 PC4 CH4/PA5 CH19；PA4 CH18、PA6 CH3 支路反馈候选 | 额外模拟资源未找到满足足够引出与当前复用的 3–4 路。优先在备用 I2C 上评审 ADC/电流设备 |
-| 双编码器 | 每个编码器需要同一计数器 CH1/CH2 | 外置双路计数或带速度回传电机优先；PD14/15 只是 TIM4 CH3/4，不能承诺硬件编码。GPIO 候选依赖外设替换后再冻结 |
-| 其他可用脚 | PD14/15、PB8/9 按通信预留，DCMI PC6/7/8/9 预留 | 占 DCMI，待核接口布线及高频输入；同一脚不得重复承诺 |
-| CAN | FDCAN1/2/3 板载三路 | 供电、端末阻抗和调试条件确认后启用 |
-| DMA | 当前不用；例程 ADC1 DMA1.S0、SPI2 DMA1.S1/S2 | 预留 UART7 RX DMA1.S3、USART1 RX DMA1.S4、LCD SPI1 TX DMA1.S5 作为候选。明确 DMAMUX1 request 及环形 RX |
-| IRQ | 候选 DMA/UART/EXTI 5–7 | 优先级数值小于 5 的 ISR 不调用 RTOS FromISR；紧急断能硬件独立 |
-| SWD/NVM | PA13/14 保留；板载 W25Q64 | 外置 Flash 参数分区未冻结；先 RAM 配置 |
+| Flash 扇区 0–6 | `0x0800_0000`–`0x080D_FFFF` | 代码与常量（scatter 明确限制在 896 KB） |
+| Flash 扇区 7 | `0x080E_0000`–`0x080F_FFFF` | 参数记录（追加写，启动时整理） |
+| DTCM | `0x2000_0000` + 128 KB | RW + ZI + 各任务栈（静态分配） |
+| RTC 备份寄存器 | BKP0…BKP7 | 启动计数、复位原因、异常原因、参数幻数 |
 
-STM32H7 构建基线在 DTCM 放 RW/ZI/任务栈。引入 DMA 时，须独立指定 DMA1 可达 SRAM 段，按缓存行对齐并管理 D-Cache 归属与周期。当前无 DMA、无实物性能数据。镜像区域、静态内存量及运行测量项目见测试报告。
+## 中断与优先级
 
-## V2.0 引脚变更（2026-11-28）
+| 中断 | 抢占优先级 | 说明 |
+|---|---:|---|
+| TIM6_DAC | 由 `HAL_Init` 设定（0） | HAL 1 ms 时基，不受 RTOS 调度影响 |
+| USART1 / UART7 | 7 | 高于 `configMAX_SYSCALL_INTERRUPT_PRIORITY`(5) 的数值 = 更低优先级，可安全调用 FromISR |
+| SysTick / PendSV / SVC | 15 / 15 / — | FreeRTOS 内核 |
 
-下表取代本文件中的旧引脚分配；旧表仅作历史记录。逐项依据见
-`chen_bot_v_1_0/docs/HARDWARE_V2.md`。
+规则：ISR 只做搬运与重新挂接收，不做协议解析、不做阻塞等待、不打日志。
 
-| 功能 | V1.x（旧表） | V2.0（现行） |
-|---|---|---|
-| 电机 PWM | PA0/PA2（TIM2） | **PA0/PA2（TIM5_CH1/CH3）** |
-| BIN1 / BIN2 | PD8 / PD9 | **PC12 / PC11** |
-| STBY | PA1 | **PC10** |
-| K1 / K2 | PB0 / PA3 | **PE1 / PE0** |
-| 急停健康 | PA6（触点电压） | **PE2**（2NC 干接点）；PA6 改 K2 后电压 |
-| 人工再使能 | 无 | **PE3** |
-| 编码器 A/B | 无 | **待分配**（5 V→3.3 V 兼容未确认） |
-| 禁止占用 | — | **PA1 / PB0 / PA3（W25Q64）** |
+## Flash 使用
+
+| 项 | 值 |
+|---|---|
+| Code | 60,628 B |
+| RO-data | 11,164 B |
+| RW-data | 200 B |
+| ZI-data | 24,848 B |
+| 占用率（896 KB 可用） | ≈ 7.9 % |
+
+## 栈与堆
+
+`configSUPPORT_STATIC_ALLOCATION=1`、`configSUPPORT_DYNAMIC_ALLOCATION=0`：没有堆，
+所有任务栈与 TCB 都是静态数组；`diag` 任务每秒记录 5 个任务的最小剩余栈字数并写入状态帧。
+
+## 看门狗
+
+| 项 | 值 |
+|---|---|
+| 实例 | IWDG1，LSI ≈ 32 kHz，预分频 /32 → 1 kHz |
+| 超时 | 500 ms（RLR=500） |
+| 喂狗点 | control 任务，仅在 5 个任务心跳全部在窗口内时 |
+| 健康窗口 | control 30 / comm 60 / hmi 150 / telemetry 300 / diag 2500 ms |
+| 例外 | 参数写入期间由 1 ms 时基中断代喂，且持有上限 4 s，超时自动失效 |

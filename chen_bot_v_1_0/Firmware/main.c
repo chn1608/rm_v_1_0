@@ -1,9 +1,10 @@
-﻿/* chen_bot_v_1_0 firmware entry point.
+/* chen_bot_v_1_0 firmware entry point, V1.5.0.
  *
  * Start-up order is deliberate: safe pin levels first (before HAL or clocks),
  * then clocks, then the buses, then the device table, then the application.
- * Any failure along the way ends in board_fatal(), which forces the power
- * stage off and parks the core.
+ * A start-up failure ends in board_fatal(); an exception during operation ends
+ * in board_panic(), which removes the outputs before resetting and parks after
+ * three consecutive panics.
  */
 #include "app.h"
 #include "board.h"
@@ -18,8 +19,18 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+/* Recorded in the RTC backup register so the next boot knows why it happened. */
+enum {
+    PANIC_HARDFAULT = 1,
+    PANIC_MEMMANAGE,
+    PANIC_BUSFAULT,
+    PANIC_USAGEFAULT,
+    PANIC_NMI,
+    PANIC_STACK,
+    PANIC_INIT
+};
+
 #if CHEN_PROFILE == CHEN_SIM
-#include "mock.h"
 static Mock sim_model;
 #endif
 
@@ -37,33 +48,37 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 {
     (void)task;
     (void)name;
-    board_fatal();
+    /* A stack overflow is not recoverable: the task's context is already
+     * damaged. Remove the outputs, record the reason, reset. */
+    board_panic(PANIC_STACK);
 }
 
-void HardFault_Handler(void) { board_fatal(); }
-void MemManage_Handler(void) { board_fatal(); }
-void BusFault_Handler(void) { board_fatal(); }
-void UsageFault_Handler(void) { board_fatal(); }
-void NMI_Handler(void) { board_fatal(); }
+void HardFault_Handler(void) { board_panic(PANIC_HARDFAULT); }
+void MemManage_Handler(void) { board_panic(PANIC_MEMMANAGE); }
+void BusFault_Handler(void) { board_panic(PANIC_BUSFAULT); }
+void UsageFault_Handler(void) { board_panic(PANIC_USAGEFAULT); }
+void NMI_Handler(void) { board_panic(PANIC_NMI); }
 
 int main(void)
 {
     /* 1. Safe electrical state before anything can run code. */
     board_safe_defaults();
 
-    /* 2. Core, clocks, interrupt grouping. */
-    if (HAL_Init() != HAL_OK) board_fatal();
+    /* 2. Core, clocks, interrupt grouping, cycle counter. */
+    if (HAL_Init() != HAL_OK) board_panic(PANIC_INIT);
     board_clock_init();
+    board_cycles_init();
     HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
 
     /* 3. Buses and analog front end. A missing LCD or link is degraded, not
      *    fatal: the robot can still run and report over whichever link works. */
     const bool links = board_links_init();
-    (void)board_pwm_init();
+    const bool pwm_ok = board_pwm_init();
     const bool analog_ok = board_analog_init();
-    (void)analog_ok;
+    const bool encoder_ok = board_encoder_init();
+    if (!pwm_ok) board_panic(PANIC_INIT);
 
-        const bool lcd_ok = smoke_panel_init();
+    const bool lcd_ok = smoke_panel_init();
     if (lcd_ok) smoke_panel_set_backlight(true);
 
     /* 4. Device table for this profile. */
@@ -77,10 +92,12 @@ int main(void)
 #endif
 
     /* 5. Application: parameters, safety, tasks. */
-    if (!app_init(&devices, links || CHEN_PROFILE == CHEN_SIM, lcd_ok)) board_fatal();
+    if (!app_init(&devices, links, lcd_ok)) board_fatal();
     app_start();
 
     /* 6. Hand control to the scheduler; reaching here again is a failure. */
+    (void)analog_ok;
+    (void)encoder_ok;
     vTaskStartScheduler();
     board_fatal();
     return 1;

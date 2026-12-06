@@ -1,62 +1,67 @@
-> **当前进度（2026-11-29）**：架构已升级到 **V3.0 UART**，CAN 为历史方案。
-> 状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
+# 机甲杯机器人电控 V1.5.0
 
-# 机甲杯机器人电控 V1.2
+STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵机的完整电控工程：
+固件、安卓遥控、PC 上位机、接线与配电资料、测试报告。
 
-> **当前进度（2026-11-28）**：工程状态以 [`chen_bot_v_1_0/docs/CURRENT_STATE.md`](chen_bot_v_1_0/docs/CURRENT_STATE.md) 为准。
+- **当前版本：V1.5.0**（固件 `1.5.0`、APK `1.5.0`、上位机 `1.5.0`）
+- **现状入口：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)**（唯一现行状态文档，冲突时以它为准）
+- **硬件依据：[`机甲杯电控_硬件选型与架构方案_软件同学最终交付版V3.0.md`](机甲杯电控_硬件选型与架构方案_软件同学最终交付版V3.0.md)**
+- **工程规范：[`V_1.2.md`](V_1.2.md)**
 
-## 唯一正式工程
+## 目录
 
-自 V2.0 起，正式固件工程为 **`chen_bot_v_1_0/`**（分层框架、V2.0 引脚、Keil 工程、
-图形上位机与安卓遥控端）。本目录与 `soft1/development/` 的早期工程仅作历史台架与对照，
-不再接受新功能。
-
-| 入口 | 位置 |
+| 路径 | 内容 |
 |---|---|
-| 固件工程 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v_1_0.uvprojx` |
-| 当前状态 | `chen_bot_v_1_0/docs/CURRENT_STATE.md` |
-| 硬件基线 V2.0 | `chen_bot_v_1_0/docs/HARDWARE_V2.md` |
-| 接线图（现行） | `chen_bot_v_1_0/diag_photo/wiring_v1.4.2.pdf`（历史：`wiring_chen_bot_v1_0.pdf`） |
-| PC 图形上位机 | `soft1/development/PC_Debug/gui.py` |
-| PC 命令行 | `soft1/development/PC_Debug/monitor.py` |
-| 安卓遥控 | `android/chen_bot_v1.4.2.apk`（源码 `android/`） |
-| 审查报告与批注 | `只读审查报告_2026-11-28.MD` |
+| `chen_bot_v_1_0/` | 唯一正式固件工程（Keil MDK-ARM + 源码 + 工具 + 主机测试） |
+| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 正式烧录文件（V1.5.0，RUN 配置） |
+| `android/` | 安卓遥控源码与 `chen_bot_v1.5.0.apk` |
+| `pc_host/` | PC 上位机（Python + pyserial） |
+| `docs/` | 现行工程文档（协议、引脚、任务、验收、测试报告等） |
+| `diag_photo/` | 接线图与配电图（`wiring_v1.5.0`、`power_distribution_v1.5.0`） |
+| `hard1/` | 原厂资料与厂商库（只读，不进 Git：HAL / CMSIS / FreeRTOS / 手册） |
 
-## 构建与测试
+## 快速开始
 
 ```powershell
-# 固件：Keil µVision（ST-Link V2，1 MB @ 0x08000000）
-# 最近一次：0 错误 0 警告，Code 55492 / RO 10564 / RW 136 / ZI 22440
+# 1. 固件：用 Keil µVision 打开工程并编译（或命令行）
+#    chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx
+D:\keil5\UV4\UV4.exe -b chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx -j0
+#    产物：build\keil\chen_bot_v_1_0\chen_bot_v_1_0.hex
 
-# 主机单元测试（GCC，9 组用例）
-cd chen_bot_v_1_0
-python Tools\build.py host
+# 2. 主机单元测试（GCC，15 组用例）
+cd chen_bot_v_1_0; python Tools\build.py host
 
-# 安卓 APK（无 Gradle：aapt2 → javac → d8 → zipalign → apksigner）
-cd android
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+# 3. 三配置固件构建（SIM / BENCH / RUN，armcc）
+python Tools\build.py arm --profile all
+
+# 4. 安卓 APK（无 Gradle：aapt2 → javac → d8 → zipalign → apksigner）
+cd android; powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+# 5. PC 上位机与协议测试
+cd pc_host; python gui.py            # 图形界面
+python monitor.py --list-ports       # 列出串口
+python -m unittest test_protocol test_vectors -v
 ```
 
-## 硬件基线摘要（V2.0）
+## 版本纪律
 
-- 行走电机 1:90 霍尔编码器 TT ×2，4680 计数/圈，6 V/200 mA，堵转 1.3 A；
-- 电机 PWM **PA0/PA2（TIM5_CH1/CH3）**，TIM2 保留给 CAN 节拍；
-- STBY **PC10**、BIN1/BIN2 **PC12/PC11**、K1/K2 **PE1/PE0**、急停健康 **PE2**、再使能 **PE3**；
-- 动力分切：K2（16.8 V→UBEC 7.4 V 舵机）→100 ms→ K1（5 V→TB6612 VM）→ STBY；
-- **PA1/PB0/PA3 属板载 W25Q64，禁止占用**。
+- `chen_bot_v_1_0/Firmware/Config/version.h` 是**唯一版本来源**，数字与字符串必须一致。
+- Keil 工程 Define、LCD 显示、VERSION 应答（`0x8B`）、APK `versionName`、上位机页脚、
+  文档与交付文件名全部跟随它。
+- 交付文件只保留当前版本：`chen_bot_v1.5.0.hex`、`chen_bot_v1.5.0.apk`、
+  `wiring_v1.5.0.pdf/.png`、`power_distribution_v1.5.0.pdf`。
 
-## 运行配置
+## 安全红线（不得为"解锁功能"而削弱）
 
-| 配置 | 行为 |
-|---|---|
-| SIM | 模拟设备，状态标注 simulated |
-| BENCH | 台架调试，未完成互锁时自检锁存故障 |
-| RUN | 正式运行，同一安全保护 |
-
-当前交付配置 `CHEN_PROFILE=2`（BENCH）且 `CHEN_FEATURE_ACTUATION=0`：动力未启用，
-自检不会放行真实输出。
+1. 上电默认无动力：K1/K2 断开、STBY 低、PWM 0。
+2. 任何运动都需要**物理再使能**（PE3）＋ 一次 ARM 会话。
+3. 急停由硬件切断线圈回路，软件只记录与上报。
+4. 200 ms 运动超时、300 ms 舵机超时、500 ms/10 s 两段断链降级。
+5. 看门狗只在全部任务健康时喂狗；复位后不恢复运动。
+6. AI 不烧录、不带载、不伪造测试数据；烧录与实车验证由负责人执行。
 
 ## 未闭合项
 
-编码器电平/引脚与轮径、TB6612 堵转保护、急停与再使能实物接线、触点粘连切断、
-BLE 型号与 GATT、PC4/PA4/PA6 两点标定、CAN 适配器配置。详见 `CURRENT_STATE.md` 第 8 节。
+见 [`docs/HARDWARE_TODO.md`](docs/HARDWARE_TODO.md) 与 [`docs/OPEN_QUESTIONS.md`](docs/OPEN_QUESTIONS.md)：
+编码器串阻与轮径实测、PA4/PA6 两点标定、BLE 模块版次与 STA 极性、堵转温升实测、
+30 min 连续运行等。这些都需要实物，不影响软件构建与静态验证。

@@ -1,63 +1,47 @@
-> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
-> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+# 安卓遥控 chen_bot_v_1_0（V1.5.0）
 
-# chen_bot_v_1_0 Android 遥控端
-
-按《电控硬件选型与架构方案 V2.0》与固件当前状态实现：BLE 透传 + V1.0 帧协议。
+BLE 透传遥控端。源码三个文件：`MainActivity`（界面与状态栏）、`BleLink`（连接/服务发现/写入队列）、
+`Protocol`（帧编解码与常量）。安装包 `chen_bot_v1.5.0.apk`（versionName 1.5.0 / versionCode 7）。
 
 ## 功能
 
 | 功能 | 说明 |
 |---|---|
-| BLE 扫描 / 连接 | 运行时发现服务：可写特征值发、可通知特征值收；若后续确认 ATK-BLE02 的 UUID 会自动优先使用 |
-| 方向控制 | 按住方向键发 `MSG_MOTION`（±300‰），松手立刻发 0 |
-| 急停/停止 | `MSG_STOP` |
-| 使能 | `MSG_ARM` / `MSG_DISARM`（是否允许由固件安全状态机决定） |
-| 舵机 | 滑动条 500–2500 µs，松手发 `MSG_SERVO` |
-| 遥测 | 解析 36 字节 `MSG_STATUS_REPLY`：状态、控制权、电池、舵机、左右输出、故障码、运行时间 |
-| 日志 | 收发记录（TX/RX/ACK/NAK） |
+| 状态栏 | 六态（未连接/扫描/连接中/发现服务/已就绪/错误）+ 颜色 + 对端地址 + TX/RX/错误计数 |
+| 固件身份 | 连接后自动查询版本，显示 `固件 V1.5.0 · RUN · 协议 0x10` 与功能位图 |
+| 扫描 | 不按名字过滤，显示名称/地址/RSSI/绑定状态 |
+| 连接 | 优先官方 GATT 服务；失败时枚举全部服务让操作者选（长按菜单：直连 / AUTO / 手动重连） |
+| 控件门控 | 未就绪时方向键、ARM、舵机全部禁用 |
+| 遥控 | 方向键按住连续发 MOTION，松手归零；STOP、ARM/DISARM、舵机滑块 500–2500 µs |
+| 遥测 | 状态、控制权、电池、转速、K1/K2 电压、动力/急停、故障名 |
+| 配对 | GATT 5/15 时主动发起系统绑定，配对码 `000000` |
 
-## 协议一致性
-
-与 `docs/PROTOCOL.md` 完全一致：
-
-```
-A5 5A | 0x10 | type | len | seq(LE) | payload | CRC16-LE
-CRC-16/CCITT-FALSE：poly 0x1021，init 0xFFFF，无反射、无末异或
-```
-
-`MSG_MOTION` 载荷 = 左 int16 LE + 右 int16 LE（千分比）；
-`MSG_SERVO` 载荷 = uint16 LE（微秒）。
-
-## 构建
-
-无 Gradle，直接用 SDK 命令行工具，脚本 `build.ps1`：
+## 构建（不需要 Gradle）
 
 ```powershell
-# 依赖：JDK 17 + Android SDK（build-tools 34.x、platforms/android-35）
+cd android
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-流程：`aapt2 link → javac → d8 → zip 合并 dex → zipalign → apksigner`。
-产物：`android\chen_bot_v1_0.apk`（用本机 debug key 签名，仅自用，不可上架）。
+流程：`aapt2 link` → `javac -encoding UTF-8` → `d8 --min-api 23` → 合并 `classes.dex` →
+`zipalign -p 4` → `apksigner sign/verify`。需要 Android SDK（build-tools 34.0.0、platforms/android-35）
+与 JDK 17；签名用本地 `debug.keystore`（非发布密钥）。
 
-## 安装
+## 安装与使用
 
-```powershell
-adb install -r chen_bot_v1_0.apk
-```
+1. 安装 `chen_bot_v1.5.0.apk`，授予蓝牙权限。
+2. 打开 App：顶部显示"● 未连接"。
+3. 点"扫描设备"→ 选设备 → 状态栏依次走到"已就绪"。
+4. 车上按绿色【再使能】→ App 点 `ARM` → 出现转速/动力变化后即可遥控。
+5. 异常时把状态栏那一行文字与事件日志一起反馈，比看后台日志更快定位。
 
-或把 apk 拷到手机点击安装（需允许“安装未知来源”）。
+## 常见问题
 
-## 使用
+| 现象 | 处理 |
+|---|---|
+| 扫描不到 | 检查系统蓝牙与权限；模块在 AT 配置模式时会拒绝连接（串口发 `AT+ENTM` 退出） |
+| 连上即断 | 系统里"忘记设备"后重试（手机 BLE MAC 变化会让旧绑定失效） |
+| ARM 返回 `NAK 7` | 车上没按再使能，或已超过 60 s |
+| 显示"仅发送" | 通知订阅失败；换通道或重连 |
 
-1. 手机蓝牙打开，进入 App，授予附近设备/定位权限；
-2. 点「扫描」，在列表里点 `ATK-BLE02`（或你的模块名）连接；
-3. 状态栏显示「就绪：可收发」后，用方向键/STOP/ARM/舵机滑动条操作；
-4. 遥测区显示固件回报的状态与电压。
-
-## 已知限制
-
-- BLE 模块型号/供电/LINK 极性仍未实物确认（V2.0 §7.2），UUID 采用运行时发现；
-- 固件默认 `CHEN_FEATURE_ACTUATION=0`，ARM 会被安全状态机拒绝，属预期；
-- 本 App 只做遥控与遥测，不做参数写入（`MSG_PARAM_SET` 未接 UI）。
+文档：[`../docs/ANDROID.md`](../docs/ANDROID.md)　协议：[`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)

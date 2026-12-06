@@ -1,8 +1,11 @@
-﻿"""Generate MDK-ARM/chen_bot_v_1_0.uvprojx from the proven LCD_SMOKE template.
+"""Generate MDK-ARM/chen_bot_v_1_0.uvprojx from the proven LCD_SMOKE template.
 
 Group layout follows the reference project convention (RM2021_Hero):
 Application/..., Drivers/..., Middlewares/... so the tree reads like a normal
 Keil workspace instead of one group per file.
+
+The template is a copy kept inside this project (Tools/template), so the Keil
+project can be regenerated after the historical soft1/ tree is gone.
 """
 import re
 import xml.etree.ElementTree as ET
@@ -10,7 +13,7 @@ from pathlib import Path
 
 DEV = Path(__file__).resolve().parents[1]
 ROOT = DEV.parent
-TEMPLATE = ROOT / "soft1/development/Firmware/MDK-ARM/MC02_LCD_Smoke.uvprojx"
+TEMPLATE = DEV / "Tools/template/mc02_lcd_smoke.uvprojx"
 OUT = DEV / "MDK-ARM/chen_bot_v_1_0.uvprojx"
 VENDOR = ROOT / "hard1/hard_lib_1/MC02_data/mc02_control"
 
@@ -22,9 +25,11 @@ GROUPS = [
         "Firmware/Control/pid.c",
         "Firmware/Control/safety.c",
         "Firmware/Control/servo_ctrl.c",
+        "Firmware/Control/speed_loop.c",
     ], 1),
     ("Application/User/Service", [
         "Firmware/Service/faults.c",
+        "Firmware/Service/param_store.c",
         "Firmware/Service/protocol.c",
         "Firmware/Service/snapshot.c",
     ], 1),
@@ -60,11 +65,12 @@ INCLUDES = [
     "..\\..\\hard1\\hard_lib_1\\MC02_data\\mc02_control\\Middlewares\\Third_Party\\FreeRTOS\\Source\\portable\\RVDS\\ARM_CM4F",
 ]
 
-DEFINES = ("STM32H723xx,USE_HAL_DRIVER,HSE_VALUE=24000000UL,CHEN_PROFILE=2,"
-           "CHEN_FEATURE_ACTUATION=0,CHEN_FW_VERSION_STR=\"1.4.2\"")
+DEFINES = ("STM32H723xx,USE_HAL_DRIVER,HSE_VALUE=24000000UL,CHEN_PROFILE=3,"
+           "CHEN_FW_VERSION_STR=\"1.5.0\"")
 
 MODULES = ["HAL_UART_MODULE_ENABLED", "HAL_ADC_MODULE_ENABLED", "HAL_SPI_MODULE_ENABLED",
-           "HAL_TIM_MODULE_ENABLED", "HAL_DMA_MODULE_ENABLED", "HAL_GPIO_MODULE_ENABLED" ]
+           "HAL_TIM_MODULE_ENABLED", "HAL_DMA_MODULE_ENABLED", "HAL_GPIO_MODULE_ENABLED",
+           "HAL_PWR_MODULE_ENABLED", "HAL_FLASH_MODULE_ENABLED"]
 
 
 def vendor(rel):

@@ -33,15 +33,23 @@ typedef struct {
     /* Measurements; check `.source` and `.valid` before displaying. */
     Reading battery_mv;
     Reading current_ma;
-    Reading wheel_rpm[2];
+    Reading k1_mv;           /* PA4, downstream of K1 */
+    Reading k2_mv;           /* PA6, downstream of K2 */
+    Reading wheel_rpm[2];    /* from the hall encoders, TIM3/TIM4 */
     Reading servo_feedback_mdeg;
     /* Sampled once per control tick by the only task that owns the ADC, so the
      * HMI never touches the converter concurrently. */
     uint16_t key_raw;
     bool key_valid;
-    Reading estop_mv;
-    bool power_enabled;      /* commanded relay state */
-    bool relay_closed[2];    /* real contact feedback, currently not fitted */
+    bool power_enabled;      /* relays requested closed */
+    bool relay_closed[2];    /* inferred from PA4/PA6 (no auxiliary contacts) */
+    bool estop_active;
+    bool reenable_ok;        /* a physical re-enable is valid and unused */
+    bool encoder_ok;
+    bool speed_loop;
+    bool nvm_ok;
+    uint16_t stall_ms;
+    uint8_t link_stage;      /* LINK_OK / LINK_DEGRADED / LINK_LOST */
 
     /* Link and health counters. */
     uint32_t good_frames;
@@ -50,15 +58,51 @@ typedef struct {
     uint32_t timeouts;
     uint32_t dropped_tx;
     uint32_t loop_max_us;
+    uint16_t stack_min_free; /* smallest high water mark, words */
+    uint8_t health_mask;     /* bit per task, 1 = healthy */
+    uint8_t reset_cause;
+    uint16_t boot_count;
     bool ble_link;
     uint8_t ble_pins;   /* bit0 LINK, bit1 STA (raw module pins) */
     bool pc_link;
 } Snapshot;
 
 /* Fixed-size wire encodings, little endian. Layouts are documented in
- * docs/PROTOCOL.md and must stay in sync with the PC and Android decoders. */
-#define SNAPSHOT_STATUS_BYTES 36u
-#define SNAPSHOT_HEALTH_BYTES 16u
+ * docs/PROTOCOL.md and must stay in sync with the PC and Android decoders.
+ *
+ * Status layout 2 (V1.5.0) appends rpm, K1/K2 sense and the stall/link state to
+ * the 36 byte layout 1 that V1.4.2 used. A decoder must accept a shorter payload
+ * and leave the new fields unknown rather than refusing the frame. */
+#define SNAPSHOT_STATUS_BYTES 48u
+#define SNAPSHOT_STATUS_LAYOUT 2u
+#define SNAPSHOT_HEALTH_BYTES 20u
+
+/* Status flags, byte 3. */
+#define SNAP_FLAG_MOTION 0x01u
+#define SNAP_FLAG_BATTERY 0x02u
+#define SNAP_FLAG_CURRENT 0x04u
+#define SNAP_FLAG_POWER 0x08u
+#define SNAP_FLAG_BLE 0x10u
+#define SNAP_FLAG_PC 0x20u
+#define SNAP_FLAG_K1 0x40u
+#define SNAP_FLAG_K2 0x80u
+
+/* Status flags 2, byte 46. */
+#define SNAP_FLAG2_ESTOP 0x01u
+#define SNAP_FLAG2_REENABLE 0x02u
+#define SNAP_FLAG2_ENCODER 0x04u
+#define SNAP_FLAG2_LINK_DEGRADED 0x08u
+#define SNAP_FLAG2_LINK_LOST 0x10u
+#define SNAP_FLAG2_IWDG 0x20u
+#define SNAP_FLAG2_SPEED_LOOP 0x40u
+#define SNAP_FLAG2_NVM 0x80u
+
+/* Health mask bits, in task order. */
+#define SNAP_HEALTH_CONTROL 0x01u
+#define SNAP_HEALTH_COMM 0x02u
+#define SNAP_HEALTH_HMI 0x04u
+#define SNAP_HEALTH_TELEMETRY 0x08u
+#define SNAP_HEALTH_DIAG 0x10u
 
 void snapshot_clear(Snapshot *s);
 void snapshot_encode_status(const Snapshot *s, uint8_t out[SNAPSHOT_STATUS_BYTES]);

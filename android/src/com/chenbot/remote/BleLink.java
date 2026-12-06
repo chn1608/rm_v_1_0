@@ -1,4 +1,4 @@
-package com.chenbot.remote;
+﻿package com.chenbot.remote;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * BLE transport with maximum compatibility (V1.4.1).
+ * BLE transport with maximum compatibility (kept from V1.4.1, V1.5.0 build).
  *
  * Connection policy:
  *   - a previous system bond is never required to start a connection;

@@ -6,7 +6,9 @@
 #include "board_config.h"
 #include "chassis.h"
 #include "debug_service.h"
+#include "features.h"
 #include "keys.h"
+#include "param_store.h"
 #include "params.h"
 #include "pid.h"
 #include "profile.h"
@@ -14,6 +16,7 @@
 #include "safety.h"
 #include "servo_ctrl.h"
 #include "snapshot.h"
+#include "speed_loop.h"
 
 /* ------------------------------------------------------------------ frames */
 
@@ -80,6 +83,7 @@ static void test_params(void)
     Params p;
     params_defaults(&p);
     assert(params_self_check(&p));
+    assert((unsigned)PARAM_COUNT == 26u);
 
     int32_t value = 0;
     assert(params_get(&p, PARAM_TELEMETRY_MS, &value) && value == (int32_t)CHEN_TELEMETRY_PERIOD_MS);
@@ -96,6 +100,12 @@ static void test_params(void)
     assert(params_set(&p, PARAM_SERVO_MIN_US, 600, true));
     assert(params_self_check(&p));
 
+    /* Calibration entries exist and are bounded. */
+    assert(params_set(&p, PARAM_VBUS_GAIN_MILLI, 9000, true));
+    assert(!params_set(&p, PARAM_VBUS_GAIN_MILLI, 100, true));
+    assert(params_index("k1_gain_milli") == (int)PARAM_K1_GAIN_MILLI);
+    assert(params_index("nope") == -1);
+
     /* Corruption in the block is detected by the CRC. */
     Params bad = p;
     bad.value[PARAM_TELEMETRY_MS] = 999;
@@ -104,6 +114,49 @@ static void test_params(void)
     params_reset(&p);
     assert(p.revision == 0u);
     assert(p.value[PARAM_MOTOR_LIMIT] == BOARD_MOTOR_LIMIT_PERMILLE);
+    assert(p.value[PARAM_VBUS_GAIN_MILLI] == BOARD_ADC_GAIN_MILLI);
+}
+
+/* ------------------------------------------------------------- param store */
+
+static void test_param_store(void)
+{
+    Params p;
+    params_defaults(&p);
+    assert(params_set(&p, PARAM_MOTOR_LIMIT, 700, true));
+
+    uint8_t record[PARAM_STORE_BYTES];
+    assert(param_store_build(&p, record) == PARAM_STORE_BYTES);
+    assert(protocol_u32(record) == PARAM_STORE_MAGIC);
+
+    Params loaded;
+    assert(param_store_parse(record, &loaded));
+    assert(loaded.value[PARAM_MOTOR_LIMIT] == 700);
+    assert(loaded.revision == p.revision);
+    assert(params_block_crc(&loaded) == params_block_crc(&p));
+
+    /* A single flipped bit must be refused. */
+    record[40] ^= 0x01u;
+    assert(!param_store_parse(record, &loaded));
+
+    /* A record that passes the CRC but holds an out of range value must also be
+     * refused: that is what stops a block from another firmware build being
+     * loaded into this one. */
+    params_defaults(&p);
+    (void)param_store_build(&p, record);
+    record[16 + (unsigned)PARAM_MOTOR_LIMIT * 4u] = 0xFFu;
+    record[16 + (unsigned)PARAM_MOTOR_LIMIT * 4u + 1u] = 0xFFu;
+    const uint32_t crc_offset = PARAM_STORE_BYTES - 8u;
+    uint32_t hash = 2166136261u;
+    for (unsigned i = 0; i < crc_offset; ++i) {
+        hash ^= record[i];
+        hash *= 16777619u;
+    }
+    protocol_put_u32(record + crc_offset, hash);
+    assert(!param_store_parse(record, &loaded));
+
+    /* Without flash the driver reports failure instead of pretending. */
+    assert(!param_store_save(&p));
 }
 
 /* ------------------------------------------------------------------ safety */
@@ -113,55 +166,134 @@ static SafetyInputs healthy(void)
     SafetyInputs in = {0};
     in.interlocks_valid = true;
     in.power_ok = true;
+    in.voltage_valid = true;
     in.ble_link = true;
+    in.ble_connected = true;
+    in.estop = false;
+    in.estop_monitored = true;
     return in;
 }
 
-static void test_safety(void)
+static Safety armed_remote(void)
 {
     Safety s;
-    const SafetyInputs in = healthy();
+    safety_begin(&s);
+    safety_self_test(&s, true);
+    assert(safety_reenable(&s, true, true, 50u));
+    assert(safety_arm(&s, healthy(), OWNER_BLE, true, 100u));
+    return s;
+}
+
+static void test_safety_arm(void)
+{
+    Safety s;
     safety_begin(&s);
     assert(s.state == SELF_TEST);
     safety_self_test(&s, true);
     assert(s.state == STANDBY);
 
-    /* Arming needs a local acknowledgement and returns a new session. */
-    assert(!safety_arm(&s, in, OWNER_BLE, false, 100u));
-    assert(safety_arm(&s, in, OWNER_BLE, true, 100u));
+    /* Arming needs the physical re-enable: a fresh boot does not authorise. */
+    SafetyInputs in = healthy();
+    assert(!safety_arm(&s, in, OWNER_BLE, true, 100u));
+    assert(safety_reenable(&s, true, true, 110u));
+    assert(s.reenable_ok);
+    assert(!safety_arm(&s, in, OWNER_PC, true, 120u));     /* PC may never drive */
+    assert(safety_arm(&s, in, OWNER_BLE, true, 120u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
+    assert(!s.reenable_ok);                                /* single use */
+    assert(s.want_power);
     const uint32_t session = s.session;
 
-    assert(safety_motion(&s, in, OWNER_BLE, session, 1u, 300, -300, 110u));
+    /* A second arm from a different owner while active is refused. */
+    assert(!safety_arm(&s, in, OWNER_LOCAL, true, 130u));
+
+    assert(safety_motion(&s, in, OWNER_BLE, session, 1u, 300, -300, 140u));
     assert(s.left == 300 && s.right == -300);
     /* Duplicate and stale sequence numbers are dropped. */
-    assert(!safety_motion(&s, in, OWNER_BLE, session, 1u, 400, 400, 120u));
+    assert(!safety_motion(&s, in, OWNER_BLE, session, 1u, 400, 400, 150u));
     assert(s.left == 300);
     /* Out of range commands are refused. */
-    assert(!safety_motion(&s, in, OWNER_BLE, session, 2u, 2000, 0, 130u));
+    assert(!safety_motion(&s, in, OWNER_BLE, session, 2u, 2000, 0, 160u));
     /* A wrong session cannot steer the robot. */
-    assert(!safety_motion(&s, in, OWNER_BLE, session + 1u, 3u, 100, 100, 140u));
+    assert(!safety_motion(&s, in, OWNER_BLE, session + 1u, 3u, 100, 100, 170u));
 
-    /* Link loss trips a latched fault and drops authority. */
+    /* Command expiry is a soft fault: motion stops, power is kept, and the next
+     * arm does not need the physical button again. */
+    safety_step(&s, in, 140u + CHEN_MOTION_TIMEOUT_MS + 1u);
+    assert((s.faults & FAULT_TIMEOUT) != 0u);
+    assert(!safety_active(&s));
+    assert(s.state == STANDBY);
+    assert(s.want_power);                 /* link_watch keeps the relays closed */
+    assert(safety_arm(&s, in, OWNER_BLE, true, 600u));
+    assert((s.faults & FAULT_TIMEOUT) == 0u);
+    assert(s.session == session + 1u);
+    assert(s.state == REMOTE_ACTIVE);
+
+    /* An explicit stop always drops the power request and needs a re-enable. */
+    safety_stop(&s);
+    assert(s.state == STANDBY && !s.want_power && s.reenable_required);
+    assert(!safety_arm(&s, in, OWNER_BLE, true, 700u));
+}
+
+static void test_safety_link(void)
+{
+    Safety s = armed_remote();
+    SafetyInputs in = healthy();
+    const uint32_t session = s.session;
+    assert(safety_motion(&s, in, OWNER_BLE, session, 1u, 200, 200, 120u));
+    assert(s.want_power);
+
+    /* Short loss: motion stops at once, the relays stay closed. */
     SafetyInputs lost = healthy();
     lost.ble_link = false;
-    safety_step(&s, lost, 150u);
-    assert(s.state == FAULT && (s.faults & FAULT_LINK) != 0u);
-    assert(s.owner == OWNER_NONE && !safety_active(&s));
+    safety_step(&s, lost, 700u);
+    assert(safety_link_stage(&s) == LINK_DEGRADED);
+    assert(!safety_active(&s));
+    assert(s.want_power);
+    assert((s.faults & FAULT_LINK) == 0u);
 
-    /* Clear needs a local ack, then a fresh arm gives a new session. */
-    assert(safety_clear(&s, lost, false) == false);
-    assert(safety_clear(&s, healthy(), true));
-    assert(s.state == SELF_TEST && s.faults == 0u);
-    safety_self_test(&s, true);
-    assert(safety_arm(&s, in, OWNER_LOCAL, true, 200u));
-    assert(s.session == session + 1u);
+    /* Still down just before the long window: no power cut yet. */
+    safety_step(&s, lost, 700u + CHEN_LINK_LOST_MS - 1u);
+    assert(safety_link_stage(&s) == LINK_DEGRADED);
+    assert(s.want_power);
 
-    /* Motion timeout while armed. */
-    safety_motion(&s, in, OWNER_LOCAL, s.session, 7u, 100, 100, 210u);
-    safety_step(&s, in, 210u + CHEN_MOTION_TIMEOUT_MS);
-    assert((s.faults & FAULT_TIMEOUT) != 0u);
+    /* Long loss: hard fault, power cut, re-enable required. */
+    safety_step(&s, lost, 700u + CHEN_LINK_LOST_MS);
+    assert(safety_link_stage(&s) == LINK_LOST);
     assert(s.state == FAULT);
+    assert((s.faults & FAULT_LINK) != 0u);
+    assert(!s.want_power);
+    assert(s.reenable_required);
+    assert(!safety_arm(&s, healthy(), OWNER_BLE, true, 20000u));
+
+    /* Re-enable clears the hard fault and the next arm gets a new session. */
+    assert(safety_reenable(&s, true, true, 21000u));
+    assert(safety_arm(&s, healthy(), OWNER_BLE, true, 21010u));
+    assert(s.session == session + 1u);
+}
+
+static void test_safety_estop(void)
+{
+    Safety s = armed_remote();
+    SafetyInputs in = healthy();
+    in.estop = true;
+    safety_step(&s, in, 200u);
+    assert(s.state == ESTOP);
+    assert((s.faults & FAULT_ESTOP) != 0u);
+    assert(!s.want_power);
+
+    /* Releasing the contact does not resume: the button must be pressed. */
+    safety_step(&s, healthy(), 300u);
+    assert(s.state == ESTOP);
+    assert(!safety_reenable(&s, false, true, 310u));   /* still asserted */
+    assert(safety_reenable(&s, true, true, 320u));
+    assert(s.state == STANDBY);
+    assert((s.faults & FAULT_ESTOP) == 0u);
+    /* The re-enable authorises exactly one arming. */
+    assert(safety_arm(&s, healthy(), OWNER_BLE, true, 330u));
+    assert(s.state == REMOTE_ACTIVE);
+    safety_stop(&s);
+    assert(!safety_arm(&s, healthy(), OWNER_BLE, true, 340u));
 }
 
 /* ----------------------------------------------------------------- chassis */
@@ -198,6 +330,35 @@ static void test_chassis(void)
     assert(chassis_wheel(&c, 0) == 0 && chassis_wheel(&c, 1) == 0);
 }
 
+static void test_stall_guard(void)
+{
+    Chassis c;
+    chassis_init(&c, 1000, 100, 0u);
+    chassis_configure_stall(&c, 700u, 500u, 10000u, 5000u);
+
+    /* Full duty for 500 ms trips the guard and forces the output to zero. */
+    uint32_t now = 0u;
+    for (unsigned i = 0; i < 120u && !chassis_stall_tripped(&c); ++i) {
+        now += 5u;
+        (void)chassis_set_wheels_at(&c, 1000, 1000, true, now);
+    }
+    assert(chassis_stall_tripped(&c));
+    assert(chassis_wheel(&c, 0) == 0 && chassis_wheel(&c, 1) == 0);
+    assert(chassis_stall_ms(&c) >= 500u);
+
+    /* Release clears the latch but the guard still runs. */
+    chassis_stall_release(&c, now);
+    assert(!chassis_stall_tripped(&c));
+    assert(chassis_stall_ms(&c) == 0u);
+
+    /* Low duty never trips, however long it runs. */
+    for (unsigned i = 0; i < 4000u; ++i) {
+        now += 5u;
+        (void)chassis_set_wheels_at(&c, 300, 300, true, now);
+    }
+    assert(!chassis_stall_tripped(&c));
+}
+
 /* -------------------------------------------------------------------- servo */
 
 static void test_servo(void)
@@ -217,7 +378,8 @@ static void test_servo(void)
     for (unsigned i = 0; i < 200u; ++i) servo_step(&s);
     assert(servo_output_us(&s) == 2000u);
 
-    /* Angle commands are clamped to the mechanical limits. */
+    /* An expired steering command keeps the last pulse and does not move the
+     * chassis: the safety machine owns that rule, tested in test_safety_servo. */
     assert(servo_target(&s, 999999));
     assert(servo_command_mdeg(&s) == 90000);
     assert(servo_target(&s, -999999));
@@ -228,6 +390,28 @@ static void test_servo(void)
     assert(!servo_cal_valid(&inverted));
     assert(!servo_init(&s, &inverted, 8u));
     assert(servo_output_us(&s) == 0u);
+}
+
+static void test_safety_servo(void)
+{
+    Safety s = armed_remote();
+    SafetyInputs in = healthy();
+    assert(safety_servo(&s, in, OWNER_BLE, s.session, 1800u, 120u));
+    assert(s.servo_us == 1800u && s.servo_valid);
+    /* Out of range pulses are refused. */
+    assert(!safety_servo(&s, in, OWNER_BLE, s.session, 4000u, 130u));
+
+    /* Keep the chassis session alive with regular motion frames, then let only
+     * the steering command age out. */
+    uint16_t seq = 0u;
+    for (uint32_t t = 150u; t <= 590u; t += 100u) {
+        assert(safety_motion(&s, in, OWNER_BLE, s.session, ++seq, 50, 50, t));
+    }
+    safety_step(&s, in, 600u);
+    assert(!s.servo_valid);
+    assert(s.servo_us == 1800u);            /* holds the last pulse */
+    assert(safety_active(&s));              /* chassis session untouched */
+    assert((s.faults & (FAULT_TIMEOUT | FAULT_LINK)) == 0u);
 }
 
 /* ---------------------------------------------------------------------- pid */
@@ -247,6 +431,28 @@ static void test_pid(void)
     /* Bad configuration is refused. */
     assert(!pid_configure(&pid, 1, 1, 1, 10, 10));
     assert(!pid_configure(&pid, -1, 0, 0, -10, 10));
+}
+
+static void test_speed_loop(void)
+{
+    SpeedLoop loop;
+    speed_loop_init(&loop, false, 150, 1000, 1200, 400, 0);
+    assert(!speed_loop_enabled(&loop));
+    /* Disabled: the open loop command passes through untouched. */
+    assert(speed_loop_step(&loop, 400, 0, true, 20u) == 400);
+    assert(speed_loop_step(&loop, -400, 0, true, 20u) == -400);
+
+    speed_loop_init(&loop, true, 150, 1000, 1000, 0, 0);
+    assert(speed_loop_enabled(&loop));
+    /* No measurement: fall back to open loop instead of pretending. */
+    assert(speed_loop_step(&loop, 500, 0, false, 20u) == 500);
+    /* Valid measurement: 500 permille asks for 75 rpm; standing still with a
+     * unity gain gives 75 permille of correction. */
+    assert(speed_loop_step(&loop, 500, 0, true, 20u) == 75);
+    /* At the setpoint the output is zero. */
+    assert(speed_loop_step(&loop, 500, 75, true, 20u) == 0);
+    /* Zero command resets the loop. */
+    assert(speed_loop_step(&loop, 0, 0, true, 20u) == 0);
 }
 
 /* --------------------------------------------------------------------- keys */
@@ -300,18 +506,30 @@ static void test_snapshot(void)
     s.servo_us = 1750u;
     s.servo_mdeg = -45000;
     s.battery_mv = (Reading){15100, 0, DATA_MEASURED, true};
+    s.k1_mv = (Reading){5000, 0, DATA_UNCALIBRATED, true};
+    s.k2_mv = (Reading){16200, 0, DATA_UNCALIBRATED, true};
+    s.wheel_rpm[0] = (Reading){-120, 0, DATA_MEASURED, true};
+    s.wheel_rpm[1] = (Reading){118, 0, DATA_MEASURED, true};
     s.faults = FAULT_LINK | FAULT_TIMEOUT;
     s.uptime_s = 42u;
     s.good_frames = 7u;
     s.bad_frames = 3u;
     s.ble_link = true;
+    s.estop_active = false;
+    s.reenable_ok = true;
+    s.encoder_ok = true;
+    s.stall_ms = 120u;
+    s.link_stage = LINK_DEGRADED;
+    s.health_mask = 0x1Fu;
+    s.reset_cause = 0x04u;
 
     uint8_t out[SNAPSHOT_STATUS_BYTES];
     snapshot_encode_status(&s, out);
-    assert(out[0] == 1u);
+    assert(SNAPSHOT_STATUS_BYTES == 48u);
+    assert(out[0] == SNAPSHOT_STATUS_LAYOUT);
     assert(out[1] == (uint8_t)REMOTE_ACTIVE);
     assert(out[2] == (uint8_t)OWNER_BLE);
-    assert((out[3] & 0x10u) != 0u);                  /* ble link flag */
+    assert((out[3] & SNAP_FLAG_BLE) != 0u);
     assert(protocol_u16(out + 12) == 1750u);
     assert(protocol_u16(out + 14) == (uint16_t)(int16_t)(-4500));  /* decidegrees */
     assert(protocol_u16(out + 16) == 15100u);
@@ -319,11 +537,24 @@ static void test_snapshot(void)
     assert(protocol_u32(out + 24) == 42u);
     assert(protocol_u16(out + 28) == 7u);
     assert(protocol_u16(out + 30) == 3u);
+    assert((int16_t)protocol_u16(out + 36) == -120);
+    assert((int16_t)protocol_u16(out + 38) == 118);
+    assert(protocol_u16(out + 40) == 5000u);
+    assert(protocol_u16(out + 42) == 16200u);
+    assert(protocol_u16(out + 44) == 120u);
+    assert((out[46] & SNAP_FLAG2_REENABLE) != 0u);
+    assert((out[46] & SNAP_FLAG2_ENCODER) != 0u);
+    assert((out[46] & SNAP_FLAG2_LINK_DEGRADED) != 0u);
+    assert((out[46] & SNAP_FLAG2_IWDG) != 0u);
+    assert(out[47] == 0x1Fu);
 
     uint8_t health[SNAPSHOT_HEALTH_BYTES];
     snapshot_encode_health(&s, health);
+    assert(SNAPSHOT_HEALTH_BYTES == 20u);
     assert(protocol_u32(health) == 7u);
     assert(protocol_u32(health + 4) == 3u);
+    assert(health[16] == 0x1Fu);
+    assert(health[17] == 0x04u);
 }
 
 /* ------------------------------------------------------------ debug service */
@@ -344,75 +575,126 @@ static void test_debug(void)
 
     Frame request = {0}, reply = {0};
 
-    /* Status is available to every source. */
+    /* Read-only commands are answered inline. */
+    assert(debug_is_inline(MSG_STATUS));
+    assert(debug_is_inline(MSG_VERSION));
+    assert(debug_is_inline(MSG_HEALTH));
+    assert(debug_is_inline(MSG_PARAM_GET));
+    assert(!debug_is_inline(MSG_ARM));
+    assert(!debug_is_inline(MSG_MOTION));
+    assert(!debug_is_inline(MSG_PARAM_SET));
+
     request.type = MSG_STATUS;
     request.sequence = 1u;
-    debug_handle(&svc, OWNER_PC, &request, &reply);
+    debug_inline(&svc, OWNER_PC, &request, &reply);
     assert(reply.type == MSG_STATUS_REPLY && reply.length == SNAPSHOT_STATUS_BYTES);
 
-    /* Version carries the profile and the protocol revision. */
+    /* Version carries the profile, the protocol revision and the feature
+     * bitmap; the bitmap is what proves the unlock is really compiled in. */
     request.type = MSG_VERSION;
-    debug_handle(&svc, OWNER_PC, &request, &reply);
-    assert(reply.type == MSG_VERSION_REPLY && reply.payload[4] == PROTOCOL_VERSION);
+    debug_inline(&svc, OWNER_PC, &request, &reply);
+    assert(reply.type == MSG_VERSION_REPLY && reply.length == 12u);
+    assert(reply.payload[4] == PROTOCOL_VERSION);
+    assert(reply.payload[3] == (uint8_t)CHEN_PROFILE);
+    const uint32_t features = (uint32_t)reply.payload[9] |
+                              ((uint32_t)reply.payload[10] << 8) |
+                              ((uint32_t)reply.payload[11] << 16);
+    assert((features & CHEN_FEATURE_BIT_ACTUATION) != 0u);
+    assert((features & CHEN_FEATURE_BIT_ENCODER) != 0u);
+    assert((features & CHEN_FEATURE_BIT_ESTOP) != 0u);
+    assert((features & CHEN_FEATURE_BIT_RELAY_FB) != 0u);
+    assert((features & CHEN_FEATURE_BIT_PARAM_NVM) != 0u);
+    assert((features & CHEN_FEATURE_BIT_IWDG) != 0u);
+    assert((features & CHEN_FEATURE_BIT_CURRENT) == 0u);      /* not fitted */
+    assert((features & CHEN_FEATURE_BIT_SERVO_FB) == 0u);     /* not fitted */
 
-    /* Parameter read works for the PC, writing requires maintenance authority. */
+    /* Parameter read works for the PC; runtime writes need no maintenance,
+     * safety writes do. */
     request.type = MSG_PARAM_GET;
     request.length = 1u;
     request.payload[0] = (uint8_t)PARAM_TELEMETRY_MS;
-    debug_handle(&svc, OWNER_PC, &request, &reply);
+    debug_inline(&svc, OWNER_PC, &request, &reply);
     assert(reply.type == MSG_PARAM_REPLY);
 
+    SafetyInputs in = healthy();
     request.type = MSG_PARAM_SET;
     request.length = 5u;
     request.payload[0] = (uint8_t)PARAM_TELEMETRY_MS;
     protocol_put_u32(request.payload + 1, 100u);
-    debug_handle(&svc, OWNER_PC, &request, &reply);
-    assert(reply.type == MSG_NAK);
-    svc.maintenance = true;
-    debug_handle(&svc, OWNER_PC, &request, &reply);
+    debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
     assert(reply.type == MSG_ACK);
 
-    /* The PC may not drive the motors even when armed. */
+    request.payload[0] = (uint8_t)PARAM_MOTOR_LIMIT;
+    protocol_put_u32(request.payload + 1, 700u);
+    debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
+    assert(reply.type == MSG_NAK);                 /* PC: safety class denied */
+    svc.maintenance = true;
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1000u, &reply);
+    assert(reply.type == MSG_ACK);
+    assert(params.value[PARAM_MOTOR_LIMIT] == 700);
+
+    /* The PC may not drive the motors. */
     request.type = MSG_MOTION;
     request.length = 4u;
-    debug_handle(&svc, OWNER_PC, &request, &reply);
+    debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
     assert(reply.type == MSG_NAK);
 
-    /* BLE cannot arm without local confirmation (PARAM_ARM_REQUIRE_LOCAL=1). */
+    /* Arming without the physical re-enable reports the specific reason. */
     request.type = MSG_ARM;
     request.length = 0u;
-    debug_handle(&svc, OWNER_BLE, &request, &reply);
-    assert(reply.type == MSG_NAK);
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1000u, &reply);
+    assert(reply.type == MSG_NAK && reply.payload[0] == ACK_REENABLE);
 
-    /* Once local authority arms the robot, BLE motion is refused (wrong owner). */
-    SafetyInputs in = healthy();
-    assert(safety_arm(&safety, in, OWNER_LOCAL, true, snap.now_ms));
+    assert(safety_reenable(&safety, true, true, 1010u));
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1010u, &reply);
+    assert(reply.type == MSG_ACK);
+    assert(safety.state == REMOTE_ACTIVE);
+
+    /* Motion is accepted from the owner and the reply echoes the applied value. */
     request.type = MSG_MOTION;
     request.length = 4u;
+    request.sequence = 10u;
     protocol_put_u16(request.payload, 100u);
     protocol_put_u16(request.payload + 2, 100u);
-    debug_handle(&svc, OWNER_BLE, &request, &reply);
-    assert(reply.type == MSG_NAK);
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1010u, &reply);
+    assert(reply.type == MSG_MOTION_REPLY && reply.length == 4u);
+    assert(protocol_u16(reply.payload) == 100u);
 
-    /* Stop is accepted from the owner. */
+    /* Stop is accepted from the owner and drops authority and power. */
     request.type = MSG_STOP;
     request.length = 0u;
-    debug_handle(&svc, OWNER_LOCAL, &request, &reply);
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1020u, &reply);
     assert(reply.type == MSG_ACK);
     assert(safety.owner == OWNER_NONE && !safety_active(&safety));
+    assert(!safety.want_power);
+
+    /* Saving parameters while the machine can move is refused. */
+    assert(safety_reenable(&safety, true, true, 1030u));
+    assert(safety_arm(&safety, in, OWNER_LOCAL, true, 1031u));
+    request.type = MSG_PARAM_SAVE;
+    request.length = 0u;
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1032u, &reply);
+    assert(reply.type == MSG_NAK);
 }
 
 int main(void)
 {
     test_protocol();
     test_params();
-    test_safety();
+    test_param_store();
+    test_safety_arm();
+    test_safety_link();
+    test_safety_estop();
+    test_safety_servo();
     test_chassis();
+    test_stall_guard();
     test_servo();
     test_pid();
+    test_speed_loop();
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0: protocol, params, safety, chassis, servo, pid, keys, snapshot, debug passed");
+    puts("chen_bot_v_1_0 V1.5.0: protocol, params, store, safety, chassis, stall, servo,"
+         " pid, speed loop, keys, snapshot, debug passed");
     return 0;
 }

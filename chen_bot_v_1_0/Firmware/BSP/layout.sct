@@ -1,5 +1,12 @@
-LR_FLASH 0x08000000 0x00100000 {
-    ER_FLASH 0x08000000 0x00100000 {
+; chen_bot_v_1_0 scatter file, V1.5.0.
+;
+; Code and initialised data live in flash sectors 0..6 (0x08000000..0x080DFFFF,
+; 896 KB). Sector 7 (0x080E0000..0x080FFFFF) is reserved for the parameter block
+; (Service/param_store.c) and must stay outside every load region, otherwise a
+; parameter save would land in the running image.
+
+LR_FLASH 0x08000000 0x000E0000 {
+    ER_FLASH 0x08000000 0x000E0000 {
         *.o (RESET, +First)
         *(InRoot$$Sections)
         .ANY (+RO)

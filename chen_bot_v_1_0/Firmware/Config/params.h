@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Central parameter block.
+/* Central parameter block, V1.5.0.
  *
  * Three classes (see docs/ARCHITECTURE.md):
  *   PARAM_RUNTIME  may be changed while running
@@ -11,6 +11,9 @@
  *   PARAM_CAL      calibration values, require a stopped, unpowered machine
  *
  * Values are integers with explicit units so no float ABI crosses the protocol.
+ * The ADC gains are "millivolts per raw count, times 1000" so an 11:1 divider on
+ * a 3.3 V reference is 8864 - an integer that survives a round trip through the
+ * wire format and the flash block without rounding drift.
  */
 typedef enum {
     PARAM_TELEMETRY_MS = 0,
@@ -26,6 +29,19 @@ typedef enum {
     PARAM_MOTION_TIMEOUT_MS,
     PARAM_LINK_TIMEOUT_MS,
     PARAM_ARM_REQUIRE_LOCAL,
+    PARAM_VBUS_GAIN_MILLI,
+    PARAM_VBUS_OFFSET_MV,
+    PARAM_K1_GAIN_MILLI,
+    PARAM_K1_OFFSET_MV,
+    PARAM_K2_GAIN_MILLI,
+    PARAM_K2_OFFSET_MV,
+    PARAM_SPEED_LOOP,
+    PARAM_MOTOR_MAX_RPM,
+    PARAM_PID_KP,
+    PARAM_PID_KI,
+    PARAM_PID_KD,
+    PARAM_STALL_PWM,
+    PARAM_STALL_MS,
     PARAM_COUNT
 } ParamId;
 
@@ -58,5 +74,8 @@ bool params_set(Params *params, ParamId id, int32_t value, bool stopped);
 uint32_t params_block_crc(const Params *params);
 bool params_self_check(const Params *params);
 void params_reset(Params *params);
+
+/* Named lookup used by the PC tool and by the documentation tests. */
+int params_index(const char *name);
 
 #endif

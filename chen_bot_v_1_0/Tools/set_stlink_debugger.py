@@ -1,4 +1,4 @@
-"""Force every project's debugger to ST-Link V2 (ST-LINKIII-KEIL_SWO).
+﻿"""Force every project's debugger to ST-Link V2 (ST-LINKIII-KEIL_SWO).
 
 uVision creates a fresh .uvoptx with ULINK defaults when a project is opened for
 the first time, which silently ignores the ST-Link selected in the template.
@@ -22,7 +22,7 @@ ROOT = DEV.parent
 
 DEFAULT_PROJECTS = [
     DEV / "MDK-ARM/chen_bot_v_1_0.uvoptx",
-    ROOT / "soft1/development/Firmware/MDK-ARM/MC02_LCD_Smoke.uvoptx",
+    DEV / "Tools/template/mc02_lcd_smoke.uvoptx",
 ]
 
 PILOT = "ST-LINKIII-KEIL_SWO"

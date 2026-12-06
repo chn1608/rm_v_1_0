@@ -26,15 +26,17 @@ PURE = [
     FW / "Control/pid.c",
     FW / "Control/safety.c",
     FW / "Control/servo_ctrl.c",
+    FW / "Control/speed_loop.c",
     FW / "Debug/debug_service.c",
     FW / "Device/keys.c",
     FW / "Device/Mock/mock.c",
     FW / "Service/faults.c",
+    FW / "Service/param_store.c",
     FW / "Service/protocol.c",
     FW / "Service/snapshot.c",
 ]
 
-HOST_INCLUDES = ["Config", "Device", "Device/Mock", "Control", "Service", "Debug"]
+HOST_INCLUDES = ["Config", "BSP", "Device", "Device/Mock", "Control", "Service", "Debug"]
 
 ARM_INCLUDES = ["Config", "BSP", "Device", "Device/Real", "Device/Mock",
                 "Control", "Service", "Debug", "APP", "HMI"]
@@ -51,12 +53,14 @@ ARM_FILES = [
     "Control/pid.c",
     "Control/safety.c",
     "Control/servo_ctrl.c",
+    "Control/speed_loop.c",
     "Debug/debug_service.c",
     "Device/keys.c",
     "Device/Mock/mock.c",
     "Device/Real/real_devices.c",
     "HMI/hmi.c",
     "Service/faults.c",
+    "Service/param_store.c",
     "Service/protocol.c",
     "Service/snapshot.c",
 ]
@@ -86,7 +90,8 @@ def patch_conf(dest: Path):
     """Enable the HAL modules this firmware needs, in a build-local copy."""
     text = (VENDOR / "Core/Inc/stm32h7xx_hal_conf.h").read_text()
     needed = ["HAL_UART_MODULE_ENABLED", "HAL_ADC_MODULE_ENABLED", "HAL_SPI_MODULE_ENABLED",
-              "HAL_TIM_MODULE_ENABLED", "HAL_DMA_MODULE_ENABLED", "HAL_GPIO_MODULE_ENABLED"]
+              "HAL_TIM_MODULE_ENABLED", "HAL_DMA_MODULE_ENABLED", "HAL_GPIO_MODULE_ENABLED",
+              "HAL_PWR_MODULE_ENABLED", "HAL_FLASH_MODULE_ENABLED"]
     for module in needed:
         if not re.search(rf"^\s*#define\s+{module}\b", text, re.M):
             text = text.replace("#define HAL_MODULE_ENABLED",

@@ -1,55 +1,78 @@
-> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
-> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+# 测试报告 V1.5.0
 
-# 2026-11-27 构建与验证记录
+日期：2026-12-06　｜　版本：1.5.0　｜　环境：本机 Windows，Keil V5.06 update 5，GCC 8.1.0，Python 3.14
 
-## 已编译
+**规则**：本报告只记录**实际执行过**的结果。需要实物才能判定的项目列在 §5，未打勾。
 
-运行 `python soft1/development/Tools/build.py arm`，实际使用 Arm Compiler 5.06u5。三个目标均成功链接，最终构建未报告错误或警告。链接映射确认 SysTick、TIM6_DAC 和 USART1 路由至实际处理函数，并确认模拟设备仅在 SIM 目标链接。
+## 1. 构建
 
-| STM32H723 配置 | 镜像 | ROM 字节 | RW/ZI DTCM 字节 |
-|---|---|---:|---:|
-| SIM | build/arm/SIM/rm_mc02.axf | 18388 | 4856 |
-| BENCH | build/arm/BENCH/rm_mc02.axf | 18148 | 4840 |
-| RUN | build/arm/RUN/rm_mc02.axf | 18148 | 4840 |
+| 项目 | 命令 | 结果 |
+|---|---|---|
+| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error(s), 0 Warning(s)** |
+| 镜像尺寸 | — | Code 60,628 / RO-data 11,164 / RW-data 200 / ZI-data 24,848 |
+| ARM SIM | `python Tools\build.py arm --profile SIM` | 通过，无警告 |
+| ARM BENCH | `python Tools\build.py arm --profile BENCH` | 通过，无警告 |
+| ARM RUN | `python Tools\build.py arm --profile RUN` | 通过，无警告 |
+| 安卓 APK | `powershell -File android\build.ps1` | 通过；`aapt2` 报告 versionCode 7 / versionName 1.5.0 / targetSdk 35 |
+| 清理后复现 | 删除历史工程目录后重跑上述全部 | 通过（无失效引用） |
 
-Flash 1 MiB，DTCM 128 KiB。本次最高约为 Flash 1.76%、DTCM 3.70%。IRQ、实际栈高水位、CPU 占用、队列占用、DMA 缓存和串口带宽为后续运行测量，编译映射不能推导上述结果。BSP 关注点为 HAL TIM6 时基与 SysTick 分离，TX 缓冲生命周期由单一所有者维护，UART 失步清残帧，ARM5 汇编宏使用可接受的整数形式。
+## 2. 主机单元测试（GCC，`python Tools\build.py host`）
 
-## 软件测试和模拟
+15 组用例，全部通过：
 
-| 运行项 | 成功证据 |
+| 组 | 覆盖内容 |
 |---|---|
-| `python soft1/development/Tools/build.py host` | GCC 8.1.0，在 `-Wall -Wextra -Werror -pedantic` 下通过三种配置。每种读取五组协议向量，检查 CRC/错帧/分包/粘包/截断/非法长度及 300,000 随机字节恢复。 |
-| 同一命令的安全测试 | 初始禁用、自检失败、人工确认、来源冲突、越界、重复及回绕、过期、断链、急停锁存、故障恢复后旧代次拒绝、BENCH/RUN 拒绝使能。 |
-| 同一命令的参数、按键、控制测试 | PC 无参数写权限、本地授权和范围、无效数据标识、五方向与释放、消抖、限幅、斜坡和换向等待、独立舵机脉宽映射及非法配置；SIM 设备关断后清输出。 |
-| `python soft1/development/PC_Debug/test_vectors.py` | Python 3.14.6，经同五组协议向量的编解码、分包和 CRC 错误用例。 |
-| Kotlin JVM | Kotlin 2.1.21 CLI 和 Temurin 17.0.8.1 JRE，编译 `Android/protocol` 下两个文件并运行向量程序，5/5 通过。尚无 Android APK 构建。 |
-| `monitor.py --sim --samples 1000 --period-ms 20` 与 `--replay` | Python/C 真实进程间字节流，收 1000 条状态，末帧有效计数 1000，错误 0。原 CSV 与回放 CSV 的 SHA-256 相同，`B0F26559FB131FD28240DEB55657516D09954C48047257B545D802D696770F53`。电压值带模拟标签。 |
-| 四页接线图 | Poppler 四页渲染人工检查，正文可提取，项目版与交付版 SHA-256 相同。 |
+| protocol | 编码/CRC、逐字节重组、前导噪声、损坏 CRC 拒绝、连续两帧 + 半帧过期 |
+| params | 默认值、越界拒绝、类别停机约束、舵机耦合限位、命名查找、CRC 检测 |
+| param_store | 记录编解码往返、单比特翻转拒绝、CRC 合法但越界拒绝、无 Flash 时如实返回失败 |
+| safety_arm | ARM 需要再使能、PC 不可 ARM、会话号递增、序列号严格递增、越界拒绝、软故障清除 |
+| safety_link | 500 ms 降级（保动力）、10 s 断电锁存、恢复后需再使能、会话号前进 |
+| safety_estop | 急停锁存、旋出不自动恢复、再使能后单次授权 |
+| safety_servo | 300 ms 舵机超时不影响底盘、保持最后脉宽、越界拒绝 |
+| chassis | 斜坡、转向分配、换向经过零点、无权限归零 |
+| stall_guard | 满占空 500 ms 触发、释放后复位、低占空长时间不触发 |
+| servo | 中位、速率限制、限位夹紧、非法标定拒绝 |
+| pid | 比例输出、饱和与抗积分饱和、非法参数拒绝 |
+| speed_loop | 关闭时直通、无测量退化开环、单位增益输出、零命令复位 |
+| keys | 官方窗口判定、间隙不误触发、消抖与释放回弹 |
+| snapshot | 48 字节 layout 2 各字段、flags/flags2、20 字节健康帧 |
+| debug | 只读/状态变更分流、版本 12 字节与功能位图、PC 权限、`NAK 7` 语义、运动中拒存参数 |
 
-发现并修正的问题包括 CRC 固定测试值转写错误、FreeRTOS 旧汇编端口不接受带 C 后缀的立即数宏、HAL 与 CMSIS 默认 HSE 值一处为 24 MHz 一处为 25 MHz、UART 发生帧错时提前重装 RX 可能擦掉 HAL 错误标志。审查 ARM 映射、供电默认态、候选引脚未配置、数据有效性、解析缓冲上界、调试命令权限和错误恢复。后续在实板核 UART 超限恢复和优先级。
+## 3. PC 端协议测试（`python -m unittest test_protocol test_vectors`）
 
-## 尚未执行
+13 项通过：4 个字节级向量（STATUS/MOTION/SERVO/PARAM_SAVE）、CRC 参考值、
+解码环回、损坏 CRC 拒绝、48 字节单位换算、36 字节兼容、故障名、版本应答、NAK 原因码、
+共享 `vectors.txt` 逐字节比对。
 
-- 未烧录。未进行 SWD、实物 UART、BLE 对频、屏幕、ADC 或无动力 MCU 运行验证。
-- 未执行硬急停/假负载、带载、温升、编码器、底盘速度闭环、整车与赛事验收。
-- 未执行 30 分钟实时压力、看门狗和实物调度测量。按硬件待确认清单完成对应试验后逐项追加日志、板号、条件与证据。
+## 4. 构建产物校验
 
-## 上一版 LCD 色块台架验证构建
+| 文件 | 大小 | SHA-256 |
+|---|---:|---|
+| `chen_bot_v1.5.0.hex` | 202,552 B | `C1E274515C24739A84C32DEB653BA7CC639036B96B3E157014FF67CF50CD29D2` |
+| `chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
 
-- Keil µVision 5.24a 使用 Arm Compiler 5.06u5（build 528），通过 `UV4.exe -b <MC02_LCD_Smoke.uvprojx> -t LCD_SMOKE -o <keil-build.log>` 从项目入口构建并链接 30 个编译／汇编单元。退出码 0，0 错误、0 警告。
-- 构建目录 `build/keil/LCD_SMOKE/` 含 AXF、HEX、MAP 和 `keil-build.log`。ROM 38,240 字节，DTCM RW/ZI 5,440 字节。映射保留 `lcd_smoke` 调试结构。编译不依赖 STM32H7 DFP。本机 Flash 下载算法仍待通过 DFP 提供并核对。
-- 使用 MinGW GCC 的 C99 模拟验证，编译生产 LCD 调度逻辑及实际按键滤波器，替换 HAL/RTOS 接口。正常、LCD 初始化失败、LCD 绘制失败、ADC 初始化失败、UART 不可用五个场景均通过。覆盖五键按下与释放、心跳、串口问号查询和显示失败后的独立诊断。原三种配置的主机测试和 Python 协议向量复查通过。
-- 三页 [台架接线图](lcd-smoke-wiring.pdf) 已逐页渲染检查。该图的主控 USB-C 是唯一台架主板供电入口，转串口 VCC/3.3 V/5 V 全部留空。
-- 尚未连接探头、烧录、读取目标电压或测量屏幕与串口实物状态。上板验收条件见 [LCD 台架指南](LCD_SMOKE_GUIDE.md)。
+APK 的 dex 已确认包含新增界面字符串（"再使能"、"固件 V"、"K1 后"、"堵转"）与
+`MSG_PARAM_SAVE` 常量；`aapt2 dump badging` 确认包名 `com.chenbot.remote`、版本 1.5.0、minSdk 23。
 
-## 2026-11-28 实测/构建证据
+## 5. 实物验证（未执行，需负责人完成）
 
-| 项 | 结果 |
-|---|---|
-| Keil 构建 | 0 错误 0 警告，Code 55492 / RO 10564 / RW 136 / ZI 22440 |
-| 主机单元测试 | 9 组用例通过（`python Tools/build.py host`） |
-| 五向键 | 实物确认可用（官方 RAW 窗口判键） |
-| CAN | MCU 节点已启动（CCDR INIT=0）；适配器仍无 ACK，待厂商工具配置 |
-| Android | APK 20.9 KB，minSdk 23 / target 33；STATUS/MOTION/SERVO 三帧与 Python 逐字节一致 |
-| 审查处置 | P0-02、P0-04、P1-09 已修；其余见 `只读审查报告_2026-11-28.MD` 批注 |
+| # | 项目 | 判据 | 状态 |
+|---|---|---|---|
+| H1 | 烧录后版本 | LCD `V1.5.0`；VERSION 应答 1/5/0，配置 RUN，功能位图含 IWDG | 未执行 |
+| H2 | USART1 链路 | PC 工具收到状态帧，无 CRC 错误 | V1.4.2 曾实测 19 帧 0 错；V1.5.0 未复测 |
+| H3 | BLE 连接 | App 状态栏走到"已就绪"，RX 计数增长 | 未执行 |
+| H4 | 急停 | 按下后电机/舵机失电，主控仍在，状态帧"急停=触发" | 未执行 |
+| H5 | 再使能 | 未按时 `NAK 7`；按下后 ARM 成功 | 未执行 |
+| H6 | 断链两段 | 500 ms 停、10 s 断电锁存 | 未执行 |
+| H7 | 堵转限时 | 满占空 2 s 归零并报 stall | 未执行 |
+| H8 | 电压标定 | 两点标定误差 <2% | 未执行 |
+| H9 | 30 min 连续 | 无复位、无热关断 | 未执行 |
+| H10 | 看门狗复位 | 人为制造任务卡死 → 复位 + `FAULT_WATCHDOG` | 未执行 |
+
+## 6. 局限
+
+- 编码器 4680 计数/圈只用器件参数换算，**未在实车核对**；轮径 65 mm 未实测，因此不输出 m/s。
+- 速度闭环默认关闭，PID 与 `motor_max_rpm` 都是未标定的占位值。
+- Flash 参数区的追加写与启动整理只在主机侧验证了记录编解码，**未做掉电中断测试**。
+- 看门狗只在代码层面成立，实际复位行为未验证。
+- 安卓端只做了构建与静态校验，未在真机上完成一次完整遥控。

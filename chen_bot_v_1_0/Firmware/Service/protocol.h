@@ -37,6 +37,7 @@ enum {
     MSG_HEALTH = 0x0A,
     MSG_VERSION = 0x0B,
     MSG_FAULTS = 0x0C,
+    MSG_PARAM_SAVE = 0x0D,      /* V1.5.0: persist the parameter block */
 
     MSG_STATUS_REPLY = 0x82,
     MSG_PARAM_REPLY = 0x83,

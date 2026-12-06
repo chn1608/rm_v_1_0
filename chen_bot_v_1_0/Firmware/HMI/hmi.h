@@ -61,6 +61,12 @@ typedef enum {
     HMI_VERSION,
     HMI_UPTIME_S,
     HMI_TASK_HEALTH,
+    /* V1.5.0 additions: the two relay sense channels, the watchdog and the
+     * recorded reset cause. Appended so existing field numbers keep meaning. */
+    HMI_K1_MV,
+    HMI_K2_MV,
+    HMI_WATCHDOG,
+    HMI_RESET_CAUSE,
     HMI_FIELD_COUNT
 } HmiField;
 

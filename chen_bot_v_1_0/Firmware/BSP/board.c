@@ -1,18 +1,44 @@
-/* Clock tree adapted from the DM-MC-Board02 reference project
- * (mc02_control Core/Src/main.c) and the minimal pin set from board_config.h.
+/* Board support, V1.5.0.
+ *
+ * Clock tree adapted from the DM-MC-Board02 reference project
+ * (mc02_control Core/Src/main.c) and the V3.0 pin table.
  * Copyright (c) 2025 STMicroelectronics; see the reference component licenses.
+ *
+ * Layering: nothing above BSP touches a register. Every actuator has exactly
+ * one entry point and a matching "cut now" path that works without the
+ * scheduler, the HAL tick or a relay sequence.
  */
 #include "board.h"
 #include "board_config.h"
 #include "features.h"
+#include "profile.h"
 #include "stm32h7xx_hal.h"
 
 /* Legacy power-control pads on the MC02 PCB. They must stay low at reset. */
 #define BOARD_FIXED_POWER_PINS (GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15)
 
+/* RTC backup register slots (survive a reset, powered from the always-on U4
+ * rail). Slot 7 counts consecutive panics. */
+#define BKP_MAGIC_SLOT 0u
+#define BKP_BOOT_SLOT 1u
+#define BKP_CAUSE_SLOT 2u
+#define BKP_REASON_SLOT 3u
+#define BKP_PANIC_SLOT 7u
+#define BKP_MAGIC 0x4348454Eu   /* "CHEN" */
+
 static TIM_HandleTypeDef motor_pwm;
 static TIM_HandleTypeDef servo_pwm;
 static ADC_HandleTypeDef analog_adc;
+static TIM_HandleTypeDef enc_left;
+static TIM_HandleTypeDef enc_right;
+
+static bool pwm_ready;
+static bool analog_ready;
+static bool encoder_ready;
+static bool motor_enabled;
+static bool iwdg_running;
+static uint32_t reset_cause;
+static uint32_t boot_count;
 
 static GPIO_TypeDef *port(char which)
 {
@@ -34,6 +60,69 @@ static void output(char which, uint16_t pin)
     gpio.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(port(which), &gpio);
     HAL_GPIO_WritePin(port(which), pin, GPIO_PIN_RESET);
+}
+
+/* ------------------------------------------------------- backup registers */
+
+static bool backup_ready;
+
+static void backup_init(void)
+{
+    /* On the STM32H7 the PWR registers are always clocked (there is no PWREN
+     * bit in APB4ENR), but the RTC APB interface does need its clock before the
+     * backup registers can be read or written. */
+    RCC->APB4ENR |= RCC_APB4ENR_RTCAPBEN;
+    (void)RCC->APB4ENR;
+    HAL_PWR_EnableBkUpAccess();
+    backup_ready = true;
+}
+
+void board_persist(uint32_t slot, uint32_t value)
+{
+    if (slot > 19u) return;
+    if (!backup_ready) backup_init();
+    volatile uint32_t *reg = &RTC->BKP0R + slot;
+    *reg = value;
+}
+
+uint32_t board_recall(uint32_t slot)
+{
+    if (slot > 19u) return 0u;
+    if (!backup_ready) backup_init();
+    return *(&RTC->BKP0R + slot);
+}
+
+/* Relay sequencing (V3.0 §6.6): closing K2 -> 100 ms -> K1; opening the other
+ * way round. Runs from the 5 ms control task, never blocks. Declared before the
+ * fault paths so board_power_cut_now() can reset the sequencer state. */
+static struct {
+    bool requested;
+    unsigned stage;          /* 0 = all off, 1 = K2 closed, 2 = K1 closed */
+    uint32_t stamp;
+} power_seq;
+
+/* --------------------------------------------------------------- fatal IO */
+
+void board_power_cut_now(void)
+{
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    /* Direct register writes: no HAL, no tick, no relay sequence. K1 first so
+     * the motor loses VM before the servo rail drops (V3.0 §6.6 order). */
+    GPIOE->BSRR = (uint32_t)GPIO_PIN_1 << 16u;
+    GPIOE->BSRR = (uint32_t)GPIO_PIN_0 << 16u;
+    GPIOC->BSRR = (uint32_t)GPIO_PIN_10 << 16u;
+    GPIOC->BSRR = (uint32_t)(GPIO_PIN_11 | GPIO_PIN_12) << 16u;
+    GPIOE->BSRR = (uint32_t)(GPIO_PIN_13 | GPIO_PIN_14) << 16u;
+    if (motor_pwm.Instance == TIM5) {
+        motor_pwm.Instance->CCR1 = 0u;
+        motor_pwm.Instance->CCR3 = 0u;
+    }
+    motor_enabled = false;
+    power_seq.requested = false;
+    power_seq.stage = 0u;
+    power_seq.stamp = 0u;
+    if (!primask) __enable_irq();
 }
 
 void board_safe_defaults(void)
@@ -59,12 +148,24 @@ void board_safe_defaults(void)
 void board_fatal(void)
 {
     __disable_irq();
-    /* Direct register writes: no HAL tick, no polling, no scheduler. */
-    GPIOC->BSRR = (uint32_t)(GPIO_PIN_10 | GPIO_PIN_11 | GPIO_PIN_12) << 16u;
-    GPIOE->BSRR = (uint32_t)(GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_13 | GPIO_PIN_14) << 16u;
-    board_motor_off();
-    /* Relays are dropped immediately; a latched sequence would need the tick
-     * that this path can no longer trust. */
+    board_power_cut_now();
+    for (;;) { __WFI(); }
+}
+
+void board_panic(uint32_t reason)
+{
+    __disable_irq();
+    board_power_cut_now();
+    const uint32_t panics = board_recall(BKP_PANIC_SLOT) + 1u;
+    board_persist(BKP_PANIC_SLOT, panics);
+    board_persist(BKP_REASON_SLOT, reason);
+    if (panics > 3u) {
+        /* Three failed reboots in a row: stop trying. Outputs are already off
+         * and the independent watchdog is still running, so the only way out
+         * is a deliberate power cycle. */
+        for (;;) { __WFI(); }
+    }
+    NVIC_SystemReset();
     for (;;) { __WFI(); }
 }
 
@@ -103,6 +204,63 @@ void board_clock_init(void)
     clock.APB2CLKDivider = RCC_APB2_DIV2;
     clock.APB4CLKDivider = RCC_APB4_DIV2;
     if (HAL_RCC_ClockConfig(&clock, FLASH_LATENCY_3) != HAL_OK) board_fatal();
+
+    backup_init();
+    reset_cause = 0u;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_PORRST)) reset_cause |= BOARD_RST_POWER;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_PINRST)) reset_cause |= BOARD_RST_PIN;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_SFTRST)) reset_cause |= BOARD_RST_SOFT;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDG1RST)) reset_cause |= BOARD_RST_IWDG;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_WWDG1RST)) reset_cause |= BOARD_RST_WWDG;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_BORRST)) reset_cause |= BOARD_RST_BOR;
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_LPWR1RST) || __HAL_RCC_GET_FLAG(RCC_FLAG_LPWR2RST))
+        reset_cause |= BOARD_RST_LPWR;
+    /* A software reset we asked for ourselves is reported as a fault, not as
+     * an unexplained soft reset. */
+    if ((reset_cause & BOARD_RST_SOFT) != 0u && board_recall(BKP_REASON_SLOT) != 0u) {
+        reset_cause |= BOARD_RST_FAULT;
+    }
+    __HAL_RCC_CLEAR_RESET_FLAGS();
+
+    if (board_recall(BKP_MAGIC_SLOT) != BKP_MAGIC) {
+        board_persist(BKP_MAGIC_SLOT, BKP_MAGIC);
+        board_persist(BKP_BOOT_SLOT, 0u);
+        board_persist(BKP_PANIC_SLOT, 0u);
+    }
+    boot_count = board_recall(BKP_BOOT_SLOT) + 1u;
+    board_persist(BKP_BOOT_SLOT, boot_count);
+    board_persist(BKP_CAUSE_SLOT, reset_cause);
+    board_persist(BKP_REASON_SLOT, 0u);
+}
+
+uint32_t board_reset_cause(void) { return reset_cause; }
+uint32_t board_boot_count(void) { return boot_count; }
+
+void board_boot_mark_healthy(void)
+{
+    board_persist(BKP_BOOT_SLOT, 0u);
+    board_persist(BKP_PANIC_SLOT, 0u);
+    boot_count = 0u;
+}
+
+/* ---------------------------------------------------------- cycle counter */
+
+void board_cycles_init(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0u;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
+uint32_t board_cycles(void)
+{
+    return DWT->CYCCNT;
+}
+
+uint32_t board_cycles_to_us(uint32_t cycles)
+{
+    const uint32_t hz = SystemCoreClock / 1000000u;
+    return hz == 0u ? 0u : cycles / hz;
 }
 
 /* ------------------------------------------------------------------- motor */
@@ -110,13 +268,23 @@ void board_clock_init(void)
 void board_motor_off(void)
 {
     if (motor_pwm.Instance == TIM5) {
-        __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_1, 0u);
-        __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_3, 0u);
+        motor_pwm.Instance->CCR1 = 0u;
+        motor_pwm.Instance->CCR3 = 0u;
     }
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13 | GPIO_PIN_14, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11 | GPIO_PIN_12, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_RESET);
+    motor_enabled = false;
 }
+
+void board_motor_enable(bool enable)
+{
+    if (!pwm_ready) { motor_enabled = false; return; }
+    motor_enabled = enable;
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+
+bool board_motor_enabled(void) { return motor_enabled; }
 
 static void motor_pin_af(uint16_t pin)
 {
@@ -130,9 +298,6 @@ static void motor_pin_af(uint16_t pin)
 }
 
 static void safety_inputs_init(void);
-
-static bool pwm_ready;
-static bool analog_ready;
 
 bool board_pwm_init(void)
 {
@@ -162,7 +327,8 @@ bool board_pwm_init(void)
     if (HAL_TIM_PWM_Start(&motor_pwm, TIM_CHANNEL_1) != HAL_OK) return false;
     if (HAL_TIM_PWM_Start(&motor_pwm, TIM_CHANNEL_3) != HAL_OK) return false;
 
-    /* Servo: PE9 TIM1_CH1, 1 MHz tick, 20 ms period. */
+    /* Servo: PE9 TIM1_CH1, 1 MHz tick, 20 ms period. The HAL time base lives on
+     * TIM6 (BSP/timebase.c) so TIM1 is free. */
     GPIO_InitTypeDef servo_pin = {0};
     servo_pin.Pin = GPIO_PIN_9;
     servo_pin.Mode = GPIO_MODE_AF_PP;
@@ -191,11 +357,14 @@ bool board_pwm_ready(void) { return pwm_ready; }
 
 bool board_analog_ready(void) { return analog_ready; }
 
+bool board_encoder_ready(void) { return encoder_ready; }
+
 void board_motor_set(int16_t left, int16_t right)
 {
     if (!pwm_ready) return;
     /* Direction pins follow the sign, PWM the magnitude. A zero command leaves
-     * both direction pins low, which is coast, not brake. */
+     * both direction pins low, which is coast, not brake. STBY is owned by
+     * board_motor_enable() so a command alone can never energise the bridge. */
     const uint16_t left_mag = (uint16_t)(left < 0 ? -left : left);
     const uint16_t right_mag = (uint16_t)(right < 0 ? -right : right);
 
@@ -204,32 +373,28 @@ void board_motor_set(int16_t left, int16_t right)
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, right > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, right < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
-    __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_1,
-                          (uint32_t)left_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u);
-    __HAL_TIM_SET_COMPARE(&motor_pwm, TIM_CHANNEL_3,
-                          (uint32_t)right_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u);
-    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, (left != 0 || right != 0) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    motor_pwm.Instance->CCR1 = (uint32_t)left_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u;
+    motor_pwm.Instance->CCR3 = (uint32_t)right_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u;
 }
 
 void board_servo_set(uint16_t pulse_us)
 {
     if (!pwm_ready) return;
-    __HAL_TIM_SET_COMPARE(&servo_pwm, TIM_CHANNEL_1, pulse_us);
+    if (pulse_us < BOARD_SERVO_MIN_US) pulse_us = BOARD_SERVO_MIN_US;
+    if (pulse_us > BOARD_SERVO_MAX_US) pulse_us = BOARD_SERVO_MAX_US;
+    servo_pwm.Instance->CCR1 = pulse_us;
 }
 
 /* ------------------------------------------------------------------- power */
 
-/* Relay sequencing, V2.0 §5.2: closing K2 -> 100 ms -> K1; opening the other
- * way round. Runs from the 5 ms control task, never blocks. */
-static struct {
-    bool requested;
-    unsigned stage;          /* 0 = all off, 1 = K2 closed, 2 = K1 closed */
-    uint32_t stamp;
-} power_seq;
-
 bool board_power_ready(void)
 {
     return power_seq.stage == 2u;
+}
+
+bool board_power_closed(void)
+{
+    return power_seq.stage != 0u;
 }
 
 bool board_power_set(bool enable)
@@ -288,16 +453,125 @@ static void safety_inputs_init(void)
 
 bool board_relay_state(unsigned relay, bool *closed)
 {
-    (void)relay;
-    (void)closed;
-    /* Contact feedback is not wired yet (FEATURE_RELAY_FEEDBACK = 0). */
+    if (closed == NULL || !analog_ready) return false;
+    Reading mv;
+    bool ok;
+    if (relay == 0u) {
+        ok = board_analog_k1(&mv);
+        if (ok) {
+            static bool latched;
+            if (latched) latched = mv.value > BOARD_K1_OFF_MV;
+            else latched = mv.value > BOARD_K1_ON_MV;
+            *closed = latched;
+            return true;
+        }
+    } else if (relay == 1u) {
+        ok = board_analog_k2(&mv);
+        if (ok) {
+            static bool latched;
+            if (latched) latched = mv.value > BOARD_K2_OFF_MV;
+            else latched = mv.value > BOARD_K2_ON_MV;
+            *closed = latched;
+            return true;
+        }
+    }
     return false;
 }
 
-/* ------------------------------------------------------------------ analog */
+/* ----------------------------------------------------------------- encoders */
+
+static void encoder_pin(uint16_t pin, uint32_t alternate)
+{
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = pin;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    /* The hall outputs idle high through their 5V pull-ups; the internal
+     * pull-up keeps the input defined when a motor is unplugged. PB4..PB7 are
+     * 5V tolerant (FT) pins, which is why V3.0 put the encoders there. */
+    gpio.Pull = GPIO_PULLUP;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    gpio.Alternate = alternate;
+    HAL_GPIO_Init(GPIOB, &gpio);
+}
+
+static bool encoder_start(TIM_HandleTypeDef *timer, TIM_TypeDef *instance, bool left)
+{
+    __HAL_RCC_TIM3_CLK_ENABLE();
+    __HAL_RCC_TIM4_CLK_ENABLE();
+
+    timer->Instance = instance;
+    timer->Init.Prescaler = 0u;
+    timer->Init.CounterMode = TIM_COUNTERMODE_UP;
+    timer->Init.Period = 0xFFFFu;
+    timer->Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+    timer->Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+    timer->Init.RepetitionCounter = 0u;
+
+    TIM_Encoder_InitTypeDef enc = {0};
+    enc.EncoderMode = TIM_ENCODERMODE_TI12;
+    enc.IC1Polarity = TIM_ICPOLARITY_RISING;
+    enc.IC1Selection = TIM_ICSELECTION_DIRECTTI;
+    enc.IC1Prescaler = TIM_ICPSC_DIV1;
+    enc.IC1Filter = 4u;              /* ~4 us of noise rejection at 240 MHz */
+    enc.IC2Polarity = TIM_ICPOLARITY_RISING;
+    enc.IC2Selection = TIM_ICSELECTION_DIRECTTI;
+    enc.IC2Prescaler = TIM_ICPSC_DIV1;
+    enc.IC2Filter = 4u;
+
+    if (HAL_TIM_Encoder_Init(timer, &enc) != HAL_OK) return false;
+    (void)left;
+    if (HAL_TIM_Encoder_Start(timer, TIM_CHANNEL_ALL) != HAL_OK) return false;
+    timer->Instance->CNT = 0u;
+    return true;
+}
+
+bool board_encoder_init(void)
+{
+#if CHEN_FEATURE_ENCODER
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    encoder_pin(GPIO_PIN_4, GPIO_AF2_TIM3);   /* E1A, NJTRST released (SWD only) */
+    encoder_pin(GPIO_PIN_5, GPIO_AF2_TIM3);   /* E1B */
+    encoder_pin(GPIO_PIN_6, GPIO_AF2_TIM4);   /* E2A */
+    encoder_pin(GPIO_PIN_7, GPIO_AF2_TIM4);   /* E2B */
+
+    const bool left = encoder_start(&enc_left, TIM3, true);
+    const bool right = encoder_start(&enc_right, TIM4, false);
+    encoder_ready = left && right;
+    return encoder_ready;
+#else
+    encoder_ready = false;
+    return false;
+#endif
+}
+
+static int32_t encoder_total[2];
+
+int16_t board_encoder_delta(unsigned wheel)
+{
+    if (!encoder_ready || wheel > 1u) return 0;
+    TIM_TypeDef *instance = wheel == 0u ? TIM3 : TIM4;
+    const int16_t delta = (int16_t)(uint16_t)instance->CNT;
+    instance->CNT = 0u;
+    encoder_total[wheel] += delta;
+    return delta;
+}
+
+int32_t board_encoder_total(unsigned wheel)
+{
+    return wheel > 1u ? 0 : encoder_total[wheel];
+}
+
+void board_encoder_reset_total(void)
+{
+    encoder_total[0] = 0;
+    encoder_total[1] = 0;
+}
+
+/* ------------------------------------------------------------------- analog */
 
 bool board_analog_init(void)
 {
+#if CHEN_FEATURE_BATTERY_ADC
     __HAL_RCC_ADC12_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
     __HAL_RCC_GPIOC_CLK_ENABLE();
@@ -317,63 +591,58 @@ bool board_analog_init(void)
     GPIO_InitTypeDef pin = {0};
     pin.Mode = GPIO_MODE_ANALOG;
     pin.Pull = GPIO_NOPULL;
-    pin.Pin = GPIO_PIN_4 | GPIO_PIN_6;   /* PC4 battery, PA6 e-stop contact */
+    pin.Pin = GPIO_PIN_4 | GPIO_PIN_6 | GPIO_PIN_5;   /* PA4 K1, PA6 K2, PA5 key */
     HAL_GPIO_Init(GPIOA, &pin);
-    pin.Pin = GPIO_PIN_4;
+    pin.Pin = GPIO_PIN_4;                             /* PC4 bus */
     HAL_GPIO_Init(GPIOC, &pin);
-    /* The five-way ladder is only a resistor network: if the module's 100K
-     * pull-up is missing (J13 pin 10 not making contact) the pin floats and the
-     * converter reads noise. The internal pull-up keeps the input defined and
-     * still allows the ladder to divide it down. */
-    pin.Pin = GPIO_PIN_5;                /* PA5 five-way ladder, external 100K pull-up */
-    HAL_GPIO_Init(GPIOA, &pin);
 
     analog_adc.Instance = ADC1;
     analog_adc.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV8;
     analog_adc.Init.Resolution = ADC_RESOLUTION_12B;
-    /* One channel per conversion, EOC per conversion. Scanning three ranks and
-     * polling with ADC_EOC_SEQ_CONV only ever produced the last rank and then
-     * timed out, which killed the five-way keys entirely. */
-    /* Fixed three-rank sequence programmed once at init. The channel must not
-     * be switched at run time: re-configuring a rank while the converter is
-     * enabled left the ADC converting the previous channel, which made the key
-     * ladder read the battery pin (a constant ~0.2 V). */
+    /* Fixed rank sequence programmed once at init. The channel must not be
+     * switched at run time: re-configuring a rank while the converter is
+     * enabled left the ADC converting the previous channel.
+     * Rank order: bus, K1, K2, key ladder. */
     analog_adc.Init.ScanConvMode = ADC_SCAN_ENABLE;
     analog_adc.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
-    analog_adc.Init.NbrOfConversion = 3u;
+    analog_adc.Init.NbrOfConversion = BOARD_ADC_RANKS;
     analog_adc.Init.ExternalTrigConv = ADC_SOFTWARE_START;
     analog_adc.Init.ConversionDataManagement = ADC_CONVERSIONDATA_DR;
     analog_adc.Init.Overrun = ADC_OVR_DATA_PRESERVED;
     if (HAL_ADC_Init(&analog_adc) != HAL_OK) return false;
 
-    /* A default rank keeps the ADC in a valid state; every read reconfigures
-     * the channel it needs. */
     ADC_ChannelConfTypeDef ch = {0};
     ch.SamplingTime = ADC_SAMPLETIME_32CYCLES_5;
     ch.SingleDiff = ADC_SINGLE_ENDED;
     ch.OffsetNumber = ADC_OFFSET_NONE;
     /* HAL passes Channel straight to LL, which decodes bits 26..30. A plain
-     * decimal (4/3/19) decodes to channel 0, so all three ranks silently
-     * converted PA0_C and every reading was the same floating ~0.2 V. */
+     * decimal (4/3/19) decodes to channel 0, so every rank silently converted
+     * the same floating pin. */
     ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_VBAT_ADC_CHANNEL);
     ch.Rank = ADC_REGULAR_RANK_1;
     if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
-    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_ESTOP_ADC_CHANNEL);
+    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_K1_ADC_CHANNEL);
     ch.Rank = ADC_REGULAR_RANK_2;
     if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
-    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_KEY_ADC_CHANNEL);
+    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_K2_ADC_CHANNEL);
     ch.Rank = ADC_REGULAR_RANK_3;
+    if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
+    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_KEY_ADC_CHANNEL);
+    ch.Rank = ADC_REGULAR_RANK_4;
     if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
 
     analog_ready = HAL_ADCEx_Calibration_Start(&analog_adc, ADC_CALIB_OFFSET,
                                                 ADC_SINGLE_ENDED) == HAL_OK;
     return analog_ready;
+#else
+    analog_ready = false;
+    return false;
+#endif
 }
 
-/* One scan of the fixed three-rank sequence: battery, e-stop contact, key
- * ladder (ranks 1..3, programmed once in board_analog_init). The results are
- * cached so the three getters share one conversion set per control tick. */
-static uint16_t analog_cache[3];
+/* One scan of the fixed rank sequence; results cached so the getters share one
+ * conversion set per control tick. */
+static uint16_t analog_cache[BOARD_ADC_RANKS];
 static bool analog_cache_ok;
 
 void board_analog_refresh(void)
@@ -388,7 +657,7 @@ void board_analog_refresh(void)
     if (started != HAL_OK) return;
 
     bool ok = true;
-    for (unsigned i = 0; i < 3u; ++i) {
+    for (unsigned i = 0; i < BOARD_ADC_RANKS; ++i) {
         if (HAL_ADC_PollForConversion(&analog_adc, 2u) != HAL_OK) { ok = false; break; }
         analog_cache[i] = (uint16_t)HAL_ADC_GetValue(&analog_adc);
     }
@@ -399,33 +668,143 @@ void board_analog_refresh(void)
 bool board_analog_key(uint16_t *raw_counts)
 {
     if (raw_counts == NULL || !analog_cache_ok) return false;
-    *raw_counts = analog_cache[2];   /* raw 12-bit counts, official thresholds */
+    *raw_counts = analog_cache[3];   /* raw 12-bit counts, official thresholds */
     return true;
 }
 
-bool board_analog_battery(Reading *out)
-{
-    if (out == NULL) return false;
-    if (!CHEN_FEATURE_BATTERY_ADC || !analog_cache_ok) {
-        *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
-        return false;
-    }
-    *out = (Reading){BOARD_VBAT_MV(analog_cache[0]), HAL_GetTick(), DATA_UNCALIBRATED,
-                     analog_cache[0] != 0u};
-    return true;
-}
+/* Per channel calibration: millivolts = raw * gain_milli / 1000 + offset_mv.
+ * Rank order matches the ADC sequence: 0 bus, 1 K1, 2 K2. */
+typedef struct {
+    int32_t gain_milli;
+    int32_t offset_mv;
+    int32_t nominal_gain;
+    bool calibrated;
+} AnalogCal;
 
-bool board_analog_estop(Reading *out)
+static AnalogCal analog_cal[3] = {
+    {BOARD_ADC_GAIN_MILLI, 0, BOARD_ADC_GAIN_MILLI, false},
+    {BOARD_ADC_GAIN_MILLI, 0, BOARD_ADC_GAIN_MILLI, false},
+    {BOARD_ADC_GAIN_MILLI, 0, BOARD_ADC_GAIN_MILLI, false},
+};
+
+static bool analog_reading(unsigned rank, Reading *out)
 {
     if (out == NULL) return false;
     if (!analog_cache_ok) {
         *out = (Reading){0, HAL_GetTick(), DATA_INVALID, false};
         return false;
     }
-    /* The contact divider is not documented yet, so report the pin voltage and
-     * keep the uncalibrated tag. */
-    *out = (Reading){(int32_t)(((uint32_t)analog_cache[1] * BOARD_KEY_ADC_VREF_MV) /
-                               BOARD_KEY_ADC_FULL_SCALE),
-                     HAL_GetTick(), DATA_UNCALIBRATED, true};
+    const int32_t mv =
+        (int32_t)(((int32_t)analog_cache[rank] * analog_cal[rank].gain_milli) / 1000) +
+        analog_cal[rank].offset_mv;
+    *out = (Reading){mv, HAL_GetTick(),
+                     analog_cal[rank].calibrated ? DATA_MEASURED : DATA_UNCALIBRATED,
+                     true};
     return true;
 }
+
+bool board_analog_set_cal(unsigned channel, int32_t gain_milli, int32_t offset_mv)
+{
+    if (channel > 2u) return false;
+    if (gain_milli < 1000 || gain_milli > 30000) return false;
+    if (offset_mv < -5000 || offset_mv > 5000) return false;
+    analog_cal[channel].gain_milli = gain_milli;
+    analog_cal[channel].offset_mv = offset_mv;
+    /* A value that moved away from the divider default is a calibration the
+     * operator performed; keep reporting it as measured from then on. */
+    analog_cal[channel].calibrated =
+        gain_milli != analog_cal[channel].nominal_gain ||
+        offset_mv != 0;
+    return true;
+}
+
+bool board_analog_battery(Reading *out)
+{
+    if (!CHEN_FEATURE_BATTERY_ADC) {
+        if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
+        return false;
+    }
+    return analog_reading(0u, out);
+}
+
+bool board_analog_k1(Reading *out)
+{
+    if (!CHEN_FEATURE_RELAY_FEEDBACK) {
+        if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
+        return false;
+    }
+    return analog_reading(1u, out);
+}
+
+bool board_analog_k2(Reading *out)
+{
+    if (!CHEN_FEATURE_RELAY_FEEDBACK) {
+        if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
+        return false;
+    }
+    return analog_reading(2u, out);
+}
+
+/* ---------------------------------------------------------------- watchdog */
+
+void board_iwdg_start(uint32_t timeout_ms)
+{
+    if (timeout_ms == 0u) timeout_ms = 1u;
+    if (timeout_ms > 4095u) timeout_ms = 4095u;
+
+    /* The IWDG runs from the LSI. On the H7 the oscillator is not started for
+     * us, so enable it and wait for the ready flag with a bounded loop. */
+    RCC->CSR |= RCC_CSR_LSION;
+    uint32_t guard = 100000u;
+    while ((RCC->CSR & RCC_CSR_LSIRDY) == 0u) {
+        if (--guard == 0u) { iwdg_running = false; return; }
+    }
+
+    /* LSI ~32 kHz, /32 prescaler -> 1 kHz -> 1 ms per reload tick. */
+    IWDG1->KR = 0x5555u;         /* unlock PR/RLR */
+    IWDG1->PR = 3u;              /* /32 */
+    IWDG1->RLR = timeout_ms;
+    guard = 100000u;
+    while ((IWDG1->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) {
+        if (--guard == 0u) break;    /* the counter still starts below */
+    }
+    IWDG1->KR = 0xAAAAu;         /* load the counter */
+    IWDG1->KR = 0xCCCCu;         /* start; cannot be stopped from software */
+    iwdg_running = true;
+}
+
+void board_iwdg_feed(void)
+{
+    if (iwdg_running) IWDG1->KR = 0xAAAAu;
+}
+
+bool board_iwdg_running(void) { return iwdg_running; }
+
+static uint32_t iwdg_hold_start;
+static uint32_t iwdg_hold_max;
+
+void board_iwdg_hold(uint32_t max_ms)
+{
+    if (max_ms == 0u) {
+        iwdg_hold_max = 0u;
+        return;
+    }
+    iwdg_hold_start = HAL_GetTick();
+    iwdg_hold_max = max_ms;
+}
+
+bool board_iwdg_held(void)
+{
+    if (iwdg_hold_max == 0u) return false;
+    if (HAL_GetTick() - iwdg_hold_start >= iwdg_hold_max) {
+        iwdg_hold_max = 0u;    /* expired: stop feeding and let the IWDG fire */
+        return false;
+    }
+    return true;
+}
+
+void board_iwdg_tick(void)
+{
+    if (board_iwdg_held()) board_iwdg_feed();
+}
+

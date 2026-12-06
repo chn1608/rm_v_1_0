@@ -1,20 +1,94 @@
-> **当前进度（2026-11-28）**：工程状态以 `chen_bot_v_1_0/docs/CURRENT_STATE.md` 为准。
-> 本文若与它冲突（引脚、构建统计、链路状态），以 CURRENT_STATE 为准。
+# 软件架构 V1.5.0
 
-# 软件架构
+## 1. 分层
 
-```mermaid
-flowchart LR
-    PC["PC 调试端"] --> UART["USART1"]
-    BLE["Android 或模拟传输"] --> BS["BLE UART"]
-    UART --> P["协议解析与调试服务"]
-    BS --> P
-    LCD["本地人机交互"] --> P
-    P --> A["控制权与安全状态机"]
-    A --> D["设备接口"]
-    D --> S["SIM 模拟设备"]
-    D --> H["MC02 HAL BSP"]
+```
+APP         app.c          任务创建、请求环/应答环、控制步、快照发布
+Control     safety.c       安全状态机（唯一权威）
+            chassis.c      斜坡/换向/堵转守卫
+            servo_ctrl.c   角度→脉宽映射、速率限制
+            speed_loop.c   轮速闭环（默认关闭，无有效测速则退化为开环）
+            pid.c          整数 PID
+Service     protocol.c     帧编解码、CRC、解析器
+            snapshot.c     状态快照与线编码
+            param_store.c  参数记录编解码 + Flash 追加写入
+            faults.c       故障位名称
+Debug       debug_service.c 只读应答 + 状态变更应用（权限矩阵）
+Config      version.h / features.h / profile.h / board_config.h / params.c
+Device      devices.h      设备函数表（motor/servo/power/voltage/speed/relay…）
+            Real/          真实设备适配（调用 BSP）
+            Mock/          SIM 用模拟设备
+            keys.c         五向键窗口与消抖（纯逻辑）
+BSP         board.c        时钟、PWM、ADC、编码器、继电器时序、IWDG、备份寄存器
+            uart_link.c    两路 UART 中断环形缓冲 + 发送队列
+            lcd.c/panel    ST7789V2 SPI 面板
+            timebase.c     HAL 时基 = TIM6
+            layout.sct     代码限于扇区 0–6，扇区 7 留参数
+HMI         hmi.c/hmi_font.h 页面、局部刷新、文本目录
 ```
 
-线协议与 GPIO 分离。每路传输分别持有解析器。设备入口使用统一对象与明确返回值。电机、舵机、动力、显示、按键、电压、电流、编码器和位置反馈有类型独立的函数接口。
-首版安全状态由周期任务独占。下一阶段将串口解析和遥测放入低优先级工作，并以单槽最新指令和一致状态快照跨任务交换。无授权或必要输入不可用时输出保持禁止。真实硬件配置不链接模拟驱动。
+规则：`APP/Control/Service/Debug/Device` 不出现 HAL 头文件；只有 `BSP` 碰寄存器。
+`Service/param_store.c` 的 Flash 部分用 `#if defined(STM32H723xx)` 隔离，主机测试只编解码记录。
+
+## 2. 任务与所有权
+
+| 任务 | 周期 | 优先级 | 栈（字） | 职责 |
+|---|---:|---:|---:|---|
+| control | 5 ms | 5 | 512 | 采集、安全步、请求应用、输出、快照、喂狗判定 |
+| comm | 5 ms | 4 | 512 | 两路 UART 收帧、只读应答、应答发送 |
+| telemetry | 50 ms | 2 | 384 | PC 周期状态帧 |
+| hmi | 20 ms | 1 | 1024 | 按键事件消费、本地操作、局部刷新 |
+| diag | 1000 ms | 1 | 384 | 栈高水位、启动计数归档 |
+
+**唯一所有者**：只有 control 任务写 `Safety`、执行器输出与 `Snapshot`。
+comm 与 hmi 只能投递请求（`CHEN_REQUEST_RING`，SPSC + 临界区），control 逐条应用并回填应答环。
+
+数据流：
+
+```
+BLE/PC 帧 → comm 解析 → 只读? ─是→ debug_inline → 应答环 → 发送
+                        └否→ 请求环 → control: debug_apply(真实 SafetyInputs) → 应答环
+LCD 按键 → control 消抖 → 事件环 → hmi 任务 → 请求环 → control（同一条权限路径）
+```
+
+## 3. 安全状态机
+
+```
+BOOT → SELF_TEST → STANDBY ⇄ {LOCAL_ACTIVE, REMOTE_ACTIVE}
+                      └→ FAULT / ESTOP（锁存，只能由 PE3 清除）
+```
+
+- ARM 前置：状态 STANDBY、硬故障为 0、互锁有效、急停未触发、
+  RUN 配置下母线有效且在窗口内、**再使能确认未过期**、远程还需 BLE 帧新鲜。
+- 每次 ARM 递增 `session`，软故障位清零，再使能确认被消费。
+- `want_power` = 已 ARM 或仍有受监督的远程会话（`link_watch`）：短断链不掉电，10 s 才断。
+- 急停、互锁、电压越界、设备失败、看门狗复位都是硬故障 → 断电 + 需再使能。
+
+## 4. 动力与执行时序
+
+```
+ARM → want_power → board_power_set(true)
+      K2 吸合 → 100 ms → K1 吸合 → power_ready
+      舵机在动力就绪前保持 1500 µs，之后按指令斜坡到目标
+      STBY 仅在 (已 ARM ∧ power_ready) 时拉高
+断电：K1 断 → 100 ms → K2 断（board_power_set(false) 逐 tick 推进）
+```
+
+## 5. 参数与持久化
+
+- 26 个参数，分运行/安全/标定三类；安全与标定类必须停机且具备维护权限才能改。
+- ADC 采用"毫伏/计数 ×1000"的整数增益 + 偏移，两点标定后 `Reading.source` 从
+  `uncalibrated` 变为 `measured`。
+- Flash 扇区 7（`0x080E0000`）按 128 字节记录追加，最多 1024 条；启动时扫描最后一条有效记录，
+  扇区满或全无效时在启动阶段（调度器与看门狗启动之前）擦除整理。
+
+## 6. 关键设计决策
+
+| 决策 | 取舍 |
+|---|---|
+| 不用 DMA 收串口 | 115200 下一字节一中断足够，且避免 D-Cache 一致性进入安全路径 |
+| HAL 时基用 TIM6 | TIM1 被舵机占用、TIM2 保留给未来 CAN 节拍 |
+| 参数追加写而非擦除写 | 128 KB 扇区擦除会阻塞 1–2 s，远超 500 ms 看门狗 |
+| 状态载荷扩展而非改帧格式 | 三端解码成本低，回滚兼容 |
+| 软/硬故障分离 | 200 ms 抖动不该强迫现场按按钮；断链/急停必须 |
+| 速度环默认关闭 | 轮径与最高转速未实测，猜出来的闭环比开环更糟 |

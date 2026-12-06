@@ -26,6 +26,7 @@ public final class Protocol {
     public static final int MSG_HEALTH = 0x0A;
     public static final int MSG_VERSION = 0x0B;
     public static final int MSG_FAULTS = 0x0C;
+    public static final int MSG_PARAM_SAVE = 0x0D;
 
     public static final int MSG_STATUS_REPLY = 0x82;
     public static final int MSG_PARAM_REPLY = 0x83;
@@ -36,7 +37,47 @@ public final class Protocol {
     public static final int MSG_ACK = 0x90;
     public static final int MSG_NAK = 0x91;
 
-    public static final int STATUS_BYTES = 36;
+    /* Status payload layout 2 (V1.5.0) is 48 bytes. A firmware that still sends
+     * the 36 byte layout 1 must decode, so only the fields past byte 35 are
+     * "unknown" in that case. */
+    public static final int STATUS_BYTES = 48;
+    public static final int STATUS_BYTES_V1 = 36;
+
+    /* Status flags (byte 3). */
+    public static final int FLAG_MOTION = 0x01;
+    public static final int FLAG_BATTERY = 0x02;
+    public static final int FLAG_CURRENT = 0x04;
+    public static final int FLAG_POWER = 0x08;
+    public static final int FLAG_BLE = 0x10;
+    public static final int FLAG_PC = 0x20;
+    public static final int FLAG_K1 = 0x40;
+    public static final int FLAG_K2 = 0x80;
+
+    /* Status flags 2 (byte 46, layout 2 only). */
+    public static final int FLAG2_ESTOP = 0x01;
+    public static final int FLAG2_REENABLE = 0x02;
+    public static final int FLAG2_ENCODER = 0x04;
+    public static final int FLAG2_LINK_DEGRADED = 0x08;
+    public static final int FLAG2_LINK_LOST = 0x10;
+    public static final int FLAG2_IWDG = 0x20;
+    public static final int FLAG2_SPEED_LOOP = 0x40;
+    public static final int FLAG2_NVM = 0x80;
+
+    /* NAK reason codes (docs/PROTOCOL.md). */
+    public static final int ACK_OK = 0;
+    public static final int ACK_DENIED = 1;
+    public static final int ACK_RANGE = 2;
+    public static final int ACK_UNKNOWN = 3;
+    public static final int ACK_LENGTH = 4;
+    public static final int ACK_NOT_ARMED = 5;
+    public static final int ACK_STATE = 6;
+    public static final int ACK_REENABLE = 7;
+
+    /* Fault bits. */
+    public static final int FAULT_ESTOP = 1 << 5;
+    public static final int FAULT_LINK = 1 << 2;
+    public static final int FAULT_TIMEOUT = 1 << 3;
+    public static final int FAULT_STALL = 1 << 11;
 
     private Protocol() {
     }

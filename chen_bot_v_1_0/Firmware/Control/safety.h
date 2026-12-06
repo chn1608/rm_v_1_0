@@ -4,14 +4,21 @@
 #include <stdint.h>
 #include "faults.h"
 
-/* Control authority and safety state machine.
+/* Control authority and safety state machine, V1.5.0.
  *
  *   BOOT -> SELF_TEST -> STANDBY <-> {LOCAL_ACTIVE, REMOTE_ACTIVE}
  *                            \-> FAULT / ESTOP (latched)
  *
- * Only one owner may drive motion at a time. Ownership is granted explicitly by
- * safety_arm() and dropped on every stop, fault, timeout and profile change; a
- * new session id is issued each time so stale packets cannot be replayed.
+ * Rules that the rest of the firmware relies on:
+ *   - only one owner may drive motion at a time, granted only by safety_arm()
+ *   - arming needs a fresh physical re-enable after boot, any hard fault, an
+ *     e-stop, an explicit stop or a link loss (V3.0 §6.6 "再使能纪律")
+ *   - a link loss degrades in two stages (V3.0 §6.7): motion stops at 500 ms
+ *     but the relays stay closed; at 10 s the power is cut and the fault latches
+ *   - soft faults (command timeout, stall, encoder) disarm but keep power and
+ *     are cleared by the next successful arm
+ *   - a new session id is issued on every arm, so replayed frames cannot move
+ *     the robot and a reconnect never resumes an old command
  */
 typedef enum {
     BOOT, SELF_TEST, STANDBY, LOCAL_ACTIVE, REMOTE_ACTIVE, FAULT, ESTOP
@@ -19,11 +26,17 @@ typedef enum {
 
 typedef enum { OWNER_NONE, OWNER_LOCAL, OWNER_BLE, OWNER_PC } Owner;
 
+/* Link supervision stages (V3.0 §6.7). */
+enum { LINK_OK = 0, LINK_DEGRADED = 1, LINK_LOST = 2 };
+
 typedef struct {
-    bool estop;              /* true = emergency stop asserted */
+    bool estop;              /* true = emergency stop asserted (contact open) */
+    bool estop_monitored;    /* false when the contact is not wired (BENCH/SIM) */
     bool interlocks_valid;   /* wiring/interlock chain proven closed */
     bool ble_link;           /* BLE transport considered healthy */
+    bool ble_connected;      /* BLE transport initialised */
     bool power_ok;           /* battery inside the configured window */
+    bool voltage_valid;      /* the bus measurement is believable */
     uint32_t reported_faults;
 } SafetyInputs;
 
@@ -34,25 +47,40 @@ typedef struct {
     uint32_t session;
     uint32_t last_motion_ms;
     uint32_t last_arm_ms;
-    uint32_t last_servo_ms;   /* independent servo validity */
+    uint32_t last_servo_ms;
+    uint32_t reenable_ms;
+    uint32_t link_lost_ms;
     uint16_t seq;
     int16_t left, right;
     uint16_t servo_us;
     bool have_seq;
     bool servo_valid;
     bool motion_permitted;
+    bool reenable_ok;        /* a physical re-enable is valid and unused */
+    bool reenable_required;  /* the next arm needs a new physical re-enable */
+    bool link_watch;         /* a remote session is being supervised */
+    bool want_power;         /* relay request derived from the state */
+    uint8_t link_stage;
     uint32_t arm_count, trip_count;
 } Safety;
 
 void safety_begin(Safety *s);
+/* Faults found before the first tick (watchdog reset, bad parameter block). */
+void safety_note_boot_faults(Safety *s, uint32_t faults);
 void safety_self_test(Safety *s, bool passed);
+/* Physical re-enable (PE3). Clears hard faults, returns to STANDBY and arms the
+ * single-use confirmation window. Refused while the e-stop is asserted. */
+bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now);
 void safety_step(Safety *s, SafetyInputs in, uint32_t now);
 void safety_stop(Safety *s);
+/* Latch a hard fault: power cut, motion disarmed, re-enable required. */
 void safety_trip(Safety *s, uint32_t faults);
-bool safety_clear(Safety *s, SafetyInputs in, bool local_ack);
+/* Latch a soft fault: motion disarmed, power may stay closed. */
+void safety_soft_fault(Safety *s, uint32_t faults);
+bool safety_clear(Safety *s, SafetyInputs in, bool local_ack, uint32_t now);
 
-/* Request control. `local_ack` is the physical confirmation (centre key or a
- * maintenance command) required by the design, never implied by a link. */
+/* Request control. `local_ack` is the physical confirmation (centre key) for a
+ * local owner; a remote owner needs the PE3 confirmation instead. */
 bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_t now);
 void safety_disarm(Safety *s);
 
@@ -66,6 +94,8 @@ bool safety_servo(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
                   uint16_t pulse_us, uint32_t now);
 
 bool safety_active(const Safety *s);
+bool safety_want_power(const Safety *s);
+uint8_t safety_link_stage(const Safety *s);
 const char *safety_state_name(SafetyState state);
 const char *owner_name(Owner owner);
 

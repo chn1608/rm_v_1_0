@@ -77,5 +77,9 @@
   "NO_FAULT": "正常",
   "TASK_ABNORMAL": "异常",
   "AVAILABLE": "可用",
-  "COMMAND_ON": "启用"
+  "COMMAND_ON": "启用",
+  "K1_MV": "K1电压",
+  "K2_MV": "K2电压",
+  "WATCHDOG": "WDG",
+  "RESET_CAUSE": "RST"
 }

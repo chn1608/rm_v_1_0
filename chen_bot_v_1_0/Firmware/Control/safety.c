@@ -1,16 +1,32 @@
 #include "safety.h"
+#include "board_config.h"
 #include "features.h"
 #include "profile.h"
 #include <stddef.h>
 
-static void disarm(Safety *s)
+/* Drop motion authority. `keep_servo` leaves the steering pulse where it is so
+ * a brief link hiccup does not swing the wheels to centre (V3.0 §6.7 item 5);
+ * an explicit stop does reset it. */
+static void disarm_motion(Safety *s, bool keep_servo)
 {
     s->owner = OWNER_NONE;
     s->left = 0;
     s->right = 0;
     s->have_seq = false;
     s->motion_permitted = false;
-    s->servo_us = 0u;
+    if (!keep_servo) {
+        s->servo_us = 0u;
+        s->servo_valid = false;
+    }
+}
+
+static void force_safe(Safety *s)
+{
+    s->want_power = false;
+    s->link_watch = false;
+    /* link_stage is left as it is: it is the diagnostic record of what happened
+     * (OK / degraded / lost) and the next successful arm resets it. */
+    s->reenable_ok = false;
 }
 
 void safety_begin(Safety *s)
@@ -18,15 +34,36 @@ void safety_begin(Safety *s)
     const Safety initial = {.state = BOOT};
     *s = initial;
     s->state = SELF_TEST;
-    s->servo_us = 0u;
+    s->reenable_required = true;
+}
+
+void safety_note_boot_faults(Safety *s, uint32_t faults)
+{
+    if (faults == 0u) return;
+    s->faults |= faults;
+    s->state = FAULT;
+    s->reenable_required = true;
 }
 
 void safety_trip(Safety *s, uint32_t faults)
 {
-    if (faults != 0u) ++s->trip_count;
-    disarm(s);
+    if (faults == 0u) return;
+    ++s->trip_count;
+    disarm_motion(s, false);
     s->faults |= faults;
     s->state = (s->faults & FAULT_ESTOP) != 0u ? ESTOP : FAULT;
+    s->reenable_required = true;
+    force_safe(s);
+}
+
+void safety_soft_fault(Safety *s, uint32_t faults)
+{
+    if (faults == 0u) return;
+    /* Soft faults keep the power stage request untouched: this is what makes a
+     * 200 ms command gap recoverable without a relay cycle. */
+    s->faults |= (faults & (uint32_t)FAULT_SOFT_MASK);
+    disarm_motion(s, true);
+    if (s->state == LOCAL_ACTIVE || s->state == REMOTE_ACTIVE) s->state = STANDBY;
 }
 
 void safety_self_test(Safety *s, bool passed)
@@ -38,38 +75,128 @@ void safety_self_test(Safety *s, bool passed)
 
 void safety_stop(Safety *s)
 {
-    disarm(s);
+    disarm_motion(s, false);
+    /* An explicit stop only leaves an active state; a latched fault stays
+     * visible until the physical re-enable clears it. */
     if (s->state == LOCAL_ACTIVE || s->state == REMOTE_ACTIVE) s->state = STANDBY;
+    /* An operator stop always drops the power stage and asks for a fresh
+     * physical re-enable before the next move. */
+    s->reenable_required = true;
+    force_safe(s);
+}
+
+void safety_disarm(Safety *s)
+{
+    disarm_motion(s, false);
+    safety_stop(s);
+}
+
+bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now)
+{
+    if (s->state == BOOT) return false;
+    if (!estop_ok || !interlocks_ok) return false;
+    /* The physical button is the only way out of a latched fault. It clears the
+     * hard bits, returns to STANDBY and authorises exactly one arming. */
+    s->faults &= ~(uint32_t)FAULT_HARD_MASK;
+    s->state = STANDBY;
+    s->reenable_ok = true;
+    s->reenable_ms = now;
+    s->reenable_required = true;
+    force_safe(s);
+    s->reenable_ok = true;
+    s->reenable_ms = now;
+    return true;
+}
+
+bool safety_clear(Safety *s, SafetyInputs in, bool local_ack, uint32_t now)
+{
+    if (!local_ack) return false;
+    if (in.estop_monitored && in.estop) return false;
+    if (!in.interlocks_valid) return false;
+    if (in.reported_faults != 0u) return false;
+    if (s->state != ESTOP && s->state != FAULT) return false;
+    return safety_reenable(s, true, true, now);
+}
+
+/* Two stage link supervision (V3.0 §6.7). */
+static void link_supervise(Safety *s, SafetyInputs in, uint32_t now)
+{
+    if (!s->link_watch) return;
+
+    if (in.ble_link) {
+        if (s->link_stage != LINK_OK) {
+            /* Recovered: motion stays disarmed, the operator must re-enable and
+             * arm again. Power stays closed so no relay cycle is needed. */
+            s->link_stage = LINK_OK;
+            s->link_lost_ms = 0u;
+            s->reenable_required = true;
+        }
+        return;
+    }
+
+    if (s->link_stage == LINK_OK) {
+        s->link_stage = LINK_DEGRADED;
+        s->link_lost_ms = now;
+        /* Motion stops immediately, power stays closed for the long window. */
+        disarm_motion(s, true);
+        if (s->state == LOCAL_ACTIVE || s->state == REMOTE_ACTIVE) s->state = STANDBY;
+    } else if (s->link_stage == LINK_DEGRADED &&
+               now - s->link_lost_ms >= CHEN_LINK_LOST_MS) {
+        s->link_stage = LINK_LOST;
+        safety_trip(s, FAULT_LINK);
+    }
 }
 
 void safety_step(Safety *s, SafetyInputs in, uint32_t now)
 {
-    uint32_t faults = in.reported_faults;
-    if (in.estop) faults |= FAULT_ESTOP;
-    if (s->owner != OWNER_NONE) {
-        if (!in.interlocks_valid) faults |= FAULT_INTERLOCK;
-        if (!in.power_ok) faults |= FAULT_POWER;
-        if (s->owner == OWNER_BLE && !in.ble_link) faults |= FAULT_LINK;
-        if (now - s->last_motion_ms >= CHEN_MOTION_TIMEOUT_MS) faults |= FAULT_TIMEOUT;
-    /* The servo simply holds its last pulse; expiring it must not raise
-     * a chassis timeout, and must not extend one either. */
-    if (s->servo_valid && now - s->last_servo_ms >= CHEN_SERVO_TIMEOUT_MS) {
-        s->servo_valid = false;
-    }
-    }
-    if (faults != 0u) safety_trip(s, faults);
-}
+    if (s->state == BOOT) return;
 
-bool safety_clear(Safety *s, SafetyInputs in, bool local_ack)
-{
-    if (!local_ack || in.estop || !in.interlocks_valid || in.reported_faults != 0u)
-        return false;
-    if (s->state != ESTOP && s->state != FAULT) return false;
-    /* A clear never re-arms: the machine returns to STANDBY and needs a fresh
-     * arm with a new session id. */
-    s->faults = 0u;
-    s->state = SELF_TEST;
-    return true;
+    /* 1. Emergency stop outranks everything: the hardware already cut the
+     *    coil circuit, software only records it. */
+    if (in.estop_monitored && in.estop) {
+        if ((s->faults & FAULT_ESTOP) == 0u) ++s->trip_count;
+        disarm_motion(s, false);
+        s->faults |= FAULT_ESTOP;
+        s->state = ESTOP;
+        s->reenable_required = true;
+        force_safe(s);
+        return;
+    }
+
+    /* 2. Interlock chain and supply window. */
+    if (!in.interlocks_valid) {
+        safety_trip(s, FAULT_INTERLOCK);
+        return;
+    }
+    if (in.voltage_valid && !in.power_ok) {
+        safety_trip(s, FAULT_POWER);
+        return;
+    }
+    if (in.reported_faults != 0u) safety_trip(s, in.reported_faults);
+
+    /* 3. Link supervision runs even while disarmed so the 10 s cut-off still
+     *    happens after a degradation. */
+    link_supervise(s, in, now);
+
+    /* 4. Command expiry. */
+    if (safety_active(s) &&
+        now - s->last_motion_ms >= (uint32_t)CHEN_MOTION_TIMEOUT_MS) {
+        safety_soft_fault(s, FAULT_TIMEOUT);
+    }
+    if (s->servo_valid && now - s->last_servo_ms >= (uint32_t)CHEN_SERVO_TIMEOUT_MS) {
+        s->servo_valid = false;    /* hold the last pulse, never a chassis fault */
+    }
+
+    /* 5. The single-use re-enable confirmation lapses if it is not used. */
+    if (s->reenable_ok && now - s->reenable_ms > (uint32_t)CHEN_REENABLE_WINDOW_MS) {
+        s->reenable_ok = false;
+    }
+
+    /* 6. Power policy: on while armed, and kept on for as long as a remote
+     *    session is being supervised so a 200 ms command gap or a short link
+     *    loss does not cost a relay cycle (V3.0 §6.7). An explicit stop, a hard
+     *    fault or the 10 s link cut-off clears link_watch and opens the relays. */
+    s->want_power = safety_active(s) || s->link_watch;
 }
 
 bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_t now)
@@ -78,17 +205,27 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
 #if !CHEN_REAL_OUTPUTS
     /* Actuation is compiled out for this profile: arming is impossible by
      * construction, not merely refused at run time. */
-    (void)in;
     (void)owner;
     (void)local_ack;
-    (void)now;
     return false;
 #else
-    if (s->state != STANDBY || !local_ack || !in.interlocks_valid || !in.power_ok) return false;
-    if (owner != OWNER_LOCAL && owner != OWNER_BLE) return false;
+    if (s->state != STANDBY) return false;
+    if (!in.interlocks_valid) return false;
+    if (in.reported_faults != 0u) return false;
+    if (in.estop_monitored && in.estop) return false;
+    if ((s->faults & (uint32_t)FAULT_HARD_MASK) != 0u) return false;
+#if CHEN_PROFILE == CHEN_RUN
+    /* The vehicle build refuses to arm on an unknown supply: a missing ADC
+     * reading is not the same as a good one. */
+    if (!in.voltage_valid || !in.power_ok) return false;
+#endif
+    if (s->reenable_required && !s->reenable_ok) return false;
+    if (owner == OWNER_LOCAL && !local_ack) return false;
     if (owner == OWNER_BLE && !in.ble_link) return false;
+    if (owner != OWNER_LOCAL && owner != OWNER_BLE) return false;
     if (s->session == UINT32_MAX) return false;
 
+    s->faults &= ~(uint32_t)FAULT_SOFT_MASK;
     ++s->session;
     s->owner = owner;
     s->state = owner == OWNER_LOCAL ? LOCAL_ACTIVE : REMOTE_ACTIVE;
@@ -96,15 +233,15 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     s->last_arm_ms = now;
     s->have_seq = false;
     s->motion_permitted = true;
+    s->reenable_ok = false;          /* single use */
+    s->reenable_required = false;
+    s->link_watch = owner == OWNER_BLE;
+    s->link_stage = LINK_OK;
+    s->link_lost_ms = 0u;
+    s->want_power = true;
     ++s->arm_count;
     return true;
 #endif
-}
-
-void safety_disarm(Safety *s)
-{
-    safety_stop(s);
-    s->servo_us = 0u;
 }
 
 static bool authority_ok(const Safety *s, Owner owner, uint32_t session)
@@ -138,7 +275,7 @@ bool safety_servo(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
 {
     safety_step(s, in, now);
     if (!authority_ok(s, owner, session)) return false;
-    if (pulse_us < 400u || pulse_us > 2600u) return false;
+    if (pulse_us < BOARD_SERVO_MIN_US || pulse_us > BOARD_SERVO_MAX_US) return false;
     s->servo_us = pulse_us;
     s->last_servo_ms = now;   /* NOT last_motion_ms: steering is not a heartbeat */
     s->servo_valid = true;
@@ -148,6 +285,16 @@ bool safety_servo(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
 bool safety_active(const Safety *s)
 {
     return s->state == LOCAL_ACTIVE || s->state == REMOTE_ACTIVE;
+}
+
+bool safety_want_power(const Safety *s)
+{
+    return s->want_power;
+}
+
+uint8_t safety_link_stage(const Safety *s)
+{
+    return s->link_stage;
 }
 
 const char *safety_state_name(SafetyState state)

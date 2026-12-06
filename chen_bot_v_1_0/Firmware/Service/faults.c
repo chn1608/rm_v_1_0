@@ -17,6 +17,10 @@ static const struct {
     {FAULT_COMM, "comm"},
     {FAULT_WATCHDOG, "watchdog"},
     {FAULT_OVERRUN, "overrun"},
+    {FAULT_STALL, "stall"},
+    {FAULT_ENCODER, "encoder"},
+    {FAULT_RELAY, "relay"},
+    {FAULT_NVM, "nvm"},
 };
 
 const char *fault_name(uint32_t bit)

@@ -82,6 +82,8 @@ static const Row faults[] = {
     {HMI_BUS_MV, T_BUS_MV, FMT_VOLT},
     {HMI_CURRENT_MA, T_CURRENT, FMT_AMP},
     {HMI_RELAY_FEEDBACK, T_RELAY_FEEDBACK, FMT_RELAY},
+    {HMI_K1_MV, T_K1_MV, FMT_VOLT},
+    {HMI_K2_MV, T_K2_MV, FMT_VOLT},
     {HMI_FAULT_CODE, T_FAULT_CODE, FMT_FAULT},
     {HMI_SYSTEM_ERROR, T_SYSTEM_ERROR, FMT_FAULT}
 };
@@ -93,7 +95,9 @@ static const Row settings[] = {
     {HMI_PARAM_SAVE, T_PARAM_SAVE, FMT_AVAILABLE},
     {HMI_VERSION, T_VERSION, FMT_VERSION},
     {HMI_UPTIME_S, T_UPTIME, FMT_SECONDS},
-    {HMI_TASK_HEALTH, T_TASK_HEALTH, FMT_HEALTH}
+    {HMI_TASK_HEALTH, T_TASK_HEALTH, FMT_HEALTH},
+    {HMI_WATCHDOG, T_WATCHDOG, FMT_HEALTH},
+    {HMI_RESET_CAUSE, T_RESET_CAUSE, FMT_FAULT}
 };
 
 #define PAGE(title, rows) {title, rows, (uint8_t)(sizeof(rows) / sizeof((rows)[0]))}
@@ -239,8 +243,9 @@ static const char *format_value(Format format, HmiValue reading, char *buffer, u
     case FMT_SECONDS: (void)snprintf(buffer, size, "%lu s", (unsigned long)(uint32_t)v); break;
     case FMT_COUNT: (void)snprintf(buffer, size, "%lu", (unsigned long)(uint32_t)v); break;
     case FMT_VERSION:
-        if (v < 0 || v > 99999) return NULL;
-        (void)snprintf(buffer, size, "V%ld.%ld", (long)(v / 100), (long)(v % 100));
+        if (v < 0 || v > 999999) return NULL;
+        (void)snprintf(buffer, size, "V%ld.%ld.%ld", (long)(v / 10000),
+                       (long)((v / 100) % 100), (long)(v % 100));
         break;
     case FMT_FAULT:
         if (v == 0) return T_NO_FAULT;

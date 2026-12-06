@@ -1,19 +1,9 @@
 #include "debug_service.h"
-#include "version.h"
 #include "features.h"
+#include "param_store.h"
 #include "profile.h"
+#include "version.h"
 #include <string.h>
-
-/* ACK/NAK reason codes, shared with the PC and Android clients. */
-enum {
-    ACK_OK = 0,
-    ACK_DENIED = 1,
-    ACK_RANGE = 2,
-    ACK_UNKNOWN = 3,
-    ACK_LENGTH = 4,
-    ACK_NOT_ARMED = 5,
-    ACK_STATE = 6
-};
 
 static void ack(Frame *reply, uint16_t sequence, uint8_t code, uint32_t detail)
 {
@@ -46,6 +36,23 @@ static bool may_control(Owner source)
     return source == OWNER_BLE || source == OWNER_LOCAL;
 }
 
+bool debug_is_inline(uint8_t type)
+{
+    switch (type) {
+    case MSG_PING:
+    case MSG_STATUS:
+    case MSG_HEALTH:
+    case MSG_VERSION:
+    case MSG_FAULTS:
+    case MSG_PARAM_GET:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* ------------------------------------------------------------------ inline */
+
 static void handle_status(DebugService *svc, const Frame *req, Frame *reply)
 {
     memset(reply, 0, sizeof(*reply));
@@ -62,8 +69,6 @@ static void handle_health(DebugService *svc, const Frame *req, Frame *reply)
     reply->sequence = req->sequence;
     reply->length = (uint8_t)SNAPSHOT_HEALTH_BYTES;
     snapshot_encode_health(svc->snapshot, reply->payload);
-    /* Spare byte: physical module state for diagnostics (bit0 LINK, bit1 STA). */
-    reply->payload[15] = svc->snapshot->ble_pins;
 }
 
 static void handle_version(DebugService *svc, const Frame *req, Frame *reply)
@@ -71,13 +76,19 @@ static void handle_version(DebugService *svc, const Frame *req, Frame *reply)
     memset(reply, 0, sizeof(*reply));
     reply->type = MSG_VERSION_REPLY;
     reply->sequence = req->sequence;
-    reply->length = 9u;
+    reply->length = 12u;
     reply->payload[0] = svc->version_major;
     reply->payload[1] = svc->version_minor;
     reply->payload[2] = svc->version_patch;
     reply->payload[3] = (uint8_t)CHEN_PROFILE;
     reply->payload[4] = PROTOCOL_VERSION;
     protocol_put_u32(reply->payload + 5, svc->params->revision);
+    /* 24 bit feature bitmap: a host can verify what the image really contains
+     * instead of trusting a document (V1.5.0 §5). */
+    const uint32_t features = (uint32_t)CHEN_FEATURE_BITS;
+    reply->payload[9] = (uint8_t)features;
+    reply->payload[10] = (uint8_t)(features >> 8);
+    reply->payload[11] = (uint8_t)(features >> 16);
 }
 
 static void handle_faults(DebugService *svc, const Frame *req, Frame *reply)
@@ -85,9 +96,10 @@ static void handle_faults(DebugService *svc, const Frame *req, Frame *reply)
     memset(reply, 0, sizeof(*reply));
     reply->type = MSG_FAULTS_REPLY;
     reply->sequence = req->sequence;
-    reply->length = 8u;
+    reply->length = 12u;
     protocol_put_u32(reply->payload, svc->safety->faults);
     protocol_put_u32(reply->payload + 4, svc->safety->arm_count);
+    protocol_put_u32(reply->payload + 8, svc->safety->trip_count);
 }
 
 static void handle_param_get(DebugService *svc, const Frame *req, Frame *reply)
@@ -112,13 +124,49 @@ static void handle_param_get(DebugService *svc, const Frame *req, Frame *reply)
     protocol_put_u32(reply->payload + 17, (uint32_t)info->klass);
 }
 
-static void handle_param_set(DebugService *svc, const Frame *req, Frame *reply)
+void debug_inline(DebugService *svc, Owner source, const Frame *req, Frame *reply)
+{
+    (void)source;
+    memset(reply, 0, sizeof(*reply));
+    reply->type = MSG_NAK;
+    reply->sequence = req->sequence;
+    reply->length = 5u;
+    reply->payload[0] = ACK_UNKNOWN;
+
+    switch (req->type) {
+    case MSG_PING:
+        ++svc->handled;
+        ack(reply, req->sequence, ACK_OK, svc->snapshot->now_ms);
+        return;
+    case MSG_STATUS: handle_status(svc, req, reply); break;
+    case MSG_HEALTH: handle_health(svc, req, reply); break;
+    case MSG_VERSION: handle_version(svc, req, reply); break;
+    case MSG_FAULTS: handle_faults(svc, req, reply); break;
+    case MSG_PARAM_GET: handle_param_get(svc, req, reply); break;
+    default:
+        debug_nak(reply, req->sequence, ACK_UNKNOWN);
+        break;
+    }
+    ++svc->handled;
+    if (reply->type == MSG_NAK) ++svc->denied;
+}
+
+/* ------------------------------------------------------------------- apply */
+
+static void handle_param_set(DebugService *svc, Owner source, const Frame *req, Frame *reply)
 {
     if (req->length != 5u) { debug_nak(reply, req->sequence, ACK_LENGTH); return; }
-    if (!svc->maintenance) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     const ParamId id = (ParamId)req->payload[0];
     const int32_t value = (int32_t)protocol_u32(req->payload + 1);
-    if (params_info(id) == NULL) { debug_nak(reply, req->sequence, ACK_UNKNOWN); return; }
+    const ParamInfo *info = params_info(id);
+    if (info == NULL) { debug_nak(reply, req->sequence, ACK_UNKNOWN); return; }
+
+    /* The PC may tune runtime values; safety and calibration values need the
+     * local maintenance authority, whatever the transport. */
+    if (info->klass != PARAM_RUNTIME) {
+        if (source == OWNER_PC) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
+        if (!svc->maintenance) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
+    }
     const bool stopped = !safety_active(svc->safety);
     if (!params_set(svc->params, id, value, stopped)) {
         debug_nak(reply, req->sequence, ACK_RANGE);
@@ -127,7 +175,21 @@ static void handle_param_set(DebugService *svc, const Frame *req, Frame *reply)
     ack(reply, req->sequence, ACK_OK, svc->params->revision);
 }
 
-static void handle_motion(DebugService *svc, Owner source, const Frame *req, Frame *reply)
+static void handle_param_save(DebugService *svc, const Frame *req, Frame *reply)
+{
+    if (!safety_active(svc->safety)) {
+        if (param_store_save(svc->params)) {
+            ack(reply, req->sequence, ACK_OK, svc->params->revision);
+        } else {
+            debug_nak(reply, req->sequence, ACK_STATE);
+        }
+        return;
+    }
+    debug_nak(reply, req->sequence, ACK_STATE);
+}
+
+static void handle_motion(DebugService *svc, Owner source, const Frame *req,
+                          const SafetyInputs *in, uint32_t now, Frame *reply)
 {
     if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     if (req->length != 4u) { debug_nak(reply, req->sequence, ACK_LENGTH); return; }
@@ -135,11 +197,8 @@ static void handle_motion(DebugService *svc, Owner source, const Frame *req, Fra
 
     const int16_t left = (int16_t)protocol_u16(req->payload);
     const int16_t right = (int16_t)protocol_u16(req->payload + 2);
-    SafetyInputs inputs = {.interlocks_valid = true, .ble_link = svc->snapshot->ble_link,
-                           .power_ok = true};
-    inputs.reported_faults = 0u;
-    if (!safety_motion(svc->safety, inputs, source, svc->safety->session,
-                       req->sequence, left, right, svc->snapshot->now_ms)) {
+    if (!safety_motion(svc->safety, *in, source, svc->safety->session,
+                       req->sequence, left, right, now)) {
         debug_nak(reply, req->sequence, ACK_STATE);
         return;
     }
@@ -151,35 +210,34 @@ static void handle_motion(DebugService *svc, Owner source, const Frame *req, Fra
     protocol_put_u16(reply->payload + 2, (uint16_t)svc->safety->right);
 }
 
-static void handle_servo(DebugService *svc, Owner source, const Frame *req, Frame *reply)
+static void handle_servo(DebugService *svc, Owner source, const Frame *req,
+                         const SafetyInputs *in, uint32_t now, Frame *reply)
 {
     if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     if (req->length != 2u) { debug_nak(reply, req->sequence, ACK_LENGTH); return; }
     const uint16_t pulse = protocol_u16(req->payload);
-    SafetyInputs inputs = {.interlocks_valid = true, .ble_link = svc->snapshot->ble_link,
-                           .power_ok = true};
-    if (!safety_servo(svc->safety, inputs, source, svc->safety->session,
-                      pulse, svc->snapshot->now_ms)) {
+    if (!safety_servo(svc->safety, *in, source, svc->safety->session, pulse, now)) {
         debug_nak(reply, req->sequence, ACK_STATE);
         return;
     }
     ack(reply, req->sequence, ACK_OK, pulse);
 }
 
-static void handle_arm(DebugService *svc, Owner source, const Frame *req, Frame *reply)
+static void handle_arm(DebugService *svc, Owner source, const Frame *req,
+                       const SafetyInputs *in, uint32_t now, Frame *reply)
 {
     if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     int32_t require_local = 1;
     (void)params_get(svc->params, PARAM_ARM_REQUIRE_LOCAL, &require_local);
-    /* A remote request can never satisfy the local confirmation requirement. */
+    /* LOCAL means a human is pressing the centre key. A remote owner can only
+     * arm after the physical re-enable button latched a confirmation, which
+     * safety_arm() checks itself. */
     const bool local_ack = source == OWNER_LOCAL || require_local == 0;
-    SafetyInputs inputs = {.interlocks_valid = true,
-                           .ble_link = svc->snapshot->ble_link,
-                           .power_ok = svc->snapshot->battery_mv.valid
-                                           ? true
-                                           : true};
-    if (!safety_arm(svc->safety, inputs, source, local_ack, svc->snapshot->now_ms)) {
-        debug_nak(reply, req->sequence, ACK_DENIED);
+    if (!safety_arm(svc->safety, *in, source, local_ack, now)) {
+        const uint8_t reason = (svc->safety->reenable_required && !svc->safety->reenable_ok)
+                                   ? (uint8_t)ACK_REENABLE
+                                   : (uint8_t)ACK_DENIED;
+        debug_nak(reply, req->sequence, reason);
         return;
     }
     ack(reply, req->sequence, ACK_OK, svc->safety->session);
@@ -187,7 +245,6 @@ static void handle_arm(DebugService *svc, Owner source, const Frame *req, Frame 
 
 static void handle_stop(DebugService *svc, Owner source, const Frame *req, Frame *reply)
 {
-    if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     if (svc->safety->owner != source && svc->safety->owner != OWNER_NONE) {
         debug_nak(reply, req->sequence, ACK_DENIED);
         return;
@@ -196,7 +253,8 @@ static void handle_stop(DebugService *svc, Owner source, const Frame *req, Frame
     ack(reply, req->sequence, ACK_OK, 0u);
 }
 
-void debug_handle(DebugService *svc, Owner source, const Frame *req, Frame *reply)
+void debug_apply(DebugService *svc, Owner source, const Frame *req,
+                 const SafetyInputs *inputs, uint32_t now, Frame *reply)
 {
     memset(reply, 0, sizeof(*reply));
     reply->type = MSG_NAK;
@@ -205,19 +263,11 @@ void debug_handle(DebugService *svc, Owner source, const Frame *req, Frame *repl
     reply->payload[0] = ACK_UNKNOWN;
 
     switch (req->type) {
-    case MSG_PING:
-        ++svc->handled;
-        ack(reply, req->sequence, ACK_OK, (uint32_t)svc->snapshot->now_ms);
-        return;
-    case MSG_STATUS: handle_status(svc, req, reply); break;
-    case MSG_HEALTH: handle_health(svc, req, reply); break;
-    case MSG_VERSION: handle_version(svc, req, reply); break;
-    case MSG_FAULTS: handle_faults(svc, req, reply); break;
-    case MSG_PARAM_GET: handle_param_get(svc, req, reply); break;
-    case MSG_PARAM_SET: handle_param_set(svc, req, reply); break;
-    case MSG_MOTION: handle_motion(svc, source, req, reply); break;
-    case MSG_SERVO: handle_servo(svc, source, req, reply); break;
-    case MSG_ARM: handle_arm(svc, source, req, reply); break;
+    case MSG_PARAM_SET: handle_param_set(svc, source, req, reply); break;
+    case MSG_PARAM_SAVE: handle_param_save(svc, req, reply); break;
+    case MSG_MOTION: handle_motion(svc, source, req, inputs, now, reply); break;
+    case MSG_SERVO: handle_servo(svc, source, req, inputs, now, reply); break;
+    case MSG_ARM: handle_arm(svc, source, req, inputs, now, reply); break;
     case MSG_DISARM:
     case MSG_STOP: handle_stop(svc, source, req, reply); break;
     default:

@@ -1,7 +1,5 @@
 # Read-only reference material and vendor drops
 /hard1/
-/soft1/soft_lib_1/
-/soft1/soft_up_1.0/
 /2027*.pdf
 
 # Build outputs
@@ -14,17 +12,15 @@
 # Per-user Keil window layout
 *.uvguix.*
 
-# Keil target options are per-user, except the two projects whose debugger is
-# ST-Link V2 and whose flash algorithm is part of the deliverable.
+# Keil target options are per-user; the project's debugger choice is part of the
+# deliverable, so that one file is tracked.
 *.uvoptx
 !chen_bot_v_1_0/MDK-ARM/*.uvoptx
-!soft1/development/Firmware/MDK-ARM/*.uvoptx
 
 # Local machine state
 local.properties
 .env
 .vscode/
 
-tools/usb2canfd/
 android/build/
 android/debug.keystore

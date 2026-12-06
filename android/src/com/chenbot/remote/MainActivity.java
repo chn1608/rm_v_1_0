@@ -26,11 +26,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * chen_bot_v_1_0 remote, V1.4.2.
+ * chen_bot_v_1_0 remote, V1.5.0.
  *
- * Adds a real connection status bar: colour + text for the current BLE stage,
- * the peer address, and TX/RX/error counters. Controls stay disabled until the
- * link is actually ready, so a disconnected app no longer spams "send failed".
+ * Connection status bar: colour + text for the current BLE stage, the peer
+ * address, TX/RX/error counters and the firmware identity reported by the
+ * vehicle. Controls stay disabled until the link is actually ready, and the
+ * ARM button explains the physical re-enable requirement instead of failing
+ * silently.
  */
 public class MainActivity extends Activity implements BleLink.Listener {
 
@@ -49,6 +51,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private TextView stateText;
     private TextView peerText;
     private TextView counterText;
+    private TextView versionText;
     private TextView telemetryView;
     private TextView logView;
     private TextView servoLabel;
@@ -86,8 +89,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
         super.onPause();
         ui.removeCallbacksAndMessages(null);
         if (linkState == BleLink.STATE_READY) {
+            /* Leave the vehicle coasting to a stop, not latched off: a zero
+             * motion command expires after 200 ms and the firmware ramps down.
+             * A full STOP would also require a fresh physical re-enable, which
+             * is the wrong price for switching apps. */
             send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
-            send(Protocol.MSG_STOP, null);
         }
     }
 
@@ -119,9 +125,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
         counterText.setTextColor(0xFFEEEEEE);
         counterText.setText("TX 0 · RX 0 · 错误 0");
 
+        versionText = new TextView(this);
+        versionText.setTextSize(12);
+        versionText.setTextColor(0xFFEEEEEE);
+        versionText.setText("固件：--");
+
         bar.addView(stateText);
         bar.addView(peerText);
         bar.addView(counterText);
+        bar.addView(versionText);
         root.addView(bar);
 
         /* ---- scan row ---- */
@@ -379,6 +391,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                     color = COLOR_BUSY;
                 }
                 startPolling();
+                send(Protocol.MSG_VERSION, null);
                 break;
             case BleLink.STATE_ERROR:
                 color = COLOR_ERROR;
@@ -465,11 +478,14 @@ public class MainActivity extends Activity implements BleLink.Listener {
             case Protocol.MSG_STATUS_REPLY:
                 showStatus(frame);
                 break;
+            case Protocol.MSG_VERSION_REPLY:
+                showVersion(frame);
+                break;
             case Protocol.MSG_ACK:
                 log("ACK " + frame.u8(0));
                 break;
             case Protocol.MSG_NAK:
-                log("NAK " + frame.u8(0));
+                showNak(frame);
                 break;
             default:
                 log(String.format(Locale.US, "RX 0x%02X %d B", frame.type, frame.payload.length));
@@ -477,8 +493,91 @@ public class MainActivity extends Activity implements BleLink.Listener {
         }
     }
 
+    private void showNak(Protocol.Frame frame) {
+        int reason = frame.u8(0);
+        String text;
+        switch (reason) {
+            case Protocol.ACK_DENIED:
+                text = "操作被拒绝（权限或状态不允许）";
+                break;
+            case Protocol.ACK_RANGE:
+                text = "参数超出范围";
+                break;
+            case Protocol.ACK_UNKNOWN:
+                text = "固件不认识该命令（版本不匹配？）";
+                break;
+            case Protocol.ACK_LENGTH:
+                text = "载荷长度错误";
+                break;
+            case Protocol.ACK_NOT_ARMED:
+                text = "尚未 ARM，先按 ARM";
+                break;
+            case Protocol.ACK_STATE:
+                text = "当前状态不允许（先 STOP 再重试）";
+                break;
+            case Protocol.ACK_REENABLE:
+                text = "需要先按车上【再使能】按钮，再 ARM";
+                break;
+            default:
+                text = "NAK " + reason;
+                break;
+        }
+        log(text);
+        if (reason == Protocol.ACK_REENABLE) {
+            telemetryView.setText("等待现场确认：\n请按下车身上的绿色【再使能】按钮，然后重新 ARM。");
+        }
+    }
+
+    private void showVersion(Protocol.Frame f) {
+        if (f.payload.length < 5) {
+            return;
+        }
+        int major = f.u8(0);
+        int minor = f.u8(1);
+        int patch = f.u8(2);
+        int profile = f.u8(3);
+        int protocol = f.u8(4);
+        long features = 0;
+        if (f.payload.length >= 12) {
+            features = (f.u8(9) & 0xFFL) | ((f.u8(10) & 0xFFL) << 8) | ((f.u8(11) & 0xFFL) << 16);
+        }
+        versionText.setText(String.format(Locale.US,
+                "固件 V%d.%d.%d · %s · 协议 0x%02X\n功能 0x%06X%s%s%s",
+                major, minor, patch, profileName(profile), protocol, features,
+                (features & 0x01) != 0 ? " 动力" : "",
+                (features & 0x02) != 0 ? " 编码器" : "",
+                (features & 0x20) != 0 ? " 看门狗" : ""));
+    }
+
+    private String profileName(int profile) {
+        switch (profile) {
+            case 1: return "SIM";
+            case 2: return "BENCH";
+            case 3: return "RUN";
+            default: return "PROFILE" + profile;
+        }
+    }
+
+    private String faultNames(long faults) {
+        if (faults == 0) {
+            return "无";
+        }
+        StringBuilder text = new StringBuilder();
+        String[] names = {"自检", "互锁", "链路", "超时", "设备", "急停", "电源", "参数",
+                "通信", "看门狗", "超时抖动", "堵转", "编码器", "继电器", "存储"};
+        for (int i = 0; i < names.length; ++i) {
+            if ((faults & (1L << i)) != 0) {
+                if (text.length() > 0) {
+                    text.append(' ');
+                }
+                text.append(names[i]);
+            }
+        }
+        return text.length() == 0 ? String.format(Locale.US, "0x%08X", faults) : text.toString();
+    }
+
     private void showStatus(Protocol.Frame f) {
-        if (f.payload.length < Protocol.STATUS_BYTES) {
+        if (f.payload.length < Protocol.STATUS_BYTES_V1) {
             return;
         }
         int state = f.u8(1);
@@ -490,12 +589,34 @@ public class MainActivity extends Activity implements BleLink.Listener {
         int batteryMv = f.u16(16);
         long faults = f.u32(20);
         long uptime = f.u32(24);
-        boolean batteryValid = (flags & 0x02) != 0;
-        telemetryView.setText(String.format(Locale.US,
-                "状态 %s  控制权 %s\n电池 %s  舵机 %d us\n左 %d‰  右 %d‰  运行 %d s\n故障 0x%08X",
-                stateName(state), ownerName(owner),
-                batteryValid ? (batteryMv / 1000.0) + " V" : "--",
-                servoUs, leftOut, rightOut, uptime, faults));
+        boolean batteryValid = (flags & Protocol.FLAG_BATTERY) != 0;
+        boolean powerOn = (flags & Protocol.FLAG_POWER) != 0;
+        boolean layout2 = f.payload.length >= Protocol.STATUS_BYTES;
+
+        int rpmLeft = layout2 ? f.s16(36) : 0;
+        int rpmRight = layout2 ? f.s16(38) : 0;
+        int k1Mv = layout2 ? f.u16(40) : 0;
+        int k2Mv = layout2 ? f.u16(42) : 0;
+        int flags2 = layout2 ? f.u8(46) : 0;
+        boolean estop = (flags2 & Protocol.FLAG2_ESTOP) != 0;
+        boolean canReenable = (flags2 & Protocol.FLAG2_REENABLE) != 0;
+
+        StringBuilder text = new StringBuilder();
+        text.append(String.format(Locale.US, "状态 %s · 控制权 %s\n", stateName(state), ownerName(owner)));
+        text.append(String.format(Locale.US, "电池 %s · 舵机 %d us\n",
+                batteryValid ? String.format(Locale.US, "%.2f V", batteryMv / 1000.0) : "--", servoUs));
+        if (layout2) {
+            text.append(String.format(Locale.US, "转速 L %d / R %d rpm\n", rpmLeft, rpmRight));
+            text.append(String.format(Locale.US, "K1 后 %.2f V · K2 后 %.2f V\n", k1Mv / 1000.0, k2Mv / 1000.0));
+        }
+        text.append(String.format(Locale.US, "左 %d‰ 右 %d‰ · 运行 %d s\n", leftOut, rightOut, uptime));
+        text.append("动力 ").append(powerOn ? "已闭合" : "断开");
+        text.append(" · 急停 ").append(estop ? "触发" : "正常");
+        if (canReenable) {
+            text.append(" · 可再使能");
+        }
+        text.append('\n').append("故障 ").append(faultNames(faults));
+        telemetryView.setText(text.toString());
     }
 
     private String stateName(int state) {

@@ -6,6 +6,7 @@
  * Copyright (c) 2025 STMicroelectronics; see the reference component licenses.
  */
 #include "stm32h7xx_hal.h"
+#include "board.h"
 
 static TIM_HandleTypeDef tick_timer;
 
@@ -44,7 +45,12 @@ void TIM6_DAC_IRQHandler(void)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *timer)
 {
-    if (timer == &tick_timer) HAL_IncTick();
+    if (timer == &tick_timer) {
+        HAL_IncTick();
+        /* Runs even while flash bank 2 is being erased, which is the only way
+         * an IWDG hold can survive a sector erase. No-op otherwise. */
+        board_iwdg_tick();
+    }
 }
 
 void HAL_SuspendTick(void)
