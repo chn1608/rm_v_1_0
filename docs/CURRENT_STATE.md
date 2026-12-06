@@ -83,7 +83,7 @@ ACTUATION/ENCODER/ESTOP/RELAY/NVM/IWDG。
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 202,552 B | `C1E274515C24739A84C32DEB653BA7CC639036B96B3E157014FF67CF50CD29D2` |
+| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 202,552 B | `D505BC96550680766C8E4E74822440DAC24AAA77EF014719FD3E89DF49CEC896` |
 | `android/chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
 
 APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证书 SHA-256
@@ -131,6 +131,12 @@ APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证
 上电顺序（固件强制）：舵机先给 1500 µs → 人工再使能 → K2 → 100 ms → K1 → STBY；
 断电：K1 → 100 ms → K2。台架上若未接急停，请把 **PE2 短接到 GND** 模拟"急停未按下"，
 否则 RUN 固件会正确地停在 `ESTOP` 并拒绝 ARM——这是设计行为，不是故障。
+
+只用 ST-Link 供电（没有电池）时，母线采样为 0 V，RUN 会按欠压锁存 `FAULT_POWER`；台架请接电池
+或改用 BENCH 构建（`python Tools\build.py arm --profile BENCH`）。
+过压门槛暂为 **17.5 V** 而不是 V3.0 的 16.8 V：分压与基准未做两点标定前误差可达数个百分点，
+16.8 V 满电电池可能被读成 17.4 V，按 16.8 V 切断会在满电时误断。标定完成后应在
+`board_config.h` 收紧到 16.8 V（见 `HARDWARE_TODO.md`）。
 
 ## 8. 尚未完成的实物验证（需要负责人执行）
 
