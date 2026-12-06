@@ -81,6 +81,7 @@ uint32_t param_store_saves(void) { return save_count; }
 #if defined(STM32H723xx) && CHEN_FEATURE_PARAM_NVM
 
 static uint32_t next_slot;
+static __attribute__((aligned(32))) uint8_t save_record[PARAM_STORE_BYTES];
 
 static bool record_valid_at(uint32_t slot, Params *out)
 {
@@ -157,10 +158,13 @@ bool param_store_save(const Params *params)
         return false;
     }
 
-    uint8_t record[PARAM_STORE_BYTES];
-    (void)param_store_build(params, record);
-    put_u32(record + 8, next_slot + 1u);
-    put_u32(record + RECORD_CRC_OFFSET, fnv1a(record, RECORD_CRC_OFFSET));
+    /* The H723 programs 256 bit flash words; both the destination and the
+     * source buffer must be 32 byte aligned. An automatic object cannot carry
+     * that alignment on the stack, so the buffer is static. Only the control
+     * task calls this function. */
+    (void)param_store_build(params, save_record);
+    put_u32(save_record + 8, next_slot + 1u);
+    put_u32(save_record + RECORD_CRC_OFFSET, fnv1a(save_record, RECORD_CRC_OFFSET));
 
     const uint32_t address = PARAM_STORE_BASE + next_slot * PARAM_STORE_BYTES;
     __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_ALL_ERRORS_BANK1);
@@ -168,7 +172,7 @@ bool param_store_save(const Params *params)
     bool ok = true;
     for (unsigned offset = 0; offset < PARAM_STORE_BYTES; offset += 32u) {
         if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, address + offset,
-                              (uint32_t)(uintptr_t)&record[offset]) != HAL_OK) {
+                              (uint32_t)(uintptr_t)&save_record[offset]) != HAL_OK) {
             ok = false;
             break;
         }

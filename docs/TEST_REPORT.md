@@ -9,7 +9,7 @@
 | 项目 | 命令 | 结果 |
 |---|---|---|
 | Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error(s), 0 Warning(s)** |
-| 镜像尺寸 | — | Code 60,628 / RO-data 11,164 / RW-data 200 / ZI-data 24,848 |
+| 镜像尺寸 | — | Code 60,636 / RO-data 11,164 / RW-data 200 / ZI-data 25,000 |
 | ARM SIM | `python Tools\build.py arm --profile SIM` | 通过，无警告 |
 | ARM BENCH | `python Tools\build.py arm --profile BENCH` | 通过，无警告 |
 | ARM RUN | `python Tools\build.py arm --profile RUN` | 通过，无警告 |
@@ -48,7 +48,7 @@
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `chen_bot_v1.5.0.hex` | 202,552 B | `D505BC96550680766C8E4E74822440DAC24AAA77EF014719FD3E89DF49CEC896` |
+| `chen_bot_v1.5.0.hex` | 202,568 B | `0628D6C7A801F979CBD8BA2242F4726AFA66D3408E9D0F5139DA6B74BFA22EBE` |
 | `chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
 
 APK 的 dex 已确认包含新增界面字符串（"再使能"、"固件 V"、"K1 后"、"堵转"）与

@@ -83,7 +83,7 @@ ACTUATION/ENCODER/ESTOP/RELAY/NVM/IWDG。
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 202,552 B | `D505BC96550680766C8E4E74822440DAC24AAA77EF014719FD3E89DF49CEC896` |
+| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 202,568 B | `0628D6C7A801F979CBD8BA2242F4726AFA66D3408E9D0F5139DA6B74BFA22EBE` |
 | `android/chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
 
 APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证书 SHA-256
@@ -93,7 +93,7 @@ APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx` | **0 Error / 0 Warning**，Code 60628 / RO 11164 / RW 200 / ZI 24848 |
+| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx` | **0 Error / 0 Warning**，Code 60636 / RO 11164 / RW 200 / ZI 25000 |
 | ARM 三配置 | `python Tools\build.py arm --profile all` | SIM/BENCH/RUN 全部链接通过，无警告 |
 | 主机单元测试 | `python Tools\build.py host` | 15 组用例通过 |
 | PC 协议用例 | `python -m unittest test_protocol test_vectors` | 13 项通过 |
