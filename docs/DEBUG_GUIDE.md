@@ -2,6 +2,20 @@
 
 > **AI 不烧录、不带载、不做实测。** 本文只给可复现的步骤；所有实物操作由负责人执行。
 
+## 0. 构建依赖（不在 Git 内）
+
+仓库不包含厂商库（体积 2.4 GB）。Keil 工程与脚本按相对路径引用：
+
+    hard1/hard_lib_1/MC02_data/mc02_control/
+      Core/Inc, Core/Src/system_stm32h7xx.c
+      Drivers/STM32H7xx_HAL_Driver/{Inc,Src}
+      Drivers/CMSIS/{Include,Device/ST/STM32H7xx/Include}
+      Middlewares/Third_Party/FreeRTOS/Source{,/include,/portable/RVDS/ARM_CM4F}
+      MDK-ARM/startup_stm32h723xx.s
+
+缺失时 Keil 会报找不到头文件。把原厂 mc02_control 目录放回上述位置即可，无需改工程。
+原厂手册、原理图、器件资料同样在 hard1/ 下（只读）。
+
 ## 1. 构建
 
 ### 1.1 固件（Keil MDK-ARM，Arm Compiler 5）

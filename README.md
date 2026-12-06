@@ -20,6 +20,12 @@ STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵�
 | `diag_photo/` | 接线图与配电图（`wiring_v1.5.0`、`power_distribution_v1.5.0`） |
 | `hard1/` | 原厂资料与厂商库（只读，不进 Git：HAL / CMSIS / FreeRTOS / 手册） |
 
+## 构建依赖
+
+厂商库不进 Git（hard1/ 约 2.4 GB）。克隆后需把原厂 mc02_control 放到
+hard1/hard_lib_1/MC02_data/mc02_control/，Keil 工程与脚本按相对路径引用，
+路径清单见 [docs/DEBUG_GUIDE.md](docs/DEBUG_GUIDE.md#0-构建依赖不在-git-内)。
+
 ## 快速开始
 
 ```powershell
