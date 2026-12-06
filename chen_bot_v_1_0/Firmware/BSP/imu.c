@@ -94,9 +94,10 @@ bool board_imu_init(void)
     __HAL_RCC_SPI2_CLK_ENABLE();
     __HAL_RCC_SYSCFG_CLK_ENABLE();
 
-    /* PC2_C is shared with the analog switch; clear PC2SO so the pin behaves as
-     * a digital SPI MISO instead of an ADC input. */
-    SYSCFG->PMCR &= ~SYSCFG_PMCR_PC2SO;
+    /* PC2_C / PC3_C sit behind the analog switch. Clearing the two switch-open
+     * bits keeps both pads on the digital side: PC2_C as SPI2 MISO, PC3 as the
+     * gyroscope chip select. */
+    SYSCFG->PMCR &= ~(SYSCFG_PMCR_PC2SO | SYSCFG_PMCR_PC3SO);
 
     GPIO_InitTypeDef af = {0};
     af.Mode = GPIO_MODE_AF_PP;
