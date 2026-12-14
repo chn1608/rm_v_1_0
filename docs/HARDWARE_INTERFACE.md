@@ -1,5 +1,8 @@
 # 硬件接口对照 V1.5.3
 
+> **V1.5.3M1 硬件与 V1.5.3 相同**：M1 仅维护 PC 上位机，不改接线、引脚、GPIO、外设、电源或固件。
+> 本文件与 `diag_photo/wiring_v1.5.3.*`、`power_distribution_v1.5.3.*` 仍是当前有效硬件依据，不重画/不伪造 M1 图纸。
+
 本文回答一个问题：**固件对每个模块的电气接口做了哪些假定，这些假定有没有依据**。
 引脚级分配见 [`GPIO_MAP.md`](GPIO_MAP.md)，资源占用见 [`RESOURCE_MAP.md`](RESOURCE_MAP.md)，
 接线图见 `diag_photo/wiring_v1.5.3.pdf`，配电图见 `diag_photo/power_distribution_v1.5.3.pdf`。

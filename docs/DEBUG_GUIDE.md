@@ -1,6 +1,10 @@
-# 构建、烧录与调试指南 V1.5.3
+# 构建、烧录与调试指南 V1.5.3 / V1.5.3M1（PC 维护）
 
 > **AI 不烧录、不带载、不做实测。** 本文只给可复现的步骤；所有实物操作由负责人执行。
+
+> **V1.5.3M1 范围**：仅 PC 上位机维护（接收/刷新、度显示、测试/基准）。固件、HEX、APK、协议、接线、参数均未改；
+> **M1 不需要重新烧录或重装 APK**。继续使用已验证的 `chen_bot_v1.5.3.hex` / `chen_bot_v1.5.3.apk`，
+> 成功基线标签/备份不动。PC 工具标题为 `V1.5.3M1`，连接后顶部仍显示固件 `1.5.3 · RUN`。
 
 ## 0. 构建依赖（不在 Git 内）
 
@@ -43,12 +47,16 @@ python Tools\build.py host                  # 主机单元测试（GCC）
 
 ```powershell
 cd android; powershell -ExecutionPolicy Bypass -File .\build.ps1
-cd ..\pc_host; python -m unittest test_protocol test_vectors -v
+cd ..\pc_host; python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive -v
+python bench_latency.py --pc-host . --out m1.json     # 模拟延迟基准；不开串口
 
 # 三端一致性：安卓实现跑同一份字节向量（桌面 JVM，不需要手机）
 cd ..; javac -encoding UTF-8 -d build\javatest android\src\com\chenbot\remote\Protocol.java android\test\com\chenbot\remote\ProtocolVectorTest.java
 java -cp build\javatest com.chenbot.remote.ProtocolVectorTest pc_host\vectors.txt
 ```
+
+PC 回归现为 40 项（原 15 项协议/向量 + 新增 25 项显示/接收/UI）；M1 未改固件/安卓，因此不必为 M1 重建 Keil/APK，
+只需核对 HEX/APK 哈希与成功基线一致。PC 细节、回滚与延迟方法见 [`PC_HOST.md`](PC_HOST.md) 与 [`TEST_REPORT.md`](TEST_REPORT.md) §7。
 
 ### 1.4 重新生成 Keil 工程与图纸
 
@@ -66,6 +74,9 @@ python Tools\power_diagram.py       # diag_photo/power_distribution_v1.5.3.*
 2. Keil → Options → Debug 已配置为 ST-LINKIII-KEIL_SWO，Flash 算法 `STM32H72x-73x_1024`。
 3. Download（F8）烧 `chen_bot_v1.5.3.hex`。
 4. 复位后 LCD 应显示 `V1.5.3`；若显示其他版本说明烧的是旧镜像。
+
+**V1.5.3M1 不产生新固件**：不要为了 M1 修改 `version.h`、重命名 HEX 或重烧。板上已是 1.5.3 时，M1 只换 PC 端文件；
+LCD/安卓仍显示 1.5.3，PC 工具标题/页脚为 V1.5.3M1。M1 现场复测前不要合并主线或打正式 `v1.5.3m1` 标签。
 
 **V1.5.3 台架策略**：PE2 急停输入仍被采样并显示（LCD/STATUS），但**不再锁存 `FAULT_ESTOP`，
 也不再阻止 ARM**；PE3 不再是 ARM 的前置条件，只用于清除硬故障。未装急停的台架可以直接烧 RUN 版使用；
@@ -144,21 +155,46 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
 | `RST 0x12`（PIN + SOFT） | 烧录/调试复位后的正常记录；`FAULT` 位（0x40）未置 | 无需处理 |
 | 发送 SERVO 后上位机报 `'H' format requires 0 <= number <= 65535` 并断开 | 旧 PC 解码把负舵机角度当无符号；固件已 ACK SERVO，随后 GUI 异常自动 STOP | 更新 `pc_host` 到当前 V1.5.3 并重启；负角度回归测试已覆盖 |
 | 舵机指令 ACK，但舵机不动（上位机保持连接） | 先确认是否曾因旧上位机异常自动 STOP；若连接保持仍不动，查 K2 后 UBEC 7.4 V、PE9 信号、GND 与舵机本体 | 更新上位机后重测；硬件项用万用表/示波器核对 |
+| PC 标题 `V1.5.3M1`，但顶部固件仍显示 `1.5.3` | **正常**：M1 是仅 PC 维护版，固件仍为已验证的 V1.5.3 | 无需重烧/重装 APK；核对固件哈希；PC 工具标题与固件版本应分别显示 |
+| 旧上位机数据延迟大、目标角度显示晚、滑块值与遥测不一致 | 旧 PC 每轮只处理一条 STATUS 并持续查询，主动流下积压；滑块是本地未发送目标，遥测是最近一帧 | 关闭旧 GUI，运行 M1；M1 主动流优先、最新快照、30 ms 数值刷新（仍受 50 ms 主动帧间隔限制）。现场 A/B 待负责人做 |
+| 事件区历史出现 `NAK ... (code 5)`，但当前操作正常 | 至少一次 MOTION/SERVO 在会话已结束后被拒（STOP/断链/硬故障）；历史日志不能证明现在仍会复现 | M1 保留真实 NAK 日志，不隐藏/不吞；重新 ARM 后再操作，现场复测保存完整日志 |
+| 延迟数据来源 | 仅来自虚拟 MCU + 模拟串口 + 真实 Tk GUI/DataWorker，非现场 USB 桥/机械响应 | 用 `pc_host\bench_latency.py` 复现；现场 M1 需负责人按 `TEST_REPORT.md` §7.4 复测，不得把模拟值当现场值 |
 | LCD `K1/K2 电压 N/A`、`继电器反馈 N/A` | V3.2 C01：PA4/PA6 仅在摄像头座，没有回读通道 | 正常，不是故障 |
 | `RST` 行非 0 且含 0x04/0x40 | 看门狗/异常复位 | 结合 HEALTH 的 `reset_cause` 分析 |
 
 ## 5.1 PC 有线串口遥控
 
 1. USB-UART 桥：桥 RX ← PA9(TX)，桥 TX → PA10(RX)，GND 共地；**桥 VCC 不接**；115200 8N1。
-2. `pc_host\gui.py`（V1.5.3）选 COM 口连接；连接后顶部显示固件版本与功能位图。
+2. 关闭旧 V1.5.3 图形界面，运行 `pc_host\gui.py`（V1.5.3M1）选 COM 口连接；标题应为 `chen_bot V1.5.3M1 上位机`，
+   连接后顶部显示固件版本与功能位图（应为 `固件 1.5.3 · RUN`）。
 3. **直接点 ARM**：V1.5.3 不需要按 PE3，也不要求急停链闭合。若状态是 `故障`，先排除硬故障再按 PE3 清除。
    上位机状态 `无控制权` 表示还没有 ARM 会话；ARM 成功后控制权变为 `PC`。
 4. ARM 成功后上位机每 100 ms 自动发 `MOTION(0,0)`；V1.5.3 起 `(0,0)` 不启动 200 ms 死手，
    空闲和松开方向都不会 timeout。方向键按住时发非零运动，松开后回到 (0,0)。
-   速度滑条改变幅值；舵机滑条松开发 SERVO，“中位”回 1500 µs。
+   速度滑条改变幅值；舵机滑条显示“目标脉宽”，**松开发 SERVO**，“中位”回 1500 µs。
 5. STOP 立即停止并断电；断开串口或关闭窗口时会自动发 STOP。
 6. PC 与手机 BLE 同一时刻只有一个 owner：换端前先 STOP/DISARM。
-7. V1.5.3 的 ACK/NAK 会带命令名，例如 `ACK ARM`、`NAK MOTION`；不再只有笼统的“命令已执行”。
+7. V1.5.3 的 ACK/NAK 会带命令名，例如 `ACK ARM`、`NAK MOTION`；不再只有笼统的“命令已执行”。M1 保留真实 NAK（含 code 5），不隐藏。
+
+## 5.2 V1.5.3M1 PC 维护、延迟测量与回滚
+
+- **身份与重烧**：PC 工具标题/页脚 `V1.5.3M1`；固件/APK/HEX 仍是 `V1.5.3`，无需重烧或重装。连接后固件
+  行来自 `VERSION` 应答，仍显示 `1.5.3`。不要为了“版本一致”修改 `version.h` 或重命名固件。
+- **显示**：指标区“舵机指令角度 (°)”来自 STATUS 目标角度（wire 为 0.1°，PC 内部换算为 `servo_mdeg` 毫度，GUI 再显示度）；
+  “舵机输出脉宽 (µs，软件计算)”来自 STATUS 脉宽字段。两者短时不同属斜坡/保持。滑块数字是本地目标，松开发送。
+  CSV/JSON 的 `servo_mdeg` 仍为原毫度，未改列；详见 [`PC_HOST.md`](PC_HOST.md) §2。
+- **接收/刷新**：主动 STATUS 流优先，无主动流 200 ms 后回退 200 ms 查询，主动流静默 1.5 s 切回退，恢复后停止；
+  最新快照单独显示，事件（故障/状态/链路/急停/BLE/ACK/NAK）独立入有界队列；数值 30 ms、曲线 100 ms。
+  不改变 100 ms keepalive、零运动/非零运动语义与 STOP/DISARM。
+- **延迟测量**：在 `pc_host` 运行 `python bench_latency.py --pc-host . --out m1.json`（虚拟 MCU，不打开串口、不驱动硬件）；
+  基线用成功基线标签的 PC 工具另行 worktree 运行。本机 40 样本结果：目标角度释放→UI 显示 P95 11.5 s → 68.7 ms、
+  UI 接收→显示 P95 102.9 → 35.8 ms、刷新 9.95 → 20.0 Hz、ACK 14/40 → 40/40；完整表和参数假设见 `TEST_REPORT.md` §7.3。
+  **这是软件模拟，不是现场机械/串口延迟；现场 M1 A/B 尚未做。**
+- **现场复测**：同一台 V1.5.3 RUN 板、同一安全行程，用旧/新 PC 各做正/负/零角度、STOP、连续刷新和事件日志对比；
+  不改固件、不重装 APK；保存日志；不把模拟值当现场验收。复测要求见 `TEST_REPORT.md` §7.4。
+- **回滚**：关闭 M1 后，从成功基线标签 `v1.5.3-servo-pass-20261214` 或本机备份
+  `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207\_SUCCESS_RESTORE\pc_host` 运行原 V1.5.3 上位机；固件/APK 不需变。
+  成功基线标签不移动；M1 人工复测前不合并主线、不打正式 `v1.5.3m1` 标签。
 
 ## 6. 调试纪律
 

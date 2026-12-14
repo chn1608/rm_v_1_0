@@ -3,6 +3,9 @@
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`）
 产物：`android/chen_bot_v1.5.3.apk`（versionName 1.5.3 / versionCode 10 / targetSdk 35 / minSdk 23）
 
+> **V1.5.3M1 仅 PC 维护**：本文件描述的安卓源码/APK 未改（仍为 1.5.3 / versionCode 10），
+> 不存在 M1 APK；M1 不需要重装 APK。无线 BLE 真机验收仍待负责人完成，PC 有线舵机成功不能替代它。
+
 ## 1. 界面
 
 **顶部状态栏**（整条背景随状态变色，这是判断链路到底走到哪一步的唯一入口）：

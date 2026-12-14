@@ -3,6 +3,9 @@
 BLE 透传遥控端。源码三个文件：`MainActivity`（界面与状态栏）、`BleLink`（连接/服务发现/写入队列）、
 `Protocol`（帧编解码与常量）。安装包 `chen_bot_v1.5.3.apk`（versionName 1.5.3 / versionCode 10）。
 
+> **V1.5.3M1 未改安卓**：APK、源码、版本 1.5.3/versionCode 10 保持成功基线不变；M1 只维护 PC 工具/文档，
+> 不需要重新安装 APK，也不存在 M1 APK。
+
 ## 功能
 
 | 功能 | 说明 |
