@@ -1,4 +1,4 @@
-"""Read-only MC02 status monitor over UART (V1.5.0).
+"""Read-only MC02 status monitor over UART (V1.5.1).
 
 Link: PC -> USB-UART bridge -> MCU USART1 (PA9/PA10) at 115200 8N1.
 Sources: --serial PORT, or --replay FILE (a previously recorded byte stream).

@@ -24,7 +24,7 @@ Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35
 |---|---|
 | protocol | 编码/CRC、逐字节重组、前导噪声、损坏 CRC 拒绝、连续两帧 + 半帧过期 |
 | params | 22 项默认值、越界拒绝、类别停机约束、舵机耦合限位、命名查找、无 K1/K2 参数 |
-| param_store | 记录版本 2、编解码往返、单比特翻转拒绝、CRC 合法但越界拒绝、无 Flash 时如实返回失败 |
+| param_store | 记录版本 2、版本 1 记录被拒、编解码往返、单比特翻转拒绝、CRC 合法但越界拒绝、无 Flash 时如实返回失败 |
 | safety_arm | ARM 需要再使能、BLE/PC 两种 owner、会话号递增、序列号严格递增、越界拒绝、软故障清除 |
 | safety_link | 500 ms 降级（保动力）、10 s 断电锁存、恢复后需再使能、会话号前进 |
 | safety_pc_link | **PC 会话按 PC 链路监督**；BLE 死链不影响 PC 会话 |
