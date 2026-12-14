@@ -1,7 +1,7 @@
 # 开发状态 V1.5.3M1（含历史）
 
 本文记录 V1.5.0 这一轮按 V1.5.MD §14 的九个阶段各自做了什么、证据在哪、还剩什么。
-§9 记录 2026-12-14 V1.5.3 舵机实物里程碑与成功基线冻结，§10 记录 V1.5.3M1 仅 PC 维护轮。
+§9 记录 2026-12-14 V1.5.3 舵机实物里程碑与成功基线冻结，§10 记录 V1.5.3M1 的 PC 维护部分，§11 记录随后补充的 Android BLE/UI 修复。
 **当前状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准**，本文只补充"怎么走到这一步"。
 
 ## 1. 阶段完成情况
@@ -142,12 +142,12 @@
 
 - V1.5.3 成功工作区冻结；V1.5.3M1 只在 `maintenance/v1.5.3m1` 做 PC 接收/显示延迟、度显示、必要测试与文档，
   不改固件/APK/接线/控制保护；不自动烧录、不读取/改写 Flash 参数。
-- 保留原 HEX/APK 与成功 PC 工具；M1 只交付维护版 PC 工具（若实际复测需要，再另行说明固件改动）。
+- 保留原 HEX/APK 与成功 PC 工具；本阶段只交付 PC 工具，随后 §11 另交付 Android M1 维护 APK（固件改动仍需另行说明）。
 - 未完成人工复测前：不合并主线、不打正式 `v1.5.3m1` 标签、不覆盖成功产物。
 - 回滚：`git worktree add <新目录> v1.5.3-servo-pass-20261214`，或使用完整备份与 `_SUCCESS_RESTORE`；
   不要在含未备份修改的工作区直接 reset/clean/checkout。任何回归立即停止替换并恢复成功版本。
 
-## 10. 2026-12-14 V1.5.3M1 仅 PC 维护轮
+## 10. 2026-12-14 V1.5.3M1 PC 维护轮（随后由 §11 扩展 Android）
 
 ### 10.1 基线、分支与提交
 
@@ -183,3 +183,37 @@
 - 回滚：关闭 M1，从成功标签或备份 `_SUCCESS_RESTORE\pc_host` 运行原 V1.5.3 PC；`git worktree add` 或完整备份恢复；
   固件/APK 不需变。任何回归立即停止替换并恢复成功版本。
 - 维护版身份：PC 标题/页脚 `V1.5.3M1`；连接后固件显示仍为 `1.5.3 · RUN`；不得伪造 M1 固件。
+
+## 11. 2026-12-14 V1.5.3M1 Android BLE / UI 补充维护
+
+### 11.1 反馈与定位
+
+- 负责人反馈：PC M1 正常、延迟明显下降；但安卓 BLE 只能读状态、不能稳定操控，PC 日志长期出现“蓝牙已连接/未连接”循环；
+  安卓顶部被系统/标题条遮挡。
+- 源码/截图分析：
+  1. 固件 BLE owner 链路按最近有效帧判断，`link_timeout_ms` 默认且最小 500 ms；旧 App 状态轮询恰为 500 ms 且无 ARM 心跳，
+     轮询稍晚即 `ble_link=false` → 降级/`disarm_motion`，会话反复丢失。
+  2. 截图时 PC 已 ARM 并持有控制权；固件只允许一个 owner；旧 App 只显示 `NAK code 6`，无释放/接管入口。
+  3. 旧 `onPause` 清空定时器但无 `onResume` 恢复；切后台 >10 s 会 link-loss。
+  4. Manifest 未去 ActionBar/标签乱码；targetSdk 35 边到边未处理 inset。
+- 以上为源码/截图分析，真机确认仍由负责人完成。
+
+### 11.2 实现与交付
+
+- 提交 `d1d2670`：Android 状态轮询 200 ms；ARM 后 100 ms `MOTION` 心跳；方向键统一心跳；控制权提示与“释放并接管”；
+  仅释放蓝牙自己的后台会话；`onResume` 恢复轮询；ARM 期间保持亮屏；ACK/NAK 命令名、0x88 静默；去 ActionBar、
+  应用标签 `chen_bot 遥控`、API 30+ 系统栏/刘海安全区。
+- 版本/产物：Android `1.5.3M1` / versionCode 11 → `android/chen_bot_v1.5.3m1.apk`（33,171 B，
+  SHA-256 `94BE652118D82AE616CB1A58844138CEBD4BAD384E676CB2FA35BA5DFCCEFCD6`）；原 APK（1.5.3/10，
+  `48EEDA...986681`）保留；同一 debug 签名，可直接覆盖安装。
+- 固件/HEX/协议/接线/参数/PC 工具未改；不需要重烧固件。
+- 测试：Android 协议 5 条向量通过；`BleSessionPolicyTest` 通过；`build.ps1` 构建/签名/清单核对通过；
+  PC 回归仍为 40 项通过，主机 17 组 + SIM 重跑通过。
+- 真机 BLE/UI **未执行**（本机无 adb/设备）；复测清单见 `TEST_REPORT.md` §8.4 与 `HARDWARE_TODO.md` §5。
+
+### 11.3 状态与回滚
+
+- 原候选标签 `v1.5.3m1-candidate`（`0734d9d`）保留为 PC-only 历史候选；本次新增候选标签 `v1.5.3m1-candidate2`
+  （本文档所在提交）。正式 `v1.5.3m1` 仍未建立，未合并主线；成功基线标签/备份不动。
+- 回滚 PC：成功标签/备份 `_SUCCESS_RESTORE\pc_host`；回滚 Android：回装 `chen_bot_v1.5.3.apk`；固件无需变。
+- 当前状态以 `CURRENT_STATE.md` 为准；README/TEST_REPORT/ANDROID/OPEN_QUESTIONS/ACCEPTANCE 同步更新。

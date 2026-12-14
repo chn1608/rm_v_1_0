@@ -2,7 +2,8 @@
 
 位置：`pc_host/`（Python 3 + pyserial，无需其他依赖）
 链路：PC ↔ USB-UART 桥（3.3 V TTL，桥的 VCC 不接）↔ MCU USART1（PA9/PA10，115200 8N1）
-配合固件：**V1.5.3（未改）**；M1 不要求重烧固件或重装 APK。
+配合固件：**V1.5.3（未改）**；PC 工具不重装、固件不重烧。Android 端另有 M1 维护 APK
+`chen_bot_v1.5.3m1.apk`（1.5.3M1/11，原 APK 保留），详见 [`ANDROID.md`](ANDROID.md)。
 
 **身份**：窗口标题/页脚为 `V1.5.3M1`；连接后顶部“固件”行只显示板载 `VERSION` 应答，仍为 `1.5.3 · RUN`。
 维护版不伪造 M1 固件版本。`protocol.py`、`serial_link.py`、`monitor.py` 和 CSV 字段（含 `servo_mdeg` 毫度）保持兼容，未改协议。
@@ -120,7 +121,8 @@ V1.5.1 起 PC 是**有线遥控**端（与 BLE 同级），同时保留监测与
 
 - **只回滚 PC 工具**：关闭 M1 → 从成功基线标签 `v1.5.3-servo-pass-20261214` 或本机备份
   `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207\_SUCCESS_RESTORE\pc_host` 运行原 V1.5.3 上位机。
-  固件/APK 不需要改，也不需要重烧。原 `gui.py` SHA-256：`E4059BAAF6622B53D8A621C37BF8BF1552661E6701203E8669A4B6DB94422D18`。
+  固件不需要改/重烧。Android M1 修复另需安装新 APK；Android 回滚可回装原 `chen_bot_v1.5.3.apk`。
+  原 `gui.py` SHA-256：`E4059BAAF6622B53D8A621C37BF8BF1552661E6701203E8669A4B6DB94422D18`。
 - **完整恢复**：按备份 `RESTORE_STEPS.txt` / `BACKUP_MANIFEST.txt` 操作；不要用未备份的 reset/clean/checkout 覆盖工作区。
 - M1 未合并主线、未建立正式 `v1.5.3m1` 标签；成功基线标签不移动。
 
@@ -136,6 +138,8 @@ V1.5.1 起 PC 是**有线遥控**端（与 BLE 同级），同时保留监测与
 | 找不到串口 / 收不到状态 | 装 CH340/CP210x 驱动；确认 TX/RX 交叉、共地、115200；`monitor.py --list-ports` |
 | ARM 后仍报 timeout | 确认固件是 V1.5.3（非 ≤1.5.2）；检查是否在非零运动中断后 200 ms 无新帧 |
 | 主动流缺失/回退警告 | M1 无主动流 200 ms 后会低频查询并提示；检查遥测任务/串口。主动流恢复自动停止查询 |
-| 回滚旧上位机 | 见 §7；无需重烧固件/APK |
+| 安卓 BLE 不能 ARM/操控，而 PC 正在控制 | 同一时刻只能一个 owner；PC 占用时 BLE 会被 NAK code 6。安卓 M1 可弹“释放并接管”，或任一端先 DISARM 再由安卓 ARM |
+| PC 事件日志蓝牙反复“已连接/未连接” | 旧安卓 App 的 500 ms 轮询+无心跳落在 500 ms `ble_link` 监督边界；安装 `chen_bot_v1.5.3m1.apk`（安卓 M1）。App 切后台后断开是预期；真机仍待复测 |
+| 回滚旧上位机 | 见 §7；固件不重烧、PC 工具无需重装；Android M1 修复需安装新 M1 APK，回滚可回装原 APK |
 
 详细协议/单位见 [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)；构建、烧录与故障判读见 [`../docs/DEBUG_GUIDE.md`](../docs/DEBUG_GUIDE.md)。

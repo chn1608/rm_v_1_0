@@ -1,10 +1,10 @@
-# 构建、烧录与调试指南 V1.5.3 / V1.5.3M1（PC 维护）
+# 构建、烧录与调试指南 V1.5.3 / V1.5.3M1（PC + Android 维护）
 
 > **AI 不烧录、不带载、不做实测。** 本文只给可复现的步骤；所有实物操作由负责人执行。
 
-> **V1.5.3M1 范围**：仅 PC 上位机维护（接收/刷新、度显示、测试/基准）。固件、HEX、APK、协议、接线、参数均未改；
-> **M1 不需要重新烧录或重装 APK**。继续使用已验证的 `chen_bot_v1.5.3.hex` / `chen_bot_v1.5.3.apk`，
-> 成功基线标签/备份不动。PC 工具标题为 `V1.5.3M1`，连接后顶部仍显示固件 `1.5.3 · RUN`。
+> **V1.5.3M1 范围**：PC 上位机维护 + Android BLE/UI 维护。固件、HEX、协议、接线、参数未改，**不需要重新烧录固件**；
+> 原成功 APK `chen_bot_v1.5.3.apk` 保留，Android 需安装新 M1 APK `chen_bot_v1.5.3m1.apk`（1.5.3M1 / code 11）；
+> PC 工具标题为 `V1.5.3M1`，无需重装。连接后顶部仍显示固件 `1.5.3 · RUN`；成功基线标签/备份不动。
 
 ## 0. 构建依赖（不在 Git 内）
 
@@ -53,10 +53,15 @@ python bench_latency.py --pc-host . --out m1.json     # 模拟延迟基准；不
 # 三端一致性：安卓实现跑同一份字节向量（桌面 JVM，不需要手机）
 cd ..; javac -encoding UTF-8 -d build\javatest android\src\com\chenbot\remote\Protocol.java android\test\com\chenbot\remote\ProtocolVectorTest.java
 java -cp build\javatest com.chenbot.remote.ProtocolVectorTest pc_host\vectors.txt
+
+# 安卓 BLE 时序/owner 策略测试（纯 JVM）
+javac -encoding UTF-8 -d build\androidtest android\src\com\chenbot\remote\Protocol.java android\src\com\chenbot\remote\BleSessionPolicy.java android\test\com\chenbot\remote\BleSessionPolicyTest.java
+java -cp build\androidtest com.chenbot.remote.BleSessionPolicyTest
 ```
 
-PC 回归现为 40 项（原 15 项协议/向量 + 新增 25 项显示/接收/UI）；M1 未改固件/安卓，因此不必为 M1 重建 Keil/APK，
-只需核对 HEX/APK 哈希与成功基线一致。PC 细节、回滚与延迟方法见 [`PC_HOST.md`](PC_HOST.md) 与 [`TEST_REPORT.md`](TEST_REPORT.md) §7。
+PC 回归 40 项（原 15 项协议/向量 + 新增 25 项显示/接收/UI）；安卓 M1 构建并运行 5 条协议向量 + BLE 策略测试。
+M1 未改固件，因此不必重建 Keil/HEX；原 APK 保留，新 M1 APK 为 `chen_bot_v1.5.3m1.apk`。PC 细节见
+[`PC_HOST.md`](PC_HOST.md) 与 [`TEST_REPORT.md`](TEST_REPORT.md) §7，安卓见 [`ANDROID.md`](ANDROID.md) 与 §8。
 
 ### 1.4 重新生成 Keil 工程与图纸
 
@@ -75,8 +80,9 @@ python Tools\power_diagram.py       # diag_photo/power_distribution_v1.5.3.*
 3. Download（F8）烧 `chen_bot_v1.5.3.hex`。
 4. 复位后 LCD 应显示 `V1.5.3`；若显示其他版本说明烧的是旧镜像。
 
-**V1.5.3M1 不产生新固件**：不要为了 M1 修改 `version.h`、重命名 HEX 或重烧。板上已是 1.5.3 时，M1 只换 PC 端文件；
-LCD/安卓仍显示 1.5.3，PC 工具标题/页脚为 V1.5.3M1。M1 现场复测前不要合并主线或打正式 `v1.5.3m1` 标签。
+**V1.5.3M1 不产生新固件**：不要为了 M1 修改 `version.h`、重命名 HEX 或重烧。板上已是 1.5.3 时，M1 只换 PC 工具和
+Android 维护 APK（`chen_bot_v1.5.3m1.apk`，原 `chen_bot_v1.5.3.apk` 保留）；固件/LCD 仍为 1.5.3，PC 与 Android
+维护版标识为 1.5.3M1。M1 现场复测前不要合并主线或打正式 `v1.5.3m1` 标签。
 
 **V1.5.3 台架策略**：PE2 急停输入仍被采样并显示（LCD/STATUS），但**不再锁存 `FAULT_ESTOP`，
 也不再阻止 ARM**；PE3 不再是 ARM 的前置条件，只用于清除硬故障。未装急停的台架可以直接烧 RUN 版使用；
@@ -155,7 +161,9 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
 | `RST 0x12`（PIN + SOFT） | 烧录/调试复位后的正常记录；`FAULT` 位（0x40）未置 | 无需处理 |
 | 发送 SERVO 后上位机报 `'H' format requires 0 <= number <= 65535` 并断开 | 旧 PC 解码把负舵机角度当无符号；固件已 ACK SERVO，随后 GUI 异常自动 STOP | 更新 `pc_host` 到当前 V1.5.3 并重启；负角度回归测试已覆盖 |
 | 舵机指令 ACK，但舵机不动（上位机保持连接） | 先确认是否曾因旧上位机异常自动 STOP；若连接保持仍不动，查 K2 后 UBEC 7.4 V、PE9 信号、GND 与舵机本体 | 更新上位机后重测；硬件项用万用表/示波器核对 |
-| PC 标题 `V1.5.3M1`，但顶部固件仍显示 `1.5.3` | **正常**：M1 是仅 PC 维护版，固件仍为已验证的 V1.5.3 | 无需重烧/重装 APK；核对固件哈希；PC 工具标题与固件版本应分别显示 |
+| PC 标题 `V1.5.3M1`，但顶部固件仍显示 `1.5.3` | **正常**：M1 是 PC + Android 维护版，固件仍为已验证的 V1.5.3 | 固件不重烧；PC 工具已 M1；Android 需安装新 M1 APK（1.5.3M1/code 11）；核对固件哈希 |
+| 安卓 BLE 能读状态但不能操控，PC 日志反复“蓝牙已连接/未连接” | 旧 App 500 ms 轮询恰在固件 500 ms 链路监督边界且无心跳，会话反复 disarm；PC owner 占用时也会被 NAK 6 | 安装 `chen_bot_v1.5.3m1.apk`；App 前台持续 200 ms 状态+100 ms 心跳；PC 占用时用“释放并接管”或先 DISARM；真机仍待复测 |
+| 安卓顶部被 Android 自带标题/文件名称条遮挡 | 旧 Manifest 无 NoActionBar/标签乱码；targetSdk 35 边到边未处理 inset | 安装 M1 APK；已去 ActionBar、改正确标签、API 30+ 用系统栏/刘海安全区；仍异常时记录机型/Android 版本/截图 |
 | 旧上位机数据延迟大、目标角度显示晚、滑块值与遥测不一致 | 旧 PC 每轮只处理一条 STATUS 并持续查询，主动流下积压；滑块是本地未发送目标，遥测是最近一帧 | 关闭旧 GUI，运行 M1；M1 主动流优先、最新快照、30 ms 数值刷新（仍受 50 ms 主动帧间隔限制）。现场 A/B 待负责人做 |
 | 事件区历史出现 `NAK ... (code 5)`，但当前操作正常 | 至少一次 MOTION/SERVO 在会话已结束后被拒（STOP/断链/硬故障）；历史日志不能证明现在仍会复现 | M1 保留真实 NAK 日志，不隐藏/不吞；重新 ARM 后再操作，现场复测保存完整日志 |
 | 延迟数据来源 | 仅来自虚拟 MCU + 模拟串口 + 真实 Tk GUI/DataWorker，非现场 USB 桥/机械响应 | 用 `pc_host\bench_latency.py` 复现；现场 M1 需负责人按 `TEST_REPORT.md` §7.4 复测，不得把模拟值当现场值 |
@@ -173,13 +181,15 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
    空闲和松开方向都不会 timeout。方向键按住时发非零运动，松开后回到 (0,0)。
    速度滑条改变幅值；舵机滑条显示“目标脉宽”，**松开发 SERVO**，“中位”回 1500 µs。
 5. STOP 立即停止并断电；断开串口或关闭窗口时会自动发 STOP。
-6. PC 与手机 BLE 同一时刻只有一个 owner：换端前先 STOP/DISARM。
+6. PC 与手机 BLE 同一时刻只有一个 owner：换端前先 STOP/DISARM。Android M1 在 PC/本地占用时按 ARM 会弹“释放并接管”
+   （先 DISARM，等 STANDBY 后自动 ARM）；也可在任意端先 DISARM。PC 占用时蓝牙不能直接操控是固件规则。
 7. V1.5.3 的 ACK/NAK 会带命令名，例如 `ACK ARM`、`NAK MOTION`；不再只有笼统的“命令已执行”。M1 保留真实 NAK（含 code 5），不隐藏。
 
 ## 5.2 V1.5.3M1 PC 维护、延迟测量与回滚
 
-- **身份与重烧**：PC 工具标题/页脚 `V1.5.3M1`；固件/APK/HEX 仍是 `V1.5.3`，无需重烧或重装。连接后固件
-  行来自 `VERSION` 应答，仍显示 `1.5.3`。不要为了“版本一致”修改 `version.h` 或重命名固件。
+- **身份与重烧**：PC 工具标题/页脚 `V1.5.3M1`；Android M1 APK 为 1.5.3M1/code 11；固件/HEX 仍是 `V1.5.3`，
+  **无需重烧固件**。原成功 APK `chen_bot_v1.5.3.apk` 保留；连接后固件行来自 `VERSION` 应答，仍显示 `1.5.3`。
+  不要为了“版本一致”修改 `version.h` 或重命名固件。
 - **显示**：指标区“舵机指令角度 (°)”来自 STATUS 目标角度（wire 为 0.1°，PC 内部换算为 `servo_mdeg` 毫度，GUI 再显示度）；
   “舵机输出脉宽 (µs，软件计算)”来自 STATUS 脉宽字段。两者短时不同属斜坡/保持。滑块数字是本地目标，松开发送。
   CSV/JSON 的 `servo_mdeg` 仍为原毫度，未改列；详见 [`PC_HOST.md`](PC_HOST.md) §2。
@@ -191,10 +201,26 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
   UI 接收→显示 P95 102.9 → 35.8 ms、刷新 9.95 → 20.0 Hz、ACK 14/40 → 40/40；完整表和参数假设见 `TEST_REPORT.md` §7.3。
   **这是软件模拟，不是现场机械/串口延迟；现场 M1 A/B 尚未做。**
 - **现场复测**：同一台 V1.5.3 RUN 板、同一安全行程，用旧/新 PC 各做正/负/零角度、STOP、连续刷新和事件日志对比；
-  不改固件、不重装 APK；保存日志；不把模拟值当现场验收。复测要求见 `TEST_REPORT.md` §7.4。
+  不改固件、不重装 PC；保存日志；不把模拟值当现场验收。复测要求见 `TEST_REPORT.md` §7.4。
 - **回滚**：关闭 M1 后，从成功基线标签 `v1.5.3-servo-pass-20261214` 或本机备份
-  `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207\_SUCCESS_RESTORE\pc_host` 运行原 V1.5.3 上位机；固件/APK 不需变。
+  `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207\_SUCCESS_RESTORE\pc_host` 运行原 V1.5.3 上位机；Android 回装
+  `android\chen_bot_v1.5.3.apk`（1.5.3/code 10）；固件/HEX 不需变。
   成功基线标签不移动；M1 人工复测前不合并主线、不打正式 `v1.5.3m1` 标签。
+
+## 5.3 V1.5.3M1 Android BLE / UI 维护与复测
+
+- **安装**：`android\chen_bot_v1.5.3m1.apk`（versionCode 11 / 1.5.3M1），与旧 APK 同 debug 签名，可直接覆盖；
+  旧 `chen_bot_v1.5.3.apk` 保留。应用标签应为 `chen_bot 遥控`。固件仍是 V1.5.3，无需重烧。
+- **BLE 会话**：状态轮询 200 ms、ARM 后 100 ms `MOTION` 心跳（方向/0,0）。旧版 500 ms 轮询+无心跳会在固件 500 ms
+  链路监督边界被 disarm，表现为“能读状态但不能操控”和 PC 日志闪断。真机复测时请确认 PC 日志 BLE 链接稳定（App 前台）。
+- **控制权**：同一时刻一个 owner。PC/本地占用时安卓按 ARM 弹“释放并接管”（DISARM→STANDBY→ARM）；也可手动 DISARM。
+- **生命周期**：蓝牙自己拥有会话时切后台会发 DISARM 并停轮询；仅监视 PC/本地时不发 DISARM；回前台恢复轮询。
+  ARM 期间保持亮屏，避免息屏触发 pause。
+- **布局**：Manifest 去 ActionBar、修标签；API 30+ 边到边 + `systemBars|displayCutout` 安全区，顶部内容在系统状态栏/刘海下方；
+  API 23–29 使用系统默认 fit。真机检查顶部/底部不被遮挡。
+- **构建/测试**：`cd android; powershell -ExecutionPolicy Bypass -File .\build.ps1` → `chen_bot_v1.5.3m1.apk`；
+  协议向量 5 条通过；`BleSessionPolicyTest` 通过；APK 签名/标签/versionCode 已核对。**本机无 adb/设备，真机 BLE/布局未测**。
+  详细根因、命令与复测清单见 [`ANDROID.md`](ANDROID.md) 与 [`TEST_REPORT.md`](TEST_REPORT.md) §8。
 
 ## 6. 调试纪律
 

@@ -1,14 +1,71 @@
-# 安卓遥控 V1.5.3
+# 安卓遥控 V1.5.3 / V1.5.3M1 维护
 
-源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`）
-产物：`android/chen_bot_v1.5.3.apk`（versionName 1.5.3 / versionCode 10 / targetSdk 35 / minSdk 23）
+源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`、`BleSessionPolicy`）
+产物：
 
-> **V1.5.3M1 仅 PC 维护**：本文件描述的安卓源码/APK 未改（仍为 1.5.3 / versionCode 10），
-> 不存在 M1 APK；M1 不需要重装 APK。无线 BLE 真机验收仍待负责人完成，PC 有线舵机成功不能替代它。
+| 版本 | 文件 | versionName / code | 说明 |
+|---|---|---|---|
+| 成功基线（保留） | `android/chen_bot_v1.5.3.apk` | 1.5.3 / 10 | 不改；可回退安装 |
+| M1 维护候选 | `android/chen_bot_v1.5.3m1.apk` | 1.5.3M1 / 11 | 2026-12-14；BLE 控制/UI 修复；同 debug 签名 |
+| 固件 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.3.hex` | 1.5.3 / RUN | **未改；无需重烧** |
 
-## 1. 界面
+> M1 只维护 PC 与安卓两侧；固件/HEX/协议/接线/安全保护/参数不变。原成功 APK 保留，新 M1 APK 使用同一 debug 证书
+> （SHA-256 `4a22a956c9bd746090ddb2d437730129f3559037d55112f138cd5fc1e9989c3a`），可直接覆盖旧版；安装后应用标签为
+> `chen_bot 遥控`，版本为 1.5.3M1（code 11）。**真机 BLE 控制与 UI 布局尚未在本次验证**，需负责人安装复测。
 
-**顶部状态栏**（整条背景随状态变色，这是判断链路到底走到哪一步的唯一入口）：
+## 1. 2026-12-14 反馈与根因
+
+负责人反馈：PC M1 正常、延迟明显下降；但安卓 BLE 只能读状态、无法稳定操控，且 PC 日志长期出现“蓝牙已连接/蓝牙未连接”循环；
+安卓顶部内容被系统条遮挡。
+
+已确认/修正的根因：
+
+1. **BLE 链路监督边界**：固件 V1.5.3 用最近有效应用帧判断 BLE owner 是否在线，默认 **500 ms**（`link_timeout_ms` 默认且最小 500 ms）。
+   旧 App 的 `statusPoll` 恰好每 **500 ms** 发一次 STATUS，且 ARM 后没有任何心跳；轮询到达稍晚就 `ble_link=false`，
+   固件进入链路降级并 `disarm_motion`，会话反复丢失。状态查询本身能刷新链路，所以表现为“能读状态但不能操控”和 1 Hz 左右闪断。
+2. **单 owner**：截图中 PC 已 ARM 并持有控制权；旧 App 只显示 `NAK code 6`，没有解释同一时刻只能一个 owner，也没有释放/接管入口。
+3. **生命周期**：旧 `onPause` 只发 `(0,0)` 并 `removeCallbacksAndMessages(null)`，没有 `onResume` 恢复轮询/心跳；
+   长时间后台会触发 10 s link-loss 硬故障，回前台后无法自动恢复。
+4. **UI 遮挡**：Manifest 未指定 NoActionBar，应用标签是乱码 `chen_bot 閬ユ帶`（UTF-8 被错误解码）；targetSdk 35 强制边到边，
+   内容直接画在系统状态栏/刘海下，旧标题条与内容重叠。用户所说“安卓自带的文件名称显示条”即这类顶部系统/标题条。
+
+## 2. M1 行为改动
+
+### 2.1 BLE 会话与链路
+
+- 状态轮询：`500 ms → 200 ms`；链路心跳/轮询均在固件 500 ms 窗口内。
+- ARM 成功（解析到 ACK ARM）后：**立即发一次 MOTION(0,0)**，随后每 **100 ms** 发当前运动状态（方向或 0,0），与 PC M1 一致；
+  方向键不再各自 `postDelayed(100)`，统一由心跳驱动；松手/取消立即发 (0,0)。
+- ACK/NAK：记录序号→命令类型，日志显示 `ACK ARM / NAK MOTION: ...`；成功后 `MOTION_REPLY(0x88)` 静默，不再刷屏。
+- 离开前台：**仅当蓝牙自己拥有会话时**发送 `DISARM`，然后停止轮询/心跳/清空待定命令；若只是监视 PC/本地会话则不发 DISARM，
+  避免误断其他控制端。回前台恢复 VERSION/STATUS 轮询。ARM 期间保持亮屏，避免息屏触发 pause。
+- 控制权提示与接管：遥测显示 owner 与“蓝牙控制中 / 控制权在 PC / 本地 / 未占用”提示；PC/本地占用时按 ARM 弹出
+  “释放并接管”确认框，先 DISARM，待状态回 STANDBY/owner NONE 后自动 ARM。手动 DISARM/STOP 仍随时可用。
+- 控制权规则不变：一个时刻只有一个 owner；普通 ARM 成功才可 MOTION/SERVO；NAK 7 仍为硬故障锁存，需 PE3 清除。
+
+### 2.2 UI
+
+- Manifest：`theme=@android:style/Theme.Material.Light.NoActionBar`，标签改为 `chen_bot 遥控`（UTF-8）。
+- API 30+：`setDecorFitsSystemWindows(false)`、透明状态栏/导航栏、浅色系统图标；`ScrollView` 通过 `OnApplyWindowInsetsListener`
+  使用 `systemBars | displayCutout` 设置顶部/底部/左右安全区。内容整体下移到系统状态栏与刘海下方，底部不被手势栏遮挡。
+- API 23–29：沿用系统默认“内容在状态栏下方”的布局，仅移除 ActionBar；不重复加 inset。
+- 根布局/滚动视图白底；启动日志打印 `安卓 App V1.5.3M1`。
+
+### 2.3 测试与构建
+
+- 协议向量：`Protocol.java` 通过共享 `pc_host/vectors.txt` 的 5 条向量（编码、逐字节解析、CRC 拒绝）。
+- BLE 策略：新增 `BleSessionPolicy`（`STATUS_POLL_MS=200`、`KEEPALIVE_MS=100`、固件默认/最小窗口 500 ms、owner 判定）
+  与纯 JVM 测试 `BleSessionPolicyTest`；断言 200*2 ≤ 500、100 < 500、owner BLE+REMOTE 才算 armed 等。
+- 构建：`build.ps1` 增加 `-Out/-VersionCode/-VersionName` 参数，默认输出 `chen_bot_v1.5.3m1.apk`（11 / 1.5.3M1）；
+  保留原 `chen_bot_v1.5.3.apk` 不覆盖。`aapt2 link → javac → d8 → zipalign → apksigner` 通过；
+  本次仅出现 `setStatusBarColor/setNavigationBarColor` 的 deprecated 警告（API 35 上也安全）。
+- `aapt2 dump badging/xmltree` 核对：包名 `com.chenbot.remote`、versionCode 11、versionName 1.5.3M1、
+  label `chen_bot 遥控`、theme NoActionBar。
+- **未执行真机 BLE/UI 测试**：本机没有 adb/设备。下面的复测清单必须由负责人完成，不能以构建/静态测试代替。
+
+## 3. 界面
+
+**顶部状态栏**（整条背景随状态变色；M1 中位于系统状态栏下方）：
 
 | 显示 | 颜色 | 含义 |
 |---|---|---|
@@ -16,63 +73,65 @@
 | ● 扫描中… | 橙 | 正在扫描 |
 | ● 正在连接 `xx:xx…` | 橙 | GATT 建链中 |
 | ● 已连接，发现服务… | 橙 | 服务发现中 |
-| ● 已就绪（…） | 绿 | 通道可用；若是"仅发送"则显示橙色表示收不到通知 |
+| ● 已就绪（…） | 绿 | 通道可用；若是"仅发送"则橙色、控件保持禁用 |
 | ● 错误：… | 红 | 权限 / 扫描 / 连接失败 |
 
-第二行：对端设备名或地址。第三行：`TX / RX / 错误` 实时计数。
-第四行：**固件身份**——连上后自动查询 `VERSION`，显示 `固件 V1.5.3 · RUN · 协议 0x10` 与功能位图
-（动力 / 编码器 / 看门狗…）。这一行能直接证明烧进去的是哪个版本。
+第二行：对端设备名或地址；第三行：TX/RX/错误计数；第四行：固件身份（VERSION 应答）。
+启动日志含 App 版本。
 
-**控件门控**：未到"已就绪"时，方向键、ARM/DISARM、舵机滑块全部禁用（深度遍历置灰），
-不会再刷一屏"发送失败（未连接）"。
+**控件门控**：未到“已就绪”时方向键、ARM/DISARM、舵机滑块禁用（深度遍历置灰）。
+**遥测区**：状态、控制权、电池、舵机脉宽、左右输出、左右转速、K1/K2 后电压、运行时间、动力/急停、故障名、
+控制权/会话提示（见 §2.1）。
 
-**遥测区**：状态、控制权、电池电压、舵机脉宽、左右输出、左右**实测转速**、
-K1/K2 后电压（V3.2 C01 后显示“未装配”）、运行时间、动力与急停、故障名列表（如 `超时 堵转`）。
-
-## 2. 操作
+## 4. 操作
 
 | 操作 | 效果 |
 |---|---|
-| 扫描设备 | 列出全部 BLE 设备（**不按名字过滤**），显示名称/地址/RSSI/绑定状态 |
-| 点设备 | 直连（默认）；失败时可直接长按选"AUTO 连接" |
-| 长按设备 | 菜单：直连（默认）/ AUTO 连接 / 手动重连 |
-| ↑ ↓ ← → | 按住连续发 `MOTION`（100 ms 重复，300‰），松手立刻发 (0,0) |
-| STOP | 发 `STOP`：立即停止并断开动力；V1.5.3 可直接再 ARM（无需 PE3） |
-| ARM / DISARM | 发 `ARM`/`DISARM`；V1.5.3 普通 ARM 不再需要 PE3；仅硬故障锁存时 `NAK 7`，按车上 PE3 清除 |
-| 舵机滑块 | 500–2500 µs，松手发 `SERVO` |
-| PING | 链路连通性检查 |
+| 扫描设备 | 全部 BLE 设备（不按名字过滤），显示名称/地址/RSSI/绑定状态 |
+| 点设备 / 长按 | 直连；长按可选直连/AUTO/手动重连 |
+| ↑ ↓ ← → | 按下立即发当前方向；ARM 后 100 ms 心跳重发；松手/取消立即归零并继续心跳 |
+| ARM | 无冲突直接 ARM；PC/本地占用时弹窗“释放并接管”（DISARM→等 STANDBY→ARM） |
+| DISARM / STOP | 任意端可发；立即停止并释放；清心跳 |
+| 舵机滑块 | 500–2500 µs，松手发 SERVO；未 ARM 会 NAK |
+| PING | 连通性检查 |
 
-切到后台（`onPause`）只发一次 `(0,0)`：200 ms 后固件自动停运动并退回待机；
-V1.5.3 重新 ARM 即可，不需要 PE3。
+切后台（`onPause`）：蓝牙自己拥有会话时发送 DISARM，停止轮询/心跳；监视 PC/本地时不发 DISARM。回前台恢复轮询，
+会话已释放则重新 ARM；无需 PE3。连接断开后需重新选择设备连接。
 
-## 3. BLE 兼容性（V1.4.1 成果，V1.5.1 保留）
+## 5. BLE 兼容性（V1.4.1 成果保留）
 
 - 扫描不做名称过滤：模块可能叫 `ATK-BLE02`、`MW579` 或只有 MAC。
-- 连接后**优先官方服务** `9ECADC24-…-A3B50100406E`，找不到则枚举全部服务/特征，
-  按属性（notify + write）配对，无法唯一确定时弹窗让操作者选。
-- 写入串行化：`writeQueue`（上限 16），无响应写失败时自动退化为"带响应写"。
-- 收到 GATT 状态 5/15（认证不足）自动发起系统绑定，配对码 `000000`。
-- 连接代次（`generation`）隔离：旧连接的回调不会污染新连接。
-- 通知订阅失败 → 状态栏显示"仅发送"，控件保持禁用（**不能因为 GATT 连上了就放开控制**）。
+- 优先官方服务 `9ECADC24-…-A3B50100406E`；找不到则枚举服务/特征，按 notify + write 配对；无法唯一确定时弹窗选择。
+- `writeQueue` 上限 16，串行写入；GATT 状态 5/15 自动发起系统绑定（配对码 `000000`）；连接代次隔离旧回调。
+- 通知订阅失败显示“仅发送”，控件保持禁用。
+- M1 新增的只是上层会话节奏/控制权提示；GATT 服务、UUID、写入类型和绑定流程未改。
 
-## 4. 构建（无 Gradle）
+## 6. 构建
 
 ```powershell
 cd android
 powershell -ExecutionPolicy Bypass -File .\build.ps1
+# 默认输出 chen_bot_v1.5.3m1.apk（versionCode 11 / versionName 1.5.3M1）
 ```
 
-流程：`aapt2 link`（写入 versionCode/versionName/targetSdk）→ `javac -encoding UTF-8` →
-`d8 --min-api 23` → 合并 `classes.dex` → `zipalign -p 4` → `apksigner sign/verify`。
-SDK 需含 `build-tools 34.0.0` 与 `platforms/android-35`；密钥为本地 `debug.keystore`（非发布密钥）。
+`build.ps1` 参数：`-Sdk`、`-Out`、`-VersionCode`、`-VersionName`；默认保留原 `chen_bot_v1.5.3.apk`。
+流程：`aapt2 link` → `javac -encoding UTF-8` → `d8 --min-api 23` → 合并 `classes.dex` → `zipalign -p 4` →
+`apksigner sign/verify`。SDK 需 `build-tools 34.0.0` + `platforms/android-35`；密钥为本地 `debug.keystore`（非发布密钥）。
+`build.ps1` 以 UTF-8 BOM 保存（Windows PowerShell 5.1 中文兼容）。
 
-## 5. 排障
+## 7. 排障
 
 | 现象 | 先查 |
 |---|---|
-| 扫描不到设备 | 系统蓝牙是否打开；Android 12+ 的 `BLUETOOTH_SCAN/CONNECT` 是否授予；模块是否在配置模式（AT 模式会阻断连接） |
-| 连上就断 | 模块是否被手机系统"配对"过而 MAC 变了：在系统设置里**忘记设备**后重试 |
-| 卡在"已连接，发现服务…" | 模块固件不是官方 GATT，使用长按 → 手动通道选择 |
-| 状态栏绿但收不到遥测 | 显示"仅发送"说明 CCCD 订阅失败；换通道或重新连接 |
-| ARM 一直 `NAK 7` | 硬故障锁存；排除硬故障后按车上 PE3 清除，再 ARM。普通 ARM 不再要求 PE3 |
-| 点系统设置里的设备没有"连接" | 这是 BLE，不是经典蓝牙；必须在 App 内连接 |
+| 仍被顶部条遮挡 | 是否安装了旧 1.5.3/10；新包应显示 `chen_bot 遥控`、版本 1.5.3M1/11。仍异常时记录手机型号/Android 版本/截图 |
+| 仍不能 ARM/操控 | 看遥测控制权：PC/LOCAL 占用时按 ARM 选择“释放并接管”，或先 DISARM；普通 ARM 成功后才可 MOTION/SERVO |
+| PC 日志仍闪断 | 确认安装新 APK 且 App 在前台；M1 应持续 200 ms 状态 + 100 ms 心跳；切后台后 BLE link 变 false 是预期。仍有异常保存 PC 事件日志/手机型号 |
+| 方向/舵机无动作 | 看 NAK：5=未 ARM，6=状态/owner 不允许，7=硬故障锁存；确认控制权 BLE、状态 REMOTE |
+| 切后台后要重新 ARM | 有意行为：蓝牙自己拥有会话时 DISARM；回前台重新 ARM，无需 PE3 |
+| 扫描不到/连上就断/卡发现服务 | 系统蓝牙/权限；模块 AT 模式；系统“忘记设备”后重连；长按选手动通道 |
+| 安装失败 | 新包与旧包同 debug 签名，可直接覆盖；不同签名需先卸载旧包 |
+| 仍见 `NAK 7` | 硬故障锁存；排除后按车上 PE3 清除，再 ARM |
+| 旧版 `chen_bot 閬ユ帶` 标签 | 这是旧 APK 的乱码标签；安装 M1 新包后应为 `chen_bot 遥控` |
+
+相关：根目录 [`../README.md`](../README.md)、[`TEST_REPORT.md`](TEST_REPORT.md)、[`CURRENT_STATE.md`](CURRENT_STATE.md)、
+[`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md)。
