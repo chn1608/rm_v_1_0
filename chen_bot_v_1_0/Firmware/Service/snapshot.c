@@ -68,8 +68,9 @@ void snapshot_encode_status(const Snapshot *s, uint8_t out[SNAPSHOT_STATUS_BYTES
     /* Layout 2 additions. */
     protocol_put_u16(out + 36, (uint16_t)(int16_t)(s->wheel_rpm[0].valid ? s->wheel_rpm[0].value : 0));
     protocol_put_u16(out + 38, (uint16_t)(int16_t)(s->wheel_rpm[1].valid ? s->wheel_rpm[1].value : 0));
-    protocol_put_u16(out + 40, s->k1_mv.valid ? clamp_u16(s->k1_mv.value) : 0u);
-    protocol_put_u16(out + 42, s->k2_mv.valid ? clamp_u16(s->k2_mv.value) : 0u);
+    /* Not fitted on V1.5.1: send the sentinel rather than a plausible 0 V. */
+    protocol_put_u16(out + 40, s->k1_mv.valid ? clamp_u16(s->k1_mv.value) : SNAPSHOT_ABSENT_MV);
+    protocol_put_u16(out + 42, s->k2_mv.valid ? clamp_u16(s->k2_mv.value) : SNAPSHOT_ABSENT_MV);
     protocol_put_u16(out + 44, s->stall_ms);
     out[46] = flags2;
     out[47] = s->health_mask;

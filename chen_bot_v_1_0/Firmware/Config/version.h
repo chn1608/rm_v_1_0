@@ -1,7 +1,7 @@
 #ifndef CHEN_VERSION_H
 #define CHEN_VERSION_H
 
-/* Single source of truth for the firmware version (V1.5.0).
+/* Single source of truth for the firmware version (V1.5.1).
  *
  * Scheme: MAJOR . MINOR . PATCH
  *   MAJOR  architecture-level change (link layer, task model)
@@ -22,10 +22,10 @@
 #define CHEN_FW_VERSION_MINOR 5
 #endif
 #ifndef CHEN_FW_VERSION_PATCH
-#define CHEN_FW_VERSION_PATCH 0
+#define CHEN_FW_VERSION_PATCH 1
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.5.0"
+#define CHEN_FW_VERSION_STR "1.5.1"
 #endif
 
 /* Packed form used by the HMI: major*10000 + minor*100 + patch. */

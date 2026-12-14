@@ -24,6 +24,7 @@ static SafetyInputs healthy(void)
     in.voltage_valid = true;
     in.ble_link = true;
     in.ble_connected = true;
+    in.pc_link = true;
     in.estop = false;
     in.estop_monitored = true;
     return in;
@@ -41,6 +42,7 @@ int main(void)
     assert(s.state == STANDBY);
     assert(safety_reenable(&s, true, true, 10u));
     assert(!safety_arm(&s, healthy(), OWNER_BLE, true, 20u));
+    assert(!safety_arm(&s, healthy(), OWNER_PC, false, 25u));
     assert(!safety_arm(&s, healthy(), OWNER_LOCAL, true, 30u));
     assert(s.owner == OWNER_NONE);
     assert(!safety_active(&s));
@@ -57,6 +59,6 @@ int main(void)
     assert(CHEN_FEATURE_ESTOP_INPUT == 1);   /* driver exists ... */
     assert(CHEN_PROFILE == CHEN_SIM);        /* ... but this is the sim build */
 
-    puts("chen_bot_v_1_0 V1.5.0: SIM profile cannot arm or energise (checked)");
+    puts("chen_bot_v_1_0 V1.5.1: SIM profile cannot arm or energise (checked)");
     return 0;
 }

@@ -1,4 +1,4 @@
-/* chen_bot_v_1_0 application core, V1.5.0.
+/* chen_bot_v_1_0 application core, V1.5.1.
  *
  * Task layout (see docs/FREERTOS_TASKS.md):
  *   control    5 ms   request apply, safety step, motion shaping, output, snapshot
@@ -100,6 +100,10 @@ static struct {
     /* Reply ring: producer is control, consumer is comm. */
     ReplySlot replies[REP_RING];
     volatile unsigned rep_head, rep_tail;
+
+    /* STOP/DISARM arrive out of band: the comm task latches them here and the
+     * control task consumes the latch before anything else in its tick. */
+    volatile bool stop_latch;
 
     /* Task heartbeats, milliseconds. */
     volatile uint32_t beat[5];
@@ -267,6 +271,23 @@ static void on_frame(void *context, const Frame *request)
     if (source == OWNER_PC) app.last_pc_rx_ms = now;
     else if (source == OWNER_BLE) app.last_ble_rx_ms = now;
 
+    /* STOP/DISARM never take a slot in the request ring and never depend on
+     * the current owner: stopping must work when the ring is full or when the
+     * other port holds authority. The control task applies the latch in its
+     * next 5 ms tick. */
+    if (request->type == MSG_STOP || request->type == MSG_DISARM) {
+        app.stop_latch = true;
+        Frame ack;
+        memset(&ack, 0, sizeof(ack));
+        ack.type = MSG_ACK;
+        ack.sequence = request->sequence;
+        ack.length = 5u;
+        ack.payload[0] = (uint8_t)ACK_OK;
+        protocol_put_u32(ack.payload + 1, 0u);
+        push_reply(source == OWNER_PC ? LINK_PC : LINK_BLE, &ack);
+        return;
+    }
+
     if (debug_is_inline(request->type)) {
         Frame reply;
         debug_inline(&app.debug, source, request, &reply);
@@ -343,6 +364,10 @@ static SafetyInputs gather_inputs(uint32_t now)
     if (link_window < CHEN_LINK_DEGRADE_MS) link_window = CHEN_LINK_DEGRADE_MS;
     in.ble_connected = app.ble_ready;
     in.ble_link = app.ble_ready && link_recent(app.last_ble_rx_ms, now, link_window);
+    /* V1.5.1: the wired PC link is a remote controller too. It is only healthy
+     * while application frames actually arrive, so pulling the cable has the
+     * same 500 ms / 10 s supervision as BLE. */
+    in.pc_link = app.pc_ready && link_recent(app.last_pc_rx_ms, now, link_window);
 
     in.voltage_valid = app.snapshot.battery_mv.valid;
     in.power_ok = true;
@@ -476,6 +501,10 @@ static void control_step(uint32_t now)
     }
 
     SafetyInputs in = gather_inputs(now);
+    if (app.stop_latch) {
+        app.stop_latch = false;
+        safety_stop(&app.safety);
+    }
     safety_step(&app.safety, in, now);
 
     /* Requests from the links and from the panel are applied by this task and
@@ -582,6 +611,7 @@ static void control_step(uint32_t now)
     snap.ble_pins = (uint8_t)((board_ble_linked() ? 0x01u : 0u) |
                               (board_ble_sta() ? 0x02u : 0u));
     snap.estop_active = in.estop_monitored ? in.estop : false;
+    snap.estop_monitored = in.estop_monitored;
     snap.reenable_ok = app.safety.reenable_ok;
     snap.encoder_ok = board_encoder_ready();
     snap.imu_ok = app.imu_ok;
@@ -670,7 +700,8 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_SYSTEM_STATE] = value_of((int32_t)snap.state, true);
     out->fields[HMI_CONTROL_MODE] = value_of((int32_t)snap.owner, true);
     out->fields[HMI_POWER_ENABLED] = value_of(snap.power_enabled ? 1 : 0, true);
-    out->fields[HMI_ESTOP] = value_of(snap.estop_active ? 1 : 0, true);
+    /* On BENCH/SIM the contact is not wired: the value is unknown, not "clear". */
+    out->fields[HMI_ESTOP] = value_of(snap.estop_active ? 1 : 0, snap.estop_monitored);
     out->fields[HMI_FAULT_CODE] = value_of((int32_t)snap.faults, true);
     out->fields[HMI_MOTOR_CMD_L] = value_of(snap.left_cmd, true);
     out->fields[HMI_MOTOR_CMD_R] = value_of(snap.right_cmd, true);
@@ -685,12 +716,12 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_CRC_ERRORS] = value_of((int32_t)snap.bad_frames, true);
     out->fields[HMI_COMM_TIMEOUTS] = value_of((int32_t)snap.timeouts, true);
     out->fields[HMI_POWER_COMMAND] = value_of(snap.power_enabled ? 1 : 0, true);
-    out->fields[HMI_CURRENT_MA] = value_of(snap.current_ma.value, snap.current_ma.valid);
-    out->fields[HMI_RELAY_FEEDBACK] =
-        value_of((snap.relay_closed[0] && snap.relay_closed[1]) ? 1 : 0,
-                 snap.k1_mv.valid && snap.k2_mv.valid);
-    out->fields[HMI_K1_MV] = value_of(snap.k1_mv.value, snap.k1_mv.valid);
-    out->fields[HMI_K2_MV] = value_of(snap.k2_mv.value, snap.k2_mv.valid);
+    out->fields[HMI_CURRENT_MA] = value_of(0, true);        /* FMT_ABSENT: no sensor */
+    /* V3.2 C01: no K1/K2 sense channels. The rows show N/A; never "closed". */
+    out->fields[HMI_RELAY_FEEDBACK] = value_of(0, true);    /* FMT_ABSENT */
+    out->fields[HMI_K1_MV] = value_of(0, false);
+    out->fields[HMI_K2_MV] = value_of(0, false);
+    out->fields[HMI_SYSTEM_ERROR] = value_of((int32_t)snap.faults, true);
     out->fields[HMI_IMU] = value_of(snap.imu_ok ? 1 : 0, true);
     out->fields[HMI_VERSION] = value_of(CHEN_FW_VERSION_CODE, true);
     out->fields[HMI_UPTIME_S] = value_of((int32_t)snap.uptime_s, true);
@@ -845,12 +876,9 @@ static void diag_task(void *argument)
 
 static void apply_calibration(const Params *params)
 {
+    /* V1.5.1 has one voltage channel (PC4 bus). The K1/K2 entries are gone. */
     (void)board_analog_set_cal(0u, params->value[PARAM_VBUS_GAIN_MILLI],
                                params->value[PARAM_VBUS_OFFSET_MV]);
-    (void)board_analog_set_cal(1u, params->value[PARAM_K1_GAIN_MILLI],
-                               params->value[PARAM_K1_OFFSET_MV]);
-    (void)board_analog_set_cal(2u, params->value[PARAM_K2_GAIN_MILLI],
-                               params->value[PARAM_K2_OFFSET_MV]);
 }
 
 bool app_init(const Devices *devices, bool can_arm, bool panel_ready)

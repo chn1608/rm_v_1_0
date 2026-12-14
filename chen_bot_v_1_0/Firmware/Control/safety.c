@@ -24,6 +24,7 @@ static void force_safe(Safety *s)
 {
     s->want_power = false;
     s->link_watch = false;
+    s->link_owner = OWNER_NONE;
     /* link_stage is left as it is: it is the diagnostic record of what happened
      * (OK / degraded / lost) and the next successful arm resets it. */
     s->reenable_ok = false;
@@ -123,7 +124,11 @@ static void link_supervise(Safety *s, SafetyInputs in, uint32_t now)
 {
     if (!s->link_watch) return;
 
-    if (in.ble_link) {
+    /* The session is supervised on the link that granted it: a BLE session
+     * must not be kept alive by PC status polling, and a wired session must not
+     * be judged by the BLE link. */
+    const bool alive = (s->link_owner == OWNER_PC) ? in.pc_link : in.ble_link;
+    if (alive) {
         if (s->link_stage != LINK_OK) {
             /* Recovered: motion stays disarmed, the operator must re-enable and
              * arm again. Power stays closed so no relay cycle is needed. */
@@ -222,7 +227,8 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     if (s->reenable_required && !s->reenable_ok) return false;
     if (owner == OWNER_LOCAL && !local_ack) return false;
     if (owner == OWNER_BLE && !in.ble_link) return false;
-    if (owner != OWNER_LOCAL && owner != OWNER_BLE) return false;
+    if (owner == OWNER_PC && !in.pc_link) return false;
+    if (owner != OWNER_LOCAL && owner != OWNER_BLE && owner != OWNER_PC) return false;
     if (s->session == UINT32_MAX) return false;
 
     s->faults &= ~(uint32_t)FAULT_SOFT_MASK;
@@ -235,7 +241,8 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     s->motion_permitted = true;
     s->reenable_ok = false;          /* single use */
     s->reenable_required = false;
-    s->link_watch = owner == OWNER_BLE;
+    s->link_watch = owner == OWNER_BLE || owner == OWNER_PC;
+    s->link_owner = owner;
     s->link_stage = LINK_OK;
     s->link_lost_ms = 0u;
     s->want_power = true;

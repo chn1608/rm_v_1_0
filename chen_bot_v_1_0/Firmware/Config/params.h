@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Central parameter block, V1.5.0.
+/* Central parameter block, V1.5.1.
  *
  * Three classes (see docs/ARCHITECTURE.md):
  *   PARAM_RUNTIME  may be changed while running
@@ -31,10 +31,6 @@ typedef enum {
     PARAM_ARM_REQUIRE_LOCAL,
     PARAM_VBUS_GAIN_MILLI,
     PARAM_VBUS_OFFSET_MV,
-    PARAM_K1_GAIN_MILLI,
-    PARAM_K1_OFFSET_MV,
-    PARAM_K2_GAIN_MILLI,
-    PARAM_K2_OFFSET_MV,
     PARAM_SPEED_LOOP,
     PARAM_MOTOR_MAX_RPM,
     PARAM_PID_KP,

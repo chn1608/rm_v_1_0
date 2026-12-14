@@ -50,6 +50,7 @@ typedef struct {
     bool power_enabled;      /* relays requested closed */
     bool relay_closed[2];    /* inferred from PA4/PA6 (no auxiliary contacts) */
     bool estop_active;
+    bool estop_monitored;    /* false on BENCH/SIM: the contact is not wired */
     bool reenable_ok;        /* a physical re-enable is valid and unused */
     bool encoder_ok;
     bool speed_loop;
@@ -80,6 +81,9 @@ typedef struct {
  * the 36 byte layout 1 that V1.4.2 used. A decoder must accept a shorter payload
  * and leave the new fields unknown rather than refusing the frame. */
 #define SNAPSHOT_STATUS_BYTES 48u
+/* STATUS offsets 40/42 carry millivolts when a relay sense channel exists. On
+ * V1.5.1 it does not: 0xFFFF is the "not fitted" sentinel (V3.2 C01). */
+#define SNAPSHOT_ABSENT_MV 0xFFFFu
 #define SNAPSHOT_STATUS_LAYOUT 2u
 #define SNAPSHOT_HEALTH_BYTES 20u
 

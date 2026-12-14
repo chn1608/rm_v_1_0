@@ -83,7 +83,7 @@ static void test_params(void)
     Params p;
     params_defaults(&p);
     assert(params_self_check(&p));
-    assert((unsigned)PARAM_COUNT == 26u);
+    assert((unsigned)PARAM_COUNT == 22u);
 
     int32_t value = 0;
     assert(params_get(&p, PARAM_TELEMETRY_MS, &value) && value == (int32_t)CHEN_TELEMETRY_PERIOD_MS);
@@ -103,7 +103,8 @@ static void test_params(void)
     /* Calibration entries exist and are bounded. */
     assert(params_set(&p, PARAM_VBUS_GAIN_MILLI, 9000, true));
     assert(!params_set(&p, PARAM_VBUS_GAIN_MILLI, 100, true));
-    assert(params_index("k1_gain_milli") == (int)PARAM_K1_GAIN_MILLI);
+    assert(params_index("k1_gain_milli") == -1);   /* V3.2 C01: channel removed */
+    assert(params_index("vbus_gain_milli") == (int)PARAM_VBUS_GAIN_MILLI);
     assert(params_index("nope") == -1);
 
     /* Corruption in the block is detected by the CRC. */
@@ -128,6 +129,8 @@ static void test_param_store(void)
     uint8_t record[PARAM_STORE_BYTES];
     assert(param_store_build(&p, record) == PARAM_STORE_BYTES);
     assert(protocol_u32(record) == PARAM_STORE_MAGIC);
+    assert(protocol_u32(record + 4) == PARAM_STORE_VERSION);
+    assert(PARAM_STORE_VERSION == 2u);   /* K1/K2 records removed in V1.5.1 */
 
     Params loaded;
     assert(param_store_parse(record, &loaded));
@@ -155,6 +158,19 @@ static void test_param_store(void)
     protocol_put_u32(record + crc_offset, hash);
     assert(!param_store_parse(record, &loaded));
 
+    /* A version 1 record (written by V1.5.0, with K1/K2 entries) must be
+     * rejected by V1.5.1 instead of being read into the wrong fields. */
+    params_defaults(&p);
+    (void)param_store_build(&p, record);
+    protocol_put_u32(record + 4, 1u);
+    hash = 2166136261u;
+    for (unsigned i = 0; i < crc_offset; ++i) {
+        hash ^= record[i];
+        hash *= 16777619u;
+    }
+    protocol_put_u32(record + crc_offset, hash);
+    assert(!param_store_parse(record, &loaded));
+
     /* Without flash the driver reports failure instead of pretending. */
     assert(!param_store_save(&p));
 }
@@ -169,6 +185,7 @@ static SafetyInputs healthy(void)
     in.voltage_valid = true;
     in.ble_link = true;
     in.ble_connected = true;
+    in.pc_link = true;
     in.estop = false;
     in.estop_monitored = true;
     return in;
@@ -197,7 +214,14 @@ static void test_safety_arm(void)
     assert(!safety_arm(&s, in, OWNER_BLE, true, 100u));
     assert(safety_reenable(&s, true, true, 110u));
     assert(s.reenable_ok);
-    assert(!safety_arm(&s, in, OWNER_PC, true, 120u));     /* PC may never drive */
+    /* V1.5.1: the wired PC link is a remote owner, and still consumes the
+     * single physical re-enable. Re-enable again for the BLE path below. */
+    assert(safety_arm(&s, in, OWNER_PC, false, 115u));
+    assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_PC);
+    assert(s.link_watch && s.link_owner == OWNER_PC);
+    safety_stop(&s);
+    assert(s.reenable_required);
+    assert(safety_reenable(&s, true, true, 116u));
     assert(safety_arm(&s, in, OWNER_BLE, true, 120u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
     assert(!s.reenable_ok);                                /* single use */
@@ -270,6 +294,40 @@ static void test_safety_link(void)
     assert(safety_reenable(&s, true, true, 21000u));
     assert(safety_arm(&s, healthy(), OWNER_BLE, true, 21010u));
     assert(s.session == session + 1u);
+}
+
+/* V1.5.1: a PC-owned session is supervised on the PC link, not on BLE. */
+static void test_safety_pc_link(void)
+{
+    Safety s;
+    safety_begin(&s);
+    safety_self_test(&s, true);
+    assert(safety_reenable(&s, true, true, 50u));
+    SafetyInputs in = healthy();
+    assert(safety_arm(&s, in, OWNER_PC, false, 100u));
+    assert(s.link_owner == OWNER_PC);
+
+    SafetyInputs lost = healthy();
+    lost.pc_link = false;                    /* cable pulled while BLE is idle */
+    safety_step(&s, lost, 600u);
+    assert(safety_link_stage(&s) == LINK_DEGRADED);
+    assert(!safety_active(&s));
+    assert(s.want_power);
+
+    safety_step(&s, lost, 600u + CHEN_LINK_LOST_MS);
+    assert(safety_link_stage(&s) == LINK_LOST);
+    assert(s.state == FAULT && (s.faults & FAULT_LINK) != 0u);
+    assert(!s.want_power);
+
+    /* A healthy PC link but a dead BLE link must not degrade a PC session. */
+    assert(safety_reenable(&s, true, true, 20000u));
+    SafetyInputs pc_only = healthy();
+    pc_only.ble_link = false;
+    assert(safety_arm(&s, pc_only, OWNER_PC, false, 20010u));
+    assert(safety_motion(&s, pc_only, OWNER_PC, s.session, 1u, 0, 0, 20010u));
+    safety_step(&s, pc_only, 20100u);
+    assert(safety_link_stage(&s) == LINK_OK);
+    assert(safety_active(&s));
 }
 
 static void test_safety_estop(void)
@@ -506,8 +564,9 @@ static void test_snapshot(void)
     s.servo_us = 1750u;
     s.servo_mdeg = -45000;
     s.battery_mv = (Reading){15100, 0, DATA_MEASURED, true};
-    s.k1_mv = (Reading){5000, 0, DATA_UNCALIBRATED, true};
-    s.k2_mv = (Reading){16200, 0, DATA_UNCALIBRATED, true};
+    /* V3.2 C01: no relay sense channels exist on V1.5.1. */
+    s.k1_mv = (Reading){0, 0, DATA_ABSENT, false};
+    s.k2_mv = (Reading){0, 0, DATA_ABSENT, false};
     s.wheel_rpm[0] = (Reading){-120, 0, DATA_MEASURED, true};
     s.wheel_rpm[1] = (Reading){118, 0, DATA_MEASURED, true};
     s.faults = FAULT_LINK | FAULT_TIMEOUT;
@@ -539,8 +598,9 @@ static void test_snapshot(void)
     assert(protocol_u16(out + 30) == 3u);
     assert((int16_t)protocol_u16(out + 36) == -120);
     assert((int16_t)protocol_u16(out + 38) == 118);
-    assert(protocol_u16(out + 40) == 5000u);
-    assert(protocol_u16(out + 42) == 16200u);
+    assert(protocol_u16(out + 40) == SNAPSHOT_ABSENT_MV);
+    assert(protocol_u16(out + 42) == SNAPSHOT_ABSENT_MV);
+    assert((out[3] & (SNAP_FLAG_K1 | SNAP_FLAG_K2)) == 0u);
     assert(protocol_u16(out + 44) == 120u);
     assert((out[46] & SNAP_FLAG2_REENABLE) != 0u);
     assert((out[46] & SNAP_FLAG2_ENCODER) != 0u);
@@ -602,7 +662,7 @@ static void test_debug(void)
     assert((features & CHEN_FEATURE_BIT_ACTUATION) != 0u);
     assert((features & CHEN_FEATURE_BIT_ENCODER) != 0u);
     assert((features & CHEN_FEATURE_BIT_ESTOP) != 0u);
-    assert((features & CHEN_FEATURE_BIT_RELAY_FB) != 0u);
+    assert((features & CHEN_FEATURE_BIT_RELAY_FB) == 0u);   /* V3.2 C01: no channels */
     assert((features & CHEN_FEATURE_BIT_PARAM_NVM) != 0u);
     assert((features & CHEN_FEATURE_BIT_IWDG) != 0u);
     assert((features & CHEN_FEATURE_BIT_IMU) != 0u);
@@ -634,7 +694,7 @@ static void test_debug(void)
     assert(reply.type == MSG_ACK);
     assert(params.value[PARAM_MOTOR_LIMIT] == 700);
 
-    /* The PC may not drive the motors. */
+    /* Before arming, motion from any source is refused. */
     request.type = MSG_MOTION;
     request.length = 4u;
     debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
@@ -669,6 +729,28 @@ static void test_debug(void)
     assert(safety.owner == OWNER_NONE && !safety_active(&safety));
     assert(!safety.want_power);
 
+    /* V1.5.1: the wired PC link can arm and drive. It still needs the physical
+     * re-enable, and STOP from another port is accepted while PC owns. */
+    assert(safety_reenable(&safety, true, true, 1025u));
+    request.type = MSG_ARM;
+    request.length = 0u;
+    request.sequence = 11u;
+    debug_apply(&svc, OWNER_PC, &request, &in, 1026u, &reply);
+    assert(reply.type == MSG_ACK);
+    assert(safety.state == REMOTE_ACTIVE && safety.owner == OWNER_PC);
+    request.type = MSG_MOTION;
+    request.length = 4u;
+    request.sequence = 12u;
+    protocol_put_u16(request.payload, (uint16_t)(int16_t)-100);
+    protocol_put_u16(request.payload + 2, 100u);
+    debug_apply(&svc, OWNER_PC, &request, &in, 1027u, &reply);
+    assert(reply.type == MSG_MOTION_REPLY && reply.length == 4u);
+    request.type = MSG_STOP;
+    request.length = 0u;
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1028u, &reply);
+    assert(reply.type == MSG_ACK);
+    assert(safety.owner == OWNER_NONE);
+
     /* Saving parameters while the machine can move is refused. */
     assert(safety_reenable(&safety, true, true, 1030u));
     assert(safety_arm(&safety, in, OWNER_LOCAL, true, 1031u));
@@ -685,6 +767,7 @@ int main(void)
     test_param_store();
     test_safety_arm();
     test_safety_link();
+    test_safety_pc_link();
     test_safety_estop();
     test_safety_servo();
     test_chassis();
@@ -695,7 +778,7 @@ int main(void)
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.0: protocol, params, store, safety, chassis, stall, servo,"
+    puts("chen_bot_v_1_0 V1.5.1: protocol, params, store, safety, chassis, stall, servo,"
          " pid, speed loop, keys, snapshot, debug passed");
     return 0;
 }

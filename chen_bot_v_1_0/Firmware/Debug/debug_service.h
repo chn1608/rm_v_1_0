@@ -7,7 +7,7 @@
 #include "safety.h"
 #include "snapshot.h"
 
-/* Protocol application layer, V1.5.0.
+/* Protocol application layer, V1.5.1.
  *
  * The task model matters here (V1.5.0 §7.2): only the control task may change
  * motion, authority or the power request. The service is therefore split.
@@ -23,9 +23,14 @@
  * Permission matrix (see docs/PROTOCOL.md):
  *
  *   source        status/health/version   param get   param set      arm/motion   servo
- *   OWNER_PC      yes                     yes         runtime only   no           no
+ *   OWNER_PC      yes                     yes         runtime only   yes          yes
  *   OWNER_BLE     yes                     yes         no             yes          yes
  *   OWNER_LOCAL   yes                     yes         maintenance    yes          yes
+ *
+ * V1.5.1: the PC link is a wired remote (it has the same ARM/MOTION/SERVO/STOP
+ * rights as BLE, still gated by physical re-enable, command timeout and the
+ * PC-link supervision). Safety/calibration parameter writes stay local-only.
+ * STOP/DISARM are accepted from every source and never wait behind the queue.
  */
 typedef struct {
     Params *params;

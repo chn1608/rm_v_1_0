@@ -4,7 +4,11 @@
 #include <stdint.h>
 #include "faults.h"
 
-/* Control authority and safety state machine, V1.5.0.
+/* Control authority and safety state machine, V1.5.1.
+ *
+ * V1.5.1 grants the wired PC link (USART1) the same remote authority as BLE:
+ * it may arm, disarm, and drive motion/servo under the same re-enable, timeout
+ * and link-supervision rules. Each owner supervises its own link.
  *
  *   BOOT -> SELF_TEST -> STANDBY <-> {LOCAL_ACTIVE, REMOTE_ACTIVE}
  *                            \-> FAULT / ESTOP (latched)
@@ -35,6 +39,7 @@ typedef struct {
     bool interlocks_valid;   /* wiring/interlock chain proven closed */
     bool ble_link;           /* BLE transport considered healthy */
     bool ble_connected;      /* BLE transport initialised */
+    bool pc_link;            /* wired PC link considered healthy */
     bool power_ok;           /* battery inside the configured window */
     bool voltage_valid;      /* the bus measurement is believable */
     uint32_t reported_faults;
@@ -59,6 +64,7 @@ typedef struct {
     bool reenable_ok;        /* a physical re-enable is valid and unused */
     bool reenable_required;  /* the next arm needs a new physical re-enable */
     bool link_watch;         /* a remote session is being supervised */
+    Owner link_owner;        /* which remote link is supervised */
     bool want_power;         /* relay request derived from the state */
     uint8_t link_stage;
     uint32_t arm_count, trip_count;

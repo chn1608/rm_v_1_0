@@ -1,4 +1,4 @@
-/* chen_bot_v_1_0 firmware entry point, V1.5.0.
+/* chen_bot_v_1_0 firmware entry point, V1.5.1.
  *
  * Start-up order is deliberate: safe pin levels first (before HAL or clocks),
  * then clocks, then the buses, then the device table, then the application.

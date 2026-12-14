@@ -81,26 +81,14 @@
 #define BOARD_RELAY_K2_PIN 0u         /* PE0, ULN IN2: 16.8V -> UBEC servo */
 #define BOARD_VBAT_ADC_CHANNEL 4u     /* PC4 = ADC1_INP4, board 100k/10k divider */
 #define BOARD_VBAT_ADC_PIN 4u
-#define BOARD_K1_ADC_CHANNEL 18u      /* PA4 = ADC1_INP18, K1 downstream 5V rail */
-#define BOARD_K1_ADC_PIN 4u
-#define BOARD_K2_ADC_CHANNEL 3u       /* PA6 = ADC1_INP3, K2 downstream battery level */
-#define BOARD_K2_ADC_PIN 6u
-#define BOARD_ADC_RANKS 4u            /* bus, K1, K2, key ladder (fixed order) */
+/* V3.2 C01: PA4/PA6 exist only on the 24-pin camera connector (DCMI_HSYNC /
+ * DCMI_PIXCLK). They cannot be wired to the K1/K2 downstream rails, so the
+ * ADC sequence has only the bus (PC4) and the key ladder (PA5).
+ * V1.5.0 configured four ranks and inferred relay state from the two floating
+ * pins: 11.5 V / 6.2 V readings and a false "relay closed". */
+#define BOARD_ADC_RANKS 2u            /* bus, key ladder (fixed order) */
 #define BOARD_VBAT_DIVIDER_NUM 11u    /* R86 100k / R87 10k -> 11:1 */
 #define BOARD_VBAT_DIVIDER_DEN 1u
-/* PA4/PA6 use the same 100k+10k network (V3.0 §5.6). */
-#define BOARD_K1_DIVIDER_NUM 11u
-#define BOARD_K1_DIVIDER_DEN 1u
-#define BOARD_K2_DIVIDER_NUM 11u
-#define BOARD_K2_DIVIDER_DEN 1u
-
-/* Relay state inferred from the two sense channels (no auxiliary contacts).
- * On/off thresholds are separated by a hysteresis band so a sagging rail does
- * not chatter. Both are "engineering" values, not datasheet numbers. */
-#define BOARD_K1_ON_MV 2500
-#define BOARD_K1_OFF_MV 1500
-#define BOARD_K2_ON_MV 6000
-#define BOARD_K2_OFF_MV 4000
 
 /* ---- L1 safety inputs -------------------------------------------------- */
 #define BOARD_ESTOP_HEALTH_PIN 2u      /* PE2, 2NC dry contact, closed = healthy */

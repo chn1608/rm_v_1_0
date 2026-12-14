@@ -4,13 +4,13 @@
 #include <stdint.h>
 #include "params.h"
 
-/* Parameter persistence, V1.5.0.
+/* Parameter persistence, V1.5.1.
  *
  * The record is exactly 128 bytes (four 256-bit flash words on the H723).
  * Layout, little endian:
  *
  *   0   4   magic 'CHEN' as 0x434E564D
- *   4   4   record version (1)
+ *   4   4   record version (2)
  *   8   4   slot sequence (1 based; the highest valid slot wins)
  *   12  4   parameter revision at save time
  *   16  104 the parameter value array
@@ -26,7 +26,9 @@
  */
 #define PARAM_STORE_BYTES 128u
 #define PARAM_STORE_MAGIC 0x434E564Du
-#define PARAM_STORE_VERSION 1u
+/* V1.5.1 removed the K1/K2 calibration entries: the record shape changed.
+ * Version 1 records are rejected instead of being read into the wrong fields. */
+#define PARAM_STORE_VERSION 2u
 #define PARAM_STORE_BASE 0x080E0000u
 #define PARAM_STORE_SECTOR 7u
 #define PARAM_STORE_SLOTS (0x20000u / PARAM_STORE_BYTES)   /* 1024 records */

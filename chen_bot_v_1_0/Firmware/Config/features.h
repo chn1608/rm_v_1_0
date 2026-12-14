@@ -8,7 +8,7 @@
  * - which made safety_arm() refuse every request even in the RUN build. */
 #include "profile.h"
 
-/* Hardware feature switches, V1.5.0.
+/* Hardware feature switches, V1.5.1.
  *
  * V1.5.0 unlocks every function whose hardware is confirmed in the V3.0 final
  * hardware plan. A feature is now about *capability*, not about permission:
@@ -42,7 +42,8 @@
 #ifndef CHEN_FEATURE_PC_UART
 #define CHEN_FEATURE_PC_UART 1
 #endif
-/* Three voltage channels: PC4 bus, PA4 after K1, PA6 after K2. */
+/* One voltage channel: PC4 board VIN, 11:1 divider. V3.2 C01 moved PA4/PA6
+ * onto the 24-pin camera connector only, so there is no downstream sense. */
 #ifndef CHEN_FEATURE_BATTERY_ADC
 #define CHEN_FEATURE_BATTERY_ADC 1
 #endif
@@ -51,10 +52,12 @@
 #ifndef CHEN_FEATURE_CURRENT_SENSOR
 #define CHEN_FEATURE_CURRENT_SENSOR 0
 #endif
-/* No auxiliary contacts on the ZTV4 relays. "Feedback" is the two ADC channels
- * downstream of K1 and K2 (V3.0 §9.4), which is what this switch enables. */
+/* V3.2 C01: PA4/PA6 are DCMI_HSYNC / DCMI_PIXCLK on the 24-pin camera
+ * connector. The expansion header cannot reach them, so the K1/K2 sense
+ * channels do not exist on this board. Relay state is not observable: the
+ * feature bit stays 0 and STATUS reports the absent sentinel 0xFFFF. */
 #ifndef CHEN_FEATURE_RELAY_FEEDBACK
-#define CHEN_FEATURE_RELAY_FEEDBACK 1
+#define CHEN_FEATURE_RELAY_FEEDBACK 0
 #endif
 /* LD-220MG is a plain PWM servo: no position wire. Commanded angle only. */
 #ifndef CHEN_FEATURE_SERVO_FEEDBACK

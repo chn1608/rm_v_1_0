@@ -453,28 +453,11 @@ static void safety_inputs_init(void)
 
 bool board_relay_state(unsigned relay, bool *closed)
 {
-    if (closed == NULL || !analog_ready) return false;
-    Reading mv;
-    bool ok;
-    if (relay == 0u) {
-        ok = board_analog_k1(&mv);
-        if (ok) {
-            static bool latched;
-            if (latched) latched = mv.value > BOARD_K1_OFF_MV;
-            else latched = mv.value > BOARD_K1_ON_MV;
-            *closed = latched;
-            return true;
-        }
-    } else if (relay == 1u) {
-        ok = board_analog_k2(&mv);
-        if (ok) {
-            static bool latched;
-            if (latched) latched = mv.value > BOARD_K2_OFF_MV;
-            else latched = mv.value > BOARD_K2_ON_MV;
-            *closed = latched;
-            return true;
-        }
-    }
+    /* No auxiliary contacts and no sense channels (V3.2 C01): the relay state
+     * cannot be observed. In V1.5.0 this function inferred "closed" from two
+     * floating pins; it now reports unavailable and leaves closed false. */
+    (void)relay;
+    if (closed != NULL) *closed = false;
     return false;
 }
 
@@ -591,7 +574,8 @@ bool board_analog_init(void)
     GPIO_InitTypeDef pin = {0};
     pin.Mode = GPIO_MODE_ANALOG;
     pin.Pull = GPIO_NOPULL;
-    pin.Pin = GPIO_PIN_4 | GPIO_PIN_6 | GPIO_PIN_5;   /* PA4 K1, PA6 K2, PA5 key */
+    /* V3.2 C01: PA4/PA6 are on the camera connector only; PC4 bus + PA5 key. */
+    pin.Pin = GPIO_PIN_5;                             /* PA5 key ladder */
     HAL_GPIO_Init(GPIOA, &pin);
     pin.Pin = GPIO_PIN_4;                             /* PC4 bus */
     HAL_GPIO_Init(GPIOC, &pin);
@@ -602,7 +586,7 @@ bool board_analog_init(void)
     /* Fixed rank sequence programmed once at init. The channel must not be
      * switched at run time: re-configuring a rank while the converter is
      * enabled left the ADC converting the previous channel.
-     * Rank order: bus, K1, K2, key ladder. */
+     * Rank order: bus, key ladder (V1.5.1 has two ranks). */
     analog_adc.Init.ScanConvMode = ADC_SCAN_ENABLE;
     analog_adc.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
     analog_adc.Init.NbrOfConversion = BOARD_ADC_RANKS;
@@ -621,14 +605,8 @@ bool board_analog_init(void)
     ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_VBAT_ADC_CHANNEL);
     ch.Rank = ADC_REGULAR_RANK_1;
     if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
-    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_K1_ADC_CHANNEL);
-    ch.Rank = ADC_REGULAR_RANK_2;
-    if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
-    ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_K2_ADC_CHANNEL);
-    ch.Rank = ADC_REGULAR_RANK_3;
-    if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
     ch.Channel = __LL_ADC_DECIMAL_NB_TO_CHANNEL(BOARD_KEY_ADC_CHANNEL);
-    ch.Rank = ADC_REGULAR_RANK_4;
+    ch.Rank = ADC_REGULAR_RANK_2;
     if (HAL_ADC_ConfigChannel(&analog_adc, &ch) != HAL_OK) return false;
 
     analog_ready = HAL_ADCEx_Calibration_Start(&analog_adc, ADC_CALIB_OFFSET,
@@ -658,7 +636,7 @@ void board_analog_refresh(void)
 
     bool ok = true;
     for (unsigned i = 0; i < BOARD_ADC_RANKS; ++i) {
-        if (HAL_ADC_PollForConversion(&analog_adc, 2u) != HAL_OK) { ok = false; break; }
+        if (HAL_ADC_PollForConversion(&analog_adc, 1u) != HAL_OK) { ok = false; break; }
         analog_cache[i] = (uint16_t)HAL_ADC_GetValue(&analog_adc);
     }
     (void)HAL_ADC_Stop(&analog_adc);
@@ -668,12 +646,13 @@ void board_analog_refresh(void)
 bool board_analog_key(uint16_t *raw_counts)
 {
     if (raw_counts == NULL || !analog_cache_ok) return false;
-    *raw_counts = analog_cache[3];   /* raw 12-bit counts, official thresholds */
+    *raw_counts = analog_cache[1];   /* raw 12-bit counts, official thresholds */
     return true;
 }
 
 /* Per channel calibration: millivolts = raw * gain_milli / 1000 + offset_mv.
- * Rank order matches the ADC sequence: 0 bus, 1 K1, 2 K2. */
+ * V1.5.1 has one calibrated channel: the PC4 bus. The K1/K2 channels that
+ * V1.5.0 calibrated via PA4/PA6 do not exist (V3.2 C01). */
 typedef struct {
     int32_t gain_milli;
     int32_t offset_mv;
@@ -681,9 +660,7 @@ typedef struct {
     bool calibrated;
 } AnalogCal;
 
-static AnalogCal analog_cal[3] = {
-    {BOARD_ADC_GAIN_MILLI, 0, BOARD_ADC_GAIN_MILLI, false},
-    {BOARD_ADC_GAIN_MILLI, 0, BOARD_ADC_GAIN_MILLI, false},
+static AnalogCal analog_cal[1] = {
     {BOARD_ADC_GAIN_MILLI, 0, BOARD_ADC_GAIN_MILLI, false},
 };
 
@@ -705,7 +682,7 @@ static bool analog_reading(unsigned rank, Reading *out)
 
 bool board_analog_set_cal(unsigned channel, int32_t gain_milli, int32_t offset_mv)
 {
-    if (channel > 2u) return false;
+    if (channel > 0u) return false;
     if (gain_milli < 1000 || gain_milli > 30000) return false;
     if (offset_mv < -5000 || offset_mv > 5000) return false;
     analog_cal[channel].gain_milli = gain_milli;
@@ -729,20 +706,16 @@ bool board_analog_battery(Reading *out)
 
 bool board_analog_k1(Reading *out)
 {
-    if (!CHEN_FEATURE_RELAY_FEEDBACK) {
-        if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
-        return false;
-    }
-    return analog_reading(1u, out);
+    /* V3.2 C01: no K1 sense channel exists. Always absent, never a value. */
+    if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
+    return false;
 }
 
 bool board_analog_k2(Reading *out)
 {
-    if (!CHEN_FEATURE_RELAY_FEEDBACK) {
-        if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
-        return false;
-    }
-    return analog_reading(2u, out);
+    /* V3.2 C01: no K2 sense channel exists. Always absent, never a value. */
+    if (out != NULL) *out = (Reading){0, HAL_GetTick(), DATA_ABSENT, false};
+    return false;
 }
 
 /* ---------------------------------------------------------------- watchdog */

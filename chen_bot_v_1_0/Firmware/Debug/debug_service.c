@@ -33,7 +33,9 @@ void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *sna
 
 static bool may_control(Owner source)
 {
-    return source == OWNER_BLE || source == OWNER_LOCAL;
+    /* V1.5.1: the wired PC link is a remote controller like BLE. Authority is
+     * still granted only by safety_arm(), never by this check alone. */
+    return source == OWNER_BLE || source == OWNER_LOCAL || source == OWNER_PC;
 }
 
 bool debug_is_inline(uint8_t type)
@@ -265,10 +267,9 @@ static void handle_arm(DebugService *svc, Owner source, const Frame *req,
 
 static void handle_stop(DebugService *svc, Owner source, const Frame *req, Frame *reply)
 {
-    if (svc->safety->owner != source && svc->safety->owner != OWNER_NONE) {
-        debug_nak(reply, req->sequence, ACK_DENIED);
-        return;
-    }
+    /* Stopping is always allowed: the owner check that V1.5.0 had here could
+     * refuse a STOP from the port that was watching the machine. */
+    (void)source;
     safety_stop(svc->safety);
     ack(reply, req->sequence, ACK_OK, 0u);
 }

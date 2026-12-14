@@ -27,6 +27,7 @@
 #define GYRO_X_L 0x02u
 #define GYRO_RANGE 0x0Fu
 #define GYRO_BANDWIDTH 0x10u
+#define GYRO_LPM1 0x11u
 #define GYRO_SOFTRESET 0x14u
 
 #define ACC_CHIP_ID_VALUE 0x1Eu
@@ -85,6 +86,19 @@ static void delay_ms(uint32_t ms)
     HAL_Delay(ms);
 }
 
+/* Write a register, then read it back. A register that did not take the value
+ * means the part is not answering correctly; refusing to call the IMU "ready"
+ * is more useful than publishing zero samples. */
+static bool imu_write_verify(bool accel, uint8_t address, uint8_t value, uint8_t *id)
+{
+    if (!imu_write(accel, address, value)) return false;
+    delay_ms(1);
+    uint8_t read = 0u;
+    if (!imu_read(accel, address, &read, 1u)) return false;
+    if (id != NULL) *id = read;
+    return read == value;
+}
+
 bool board_imu_init(void)
 {
     imu_ready = false;
@@ -93,6 +107,13 @@ bool board_imu_init(void)
     __HAL_RCC_GPIOC_CLK_ENABLE();
     __HAL_RCC_SPI2_CLK_ENABLE();
     __HAL_RCC_SYSCFG_CLK_ENABLE();
+
+    /* Select PLL1 Q as the SPI2 kernel clock, like the vendor BSP. Relying on
+     * the reset default made the baud rate depend on an implicit setting. */
+    RCC_PeriphCLKInitTypeDef spi_clock = {0};
+    spi_clock.PeriphClockSelection = RCC_PERIPHCLK_SPI2;
+    spi_clock.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL;
+    if (HAL_RCCEx_PeriphCLKConfig(&spi_clock) != HAL_OK) return false;
 
     /* PC2_C / PC3_C sit behind the analog switch. Clearing the two switch-open
      * bits keeps both pads on the digital side: PC2_C as SPI2 MISO, PC3 as the
@@ -141,24 +162,42 @@ bool board_imu_init(void)
     imu_spi.Init.IOSwap = SPI_IO_SWAP_DISABLE;
     if (HAL_SPI_Init(&imu_spi) != HAL_OK) return false;
 
-    /* Accelerometer: reset, power on, 100 Hz, +-6 g. */
-    if (!imu_write(true, ACC_SOFTRESET, 0xB6u)) return false;
-    delay_ms(50);
+    /* The accelerometer powers up in I2C mode and only selects SPI after CS is
+     * toggled. Two dummy chip-ID reads come first, then the soft reset and an
+     * 80 ms wait, then the ID is read twice again (vendor sequence). V1.5.0
+     * wrote the reset first, so the part never left I2C mode. */
     uint8_t id = 0u;
+    (void)imu_read(true, ACC_CHIP_ID, &id, 1u);
+    delay_ms(1);
+    (void)imu_read(true, ACC_CHIP_ID, &id, 1u);
+    delay_ms(1);
+    if (!imu_write(true, ACC_SOFTRESET, 0xB6u)) return false;
+    delay_ms(80);
+    (void)imu_read(true, ACC_CHIP_ID, &id, 1u);
+    delay_ms(1);
     if (!imu_read(true, ACC_CHIP_ID, &id, 1u) || id != ACC_CHIP_ID_VALUE) return false;
-    if (!imu_write(true, ACC_PWR_CTRL, 0x04u)) return false;
-    if (!imu_write(true, ACC_PWR_CONF, 0x00u)) return false;
-    if (!imu_write(true, ACC_CONF, 0xA8u)) return false;
-    if (!imu_write(true, ACC_RANGE, 0x01u)) return false;
-    delay_ms(10);
+    delay_ms(1);
+    if (!imu_write_verify(true, ACC_PWR_CTRL, 0x04u, NULL)) return false;   /* accel on */
+    if (!imu_write_verify(true, ACC_PWR_CONF, 0x00u, NULL)) return false;    /* active */
+    if (!imu_write_verify(true, ACC_CONF, 0xA8u, NULL)) return false;        /* normal, 100 Hz */
+    if (!imu_write_verify(true, ACC_RANGE, 0x01u, NULL)) return false;       /* +-6 g */
+    delay_ms(5);
 
-    /* Gyroscope: reset, +-1000 dps, 1000 Hz / 116 Hz filter. */
+    /* Gyroscope: same double read before the reset; GYRO_BANDWIDTH bit 7 is a
+     * mandatory 1 that V1.5.0 left clear (0x02 instead of 0x82). */
+    (void)imu_read(false, GYRO_CHIP_ID, &id, 1u);
+    delay_ms(1);
+    (void)imu_read(false, GYRO_CHIP_ID, &id, 1u);
+    delay_ms(1);
     if (!imu_write(false, GYRO_SOFTRESET, 0xB6u)) return false;
-    delay_ms(30);
-    id = 0u;
+    delay_ms(80);
+    (void)imu_read(false, GYRO_CHIP_ID, &id, 1u);
+    delay_ms(1);
     if (!imu_read(false, GYRO_CHIP_ID, &id, 1u) || id != GYRO_CHIP_ID_VALUE) return false;
-    if (!imu_write(false, GYRO_RANGE, 0x02u)) return false;
-    if (!imu_write(false, GYRO_BANDWIDTH, 0x02u)) return false;
+    delay_ms(1);
+    if (!imu_write_verify(false, GYRO_RANGE, 0x01u, NULL)) return false;     /* +-1000 dps */
+    if (!imu_write_verify(false, GYRO_BANDWIDTH, 0x82u, NULL)) return false; /* 1000 Hz / 116 Hz */
+    if (!imu_write_verify(false, GYRO_LPM1, 0x00u, NULL)) return false;      /* normal mode */
     delay_ms(5);
 
     imu_ready = true;

@@ -19,7 +19,7 @@ typedef enum {
     FMT_STATE, FMT_CONTROL, FMT_LINK, FMT_ENABLE, FMT_ESTOP, FMT_DIRECTION,
     FMT_RELAY, FMT_COMMAND, FMT_HEALTH, FMT_AVAILABLE, FMT_VOLT, FMT_AMP,
     FMT_PERMILLE, FMT_DEGREES, FMT_PULSE, FMT_RPM, FMT_COUNT, FMT_MS, FMT_SECONDS,
-    FMT_VERSION, FMT_FAULT
+    FMT_VERSION, FMT_FAULT, FMT_ABSENT
 } Format;
 
 typedef struct {
@@ -81,19 +81,18 @@ static const Row faults[] = {
     {HMI_ESTOP, T_ESTOP, FMT_ESTOP},
     {HMI_POWER_COMMAND, T_POWER_COMMAND, FMT_COMMAND},
     {HMI_BUS_MV, T_BUS_MV, FMT_VOLT},
-    {HMI_CURRENT_MA, T_CURRENT, FMT_AMP},
-    {HMI_RELAY_FEEDBACK, T_RELAY_FEEDBACK, FMT_RELAY},
-    {HMI_K1_MV, T_K1_MV, FMT_VOLT},
-    {HMI_K2_MV, T_K2_MV, FMT_VOLT},
+    {HMI_CURRENT_MA, T_CURRENT, FMT_ABSENT},
+    /* V3.2 C01: no relay sense channels; the row says N/A, never "closed". */
+    {HMI_RELAY_FEEDBACK, T_RELAY_FEEDBACK, FMT_ABSENT},
+    {HMI_IMU, T_IMU, FMT_HEALTH},
     {HMI_FAULT_CODE, T_FAULT_CODE, FMT_FAULT},
     {HMI_SYSTEM_ERROR, T_SYSTEM_ERROR, FMT_FAULT}
 };
 
 static const Row settings[] = {
-    {HMI_PARAM_VIEW, T_PARAM_VIEW, FMT_AVAILABLE},
-    {HMI_PARAM_EDIT, T_PARAM_EDIT, FMT_AVAILABLE},
-    {HMI_PARAM_RESET, T_PARAM_RESET, FMT_AVAILABLE},
-    {HMI_PARAM_SAVE, T_PARAM_SAVE, FMT_AVAILABLE},
+    /* V1.5.1: the four parameter rows were never filled by the application
+     * (they always showed "unknown"). The LCD has no parameter menu; parameter
+     * access is over BLE/PC, so the rows are removed instead of faked. */
     {HMI_VERSION, T_VERSION, FMT_VERSION},
     {HMI_UPTIME_S, T_UPTIME, FMT_SECONDS},
     {HMI_TASK_HEALTH, T_TASK_HEALTH, FMT_HEALTH},
@@ -251,6 +250,9 @@ static const char *format_value(Format format, HmiValue reading, char *buffer, u
     case FMT_FAULT:
         if (v == 0) return T_NO_FAULT;
         (void)snprintf(buffer, size, "0x%08lX", (unsigned long)(uint32_t)v);
+        break;
+    case FMT_ABSENT:
+        (void)snprintf(buffer, size, "N/A");
         break;
     }
     return buffer;
