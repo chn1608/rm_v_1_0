@@ -93,7 +93,7 @@ void safety_soft_fault(Safety *s, uint32_t faults);
 bool safety_clear(Safety *s, SafetyInputs in, bool local_ack, uint32_t now);
 
 /* Request control. `local_ack` is the physical confirmation (centre key) for a
- * local owner; a remote owner needs the PE3 confirmation instead. */
+ * local owner; V1.5.2 remote owners do not need a PE3 confirmation. */
 bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_t now);
 void safety_disarm(Safety *s);
 

@@ -5,12 +5,13 @@
  * real actuation is allowed.
  *
  *   SIM   host or MCU with mock devices, never drives real outputs
- *   BENCH single-module bring-up on a bench: the emergency-stop contact is
- *         monitored but not required (it is usually not wired yet)
- *   RUN   vehicle build: full chain (e-stop closed, voltage window, re-enable)
- *         is required before anything may be armed
+ *   BENCH single-module bench bring-up
+ *   RUN   delivery build: voltage window applies. V1.5.2 makes the e-stop
+ *         display-only and no longer requires PE3 to arm; latched hard faults
+ *         still need PE3 to clear.
  *
- * Even in RUN, arming needs a fresh physical re-enable and a healthy chain.
+ * The 200 ms motion dead-man starts with the first MOTION of a session, so an
+ * ARM can wait for the operator.
  */
 #define CHEN_SIM 1
 #define CHEN_BENCH 2

@@ -68,7 +68,8 @@
 #ifndef CHEN_FEATURE_ENCODER
 #define CHEN_FEATURE_ENCODER 1
 #endif
-/* LA38 2NC second contact on PE2, closed = healthy. */
+/* LA38 2NC second contact on PE2, closed = healthy. V1.5.2 reports it for
+ * display only; it is not an arming interlock. */
 #ifndef CHEN_FEATURE_ESTOP_INPUT
 #define CHEN_FEATURE_ESTOP_INPUT 1
 #endif
