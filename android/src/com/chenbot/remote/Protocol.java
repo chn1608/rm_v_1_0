@@ -66,6 +66,17 @@ public final class Protocol {
     public static final int FLAG2_SPEED_LOOP = 0x40;
     public static final int FLAG2_NVM = 0x80;
 
+    /* Status state/owner enum values (STATUS bytes 1 and 2). */
+    public static final int STATE_STANDBY = 2;
+    public static final int STATE_LOCAL = 3;
+    public static final int STATE_REMOTE = 4;
+    public static final int STATE_FAULT = 5;
+    public static final int STATE_ESTOP = 6;
+    public static final int OWNER_NONE = 0;
+    public static final int OWNER_LOCAL = 1;
+    public static final int OWNER_BLE = 2;
+    public static final int OWNER_PC = 3;
+
     /* NAK reason codes (docs/PROTOCOL.md). */
     public static final int ACK_OK = 0;
     public static final int ACK_DENIED = 1;

@@ -1,4 +1,8 @@
-﻿# Build chen_bot_v1.5.3.apk without Gradle.
+﻿# Build the Android maintenance APK without Gradle.
+#
+# V1.5.3M1: BLE link keepalive/owner hints + edge-to-edge UI inset fix.
+# The verified V1.5.3 APK (versionCode 10) is kept untouched as
+# chen_bot_v1.5.3.apk; this script builds chen_bot_v1.5.3m1.apk (code 11).
 #
 # Uses only the Android SDK command line tools:
 #   aapt2 link -> javac -> d8 -> zip merge -> zipalign -> apksigner
@@ -6,7 +10,9 @@
 
 param(
     [string]$Sdk = "C:\Android\sdk",
-    [string]$Out = "chen_bot_v1.5.3.apk"
+    [string]$Out = "chen_bot_v1.5.3m1.apk",
+    [int]$VersionCode = 11,
+    [string]$VersionName = "1.5.3M1"
 )
 
 $ErrorActionPreference = "Continue"
@@ -58,7 +64,7 @@ Write-Host "jdk         : $($jdk.Name)"
 $baseApk = Join-Path $build "base.apk"
 & $aapt2 link -o $baseApk --manifest (Join-Path $root "AndroidManifest.xml") `
     -I $androidJar --min-sdk-version 23 --target-sdk-version 35 `
-    --version-code 10 --version-name "1.5.3"
+    --version-code $VersionCode --version-name $VersionName
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
 # 2. classes

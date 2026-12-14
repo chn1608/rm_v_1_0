@@ -5,14 +5,18 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.GridLayout;
@@ -22,8 +26,10 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * chen_bot_v_1_0 remote, V1.5.3.
@@ -38,6 +44,13 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private static final int REQUEST_PERMISSIONS = 1;
     private static final int SPEED_PERMILLE = 300;
+    private static final String APP_VERSION = "V1.5.3M1";
+
+    /* Firmware V1.5.3 supervises a BLE owner by the last valid application
+     * frame inside link_timeout_ms (default 500 ms).  A 500 ms status poll was
+     * exactly at that edge, so ble_link flapped and the session was repeatedly
+     * disarmed.  BleSessionPolicy keeps polling and the armed 100 ms MOTION
+     * heartbeat well inside that window; see the host-side policy test. */
 
     private static final int COLOR_IDLE = 0xFF9E9E9E;
     private static final int COLOR_BUSY = 0xFFF9A825;
@@ -68,42 +81,87 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private int errCount;
     private int linkState = BleLink.STATE_IDLE;
     private boolean relaxedPolicy;   /* firmware >= 1.5.2 */
+    private boolean armed;
+    private boolean keepaliveRunning;
+    private boolean directionHeld;
+    private int directionLeft;
+    private int directionRight;
+    private int currentOwner = -1;
+    private boolean paused;
+    private boolean takeoverPending;
+    private final Map<Integer, Integer> pendingCommands = new HashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        configureEdgeToEdge();
         parser = new Protocol.Parser();
         link = new BleLink(this, this);
-        setContentView(buildUi());
+        ScrollView content = buildUi();
+        setContentView(content);
+        applySystemBarInsets(content);
         ensurePermissions();
         renderState(BleLink.STATE_IDLE, "未连接");
+        log("安卓 App " + APP_VERSION + "（BLE 保持会话 + 边到边适配）");
     }
 
     @Override
     protected void onDestroy() {
-        super.onDestroy();
+        paused = true;
+        stopPolling();
+        setArmed(false);
+        takeoverPending = false;
+        pendingCommands.clear();
+        ui.removeCallbacksAndMessages(null);
         link.disconnect();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        paused = false;
+        if (linkState == BleLink.STATE_READY) {
+            startPolling();
+            send(Protocol.MSG_VERSION, null);
+            if (armed) {
+                startKeepalive();
+            }
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        ui.removeCallbacksAndMessages(null);
-        if (linkState == BleLink.STATE_READY) {
-            /* Leave the vehicle coasting to a stop, not latched off: a zero
-             * motion command expires after 200 ms and the firmware ramps down.
-             * A full STOP would also require a fresh physical re-enable, which
-             * is the wrong price for switching apps. */
-            send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
+        paused = true;
+        if (armed && linkState == BleLink.STATE_READY) {
+            /* Release only a session this BLE client owns.  V1.5.3 no longer
+             * requires PE3 to re-arm, so an explicit DISARM on leaving the
+             * foreground is safe and avoids a 10 s link-loss hard fault.  Do
+             * not disarm a session owned by PC or local when merely monitoring. */
+            directionHeld = false;
+            directionLeft = 0;
+            directionRight = 0;
+            send(Protocol.MSG_DISARM, null);
         }
+        stopPolling();
+        setArmed(false);
+        directionHeld = false;
+        directionLeft = 0;
+        directionRight = 0;
+        currentOwner = -1;
+        takeoverPending = false;
+        pendingCommands.clear();
+        ui.removeCallbacksAndMessages(null);
     }
 
     // ------------------------------------------------------------------ UI
 
-    private View buildUi() {
+    private ScrollView buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(20, 16, 20, 16);
+        root.setBackgroundColor(Color.WHITE);
 
         /* ---- status bar ---- */
         LinearLayout bar = new LinearLayout(this);
@@ -188,7 +246,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
         LinearLayout armRow = new LinearLayout(this);
         armRow.setOrientation(LinearLayout.HORIZONTAL);
-        armRow.addView(actionButton("ARM", Protocol.MSG_ARM), weight(1));
+        armRow.addView(armButton(), weight(1));
         armRow.addView(actionButton("DISARM", Protocol.MSG_DISARM), weight(1));
         armRow.addView(actionButton("PING", Protocol.MSG_PING), weight(1));
         controls.addView(armRow);
@@ -223,8 +281,47 @@ public class MainActivity extends Activity implements BleLink.Listener {
         root.addView(logView);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.WHITE);
+        scroll.setClipToPadding(true);
+        scroll.setFillViewport(true);
         scroll.addView(root);
         return scroll;
+    }
+
+    /**
+     * Android 15 (targetSdk 35) enforces edge-to-edge.  Explicitly opt in on
+     * API 30+ and pad the scrolling content by the real system-bar / cutout
+     * insets; otherwise the top of the page is hidden under the status bar.
+     * Older releases keep the platform's normal fit-below-status-bar layout.
+     * The manifest removes the legacy ActionBar/title strip.
+     */
+    private void configureEdgeToEdge() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+        Window window = getWindow();
+        window.setDecorFitsSystemWindows(false);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        WindowInsetsController controller = window.getInsetsController();
+        if (controller != null) {
+            int appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            controller.setSystemBarsAppearance(appearance, appearance);
+        }
+    }
+
+    private void applySystemBarInsets(ScrollView scroll) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+        scroll.requestApplyInsets();
     }
 
     private LinearLayout.LayoutParams weight(int w) {
@@ -256,21 +353,23 @@ public class MainActivity extends Activity implements BleLink.Listener {
         Button button = new Button(this);
         button.setText(text);
         button.setTextSize(22);
-        final Runnable repeat = new Runnable() {
-            @Override
-            public void run() {
-                send(Protocol.MSG_MOTION, Protocol.motionPayload(left, right));
-                ui.postDelayed(this, 100);
-            }
-        };
         button.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                ui.removeCallbacks(repeat);
-                ui.post(repeat);
-            } else if (event.getAction() == MotionEvent.ACTION_UP
-                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                ui.removeCallbacks(repeat);
-                send(Protocol.MSG_MOTION, Protocol.motionPayload(0, 0));
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    directionHeld = true;
+                    directionLeft = left;
+                    directionRight = right;
+                    sendMotionState();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    directionHeld = false;
+                    directionLeft = 0;
+                    directionRight = 0;
+                    sendMotionState();
+                    break;
+                default:
+                    break;
             }
             return false;
         });
@@ -281,14 +380,75 @@ public class MainActivity extends Activity implements BleLink.Listener {
         Button button = new Button(this);
         button.setText("STOP");
         button.setTextSize(14);
-        button.setOnClickListener(v -> send(Protocol.MSG_STOP, null));
+        button.setOnClickListener(v -> {
+            takeoverPending = false;
+            send(Protocol.MSG_STOP, null);
+        });
         return button;
+    }
+
+    private Button armButton() {
+        Button button = new Button(this);
+        button.setText("ARM");
+        button.setOnClickListener(v -> requestArm());
+        return button;
+    }
+
+    /**
+     * Firmware has one owner at a time.  If PC/local already owns control,
+     * plain ARM is refused by design; offer an explicit release-and-take-over
+     * instead of repeatedly sending a doomed ARM.
+     */
+    private void requestArm() {
+        if (takeoverPending) {
+            log("正在等待当前控制端释放…");
+            return;
+        }
+        if (linkState == BleLink.STATE_READY
+                && BleSessionPolicy.ownedByOther(currentOwner)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("当前控制权在其他端")
+                    .setMessage("当前控制权：" + ownerName(currentOwner)
+                            + "。\n同一时刻只有一个控制端；是否先 DISARM 释放，再由蓝牙 ARM？")
+                    .setPositiveButton("释放并接管", (dialog, which) -> {
+                        takeoverPending = true;
+                        log("正在释放当前控制端（" + ownerName(currentOwner) + "）…");
+                        send(Protocol.MSG_DISARM, null);
+                    })
+                    .setNegativeButton("取消", null)
+                    .show();
+            return;
+        }
+        send(Protocol.MSG_ARM, null);
+    }
+
+    private void maybeCompleteTakeover(int owner, int state) {
+        if (!takeoverPending) {
+            return;
+        }
+        if (owner == Protocol.OWNER_BLE && state == Protocol.STATE_REMOTE) {
+            takeoverPending = false;
+        } else if (owner == Protocol.OWNER_NONE) {
+            if (state == Protocol.STATE_STANDBY) {
+                takeoverPending = false;
+                log("控制权已释放，由蓝牙 ARM");
+                send(Protocol.MSG_ARM, null);
+            } else if (state == Protocol.STATE_FAULT || state == Protocol.STATE_ESTOP) {
+                takeoverPending = false;
+                log("无法接管：当前为故障/急停，先排除并清除");
+            }
+        }
     }
 
     private Button actionButton(String text, final int type) {
         Button button = new Button(this);
         button.setText(text);
-        button.setOnClickListener(v -> send(type, null));
+        button.setOnClickListener(v -> {
+            if (type == Protocol.MSG_DISARM) {
+                takeoverPending = false;
+            }
+            send(type, null);
+        });
         return button;
     }
 
@@ -319,15 +479,109 @@ public class MainActivity extends Activity implements BleLink.Listener {
             log("未就绪，忽略发送（当前：" + stateLabel(linkState) + "）");
             return;
         }
-        byte[] frame = Protocol.encode(type, sequence++, payload);
+        int seq = (sequence++) & 0xFFFF;
+        byte[] frame = Protocol.encode(type, seq, payload);
         if (!link.send(frame)) {
             log("发送失败：链路忙");
             ++errCount;
             updateCounters();
             return;
         }
+        if (tracksAck(type)) {
+            pendingCommands.put(seq, type);
+            if (pendingCommands.size() > 128) {
+                pendingCommands.clear();
+            }
+        }
+        if (type == Protocol.MSG_DISARM || type == Protocol.MSG_STOP) {
+            directionHeld = false;
+            directionLeft = 0;
+            directionRight = 0;
+            setArmed(false);
+        }
         ++txCount;
         updateCounters();
+    }
+
+    private static boolean tracksAck(int type) {
+        return type == Protocol.MSG_ARM || type == Protocol.MSG_DISARM
+                || type == Protocol.MSG_STOP || type == Protocol.MSG_MOTION
+                || type == Protocol.MSG_SERVO || type == Protocol.MSG_PING;
+    }
+
+    private int removePending(int sequence) {
+        Integer type = pendingCommands.remove(sequence);
+        return type == null ? -1 : type;
+    }
+
+    private static String commandName(int type) {
+        switch (type) {
+            case Protocol.MSG_PING: return "PING";
+            case Protocol.MSG_STOP: return "STOP";
+            case Protocol.MSG_ARM: return "ARM";
+            case Protocol.MSG_DISARM: return "DISARM";
+            case Protocol.MSG_MOTION: return "MOTION";
+            case Protocol.MSG_SERVO: return "SERVO";
+            case Protocol.MSG_STATUS: return "STATUS";
+            case Protocol.MSG_HEALTH: return "HEALTH";
+            case Protocol.MSG_VERSION: return "VERSION";
+            default: return String.format(Locale.US, "0x%02X", type);
+        }
+    }
+
+    private void setArmed(boolean value) {
+        boolean next = value && linkState == BleLink.STATE_READY;
+        if (armed == next) {
+            if (next) {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                startKeepalive();
+            }
+            return;
+        }
+        armed = next;
+        if (armed) {
+            /* Keep the screen on while an armed session is held; otherwise
+             * screen timeout would pause the app and release the session. */
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            startKeepalive();
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            stopKeepalive();
+        }
+    }
+
+    private final Runnable keepalive = new Runnable() {
+        @Override
+        public void run() {
+            if (!armed || linkState != BleLink.STATE_READY) {
+                keepaliveRunning = false;
+                return;
+            }
+            sendMotionState();
+            ui.postDelayed(this, BleSessionPolicy.KEEPALIVE_MS);
+        }
+    };
+
+    private void startKeepalive() {
+        if (!armed || linkState != BleLink.STATE_READY || keepaliveRunning) {
+            return;
+        }
+        keepaliveRunning = true;
+        ui.postDelayed(keepalive, BleSessionPolicy.KEEPALIVE_MS);
+    }
+
+    private void stopKeepalive() {
+        keepaliveRunning = false;
+        ui.removeCallbacks(keepalive);
+    }
+
+    private void sendMotionState() {
+        if (linkState != BleLink.STATE_READY) {
+            return;
+        }
+        int left = directionHeld ? directionLeft : 0;
+        int right = directionHeld ? directionRight : 0;
+        send(Protocol.MSG_MOTION, Protocol.motionPayload(left, right));
     }
 
     // -------------------------------------------------------- link callback
@@ -352,6 +606,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
             if (frame != null) {
                 ++rxCount;
                 ui.post(() -> {
+                    if (paused) {
+                        return;
+                    }
                     updateCounters();
                     handleFrame(frame);
                 });
@@ -369,6 +626,20 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private void renderState(int state, String detail) {
         linkState = state;
+        if (state != BleLink.STATE_READY) {
+            stopPolling();
+            setArmed(false);
+            directionHeld = false;
+            directionLeft = 0;
+            directionRight = 0;
+            currentOwner = -1;
+            takeoverPending = false;
+            pendingCommands.clear();
+            telemetryView.setText("等待状态帧…");
+            if (state == BleLink.STATE_IDLE || state == BleLink.STATE_ERROR) {
+                versionText.setText("固件：--");
+            }
+        }
         int color;
         String text;
         switch (state) {
@@ -391,8 +662,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 if (detail != null && detail.contains("仅发送")) {
                     color = COLOR_BUSY;
                 }
-                startPolling();
-                send(Protocol.MSG_VERSION, null);
+                if (!paused) {
+                    startPolling();
+                    send(Protocol.MSG_VERSION, null);
+                }
                 break;
             case BleLink.STATE_ERROR:
                 color = COLOR_ERROR;
@@ -403,7 +676,6 @@ public class MainActivity extends Activity implements BleLink.Listener {
             default:
                 color = COLOR_IDLE;
                 text = "● 未连接";
-                stopPolling();
                 break;
         }
         ((View) stateText.getParent()).setBackgroundColor(color);
@@ -454,7 +726,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
             return;
         }
         polling = true;
-        ui.postDelayed(statusPoll, 300);
+        ui.postDelayed(statusPoll, BleSessionPolicy.STATUS_POLL_MS);
     }
 
     private void stopPolling() {
@@ -470,7 +742,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 return;
             }
             send(Protocol.MSG_STATUS, null);
-            ui.postDelayed(this, 500);
+            ui.postDelayed(this, BleSessionPolicy.STATUS_POLL_MS);
         }
     };
 
@@ -482,11 +754,16 @@ public class MainActivity extends Activity implements BleLink.Listener {
             case Protocol.MSG_VERSION_REPLY:
                 showVersion(frame);
                 break;
+            case Protocol.MSG_MOTION_REPLY:
+                /* Successful MOTION replies echo the sequence but are not
+                 * ACKs. Keep the silent heartbeat from filling the log. */
+                removePending(frame.sequence);
+                break;
             case Protocol.MSG_ACK:
-                log("ACK " + frame.u8(0));
+                handleAck(frame);
                 break;
             case Protocol.MSG_NAK:
-                showNak(frame);
+                handleNak(frame);
                 break;
             default:
                 log(String.format(Locale.US, "RX 0x%02X %d B", frame.type, frame.payload.length));
@@ -494,8 +771,37 @@ public class MainActivity extends Activity implements BleLink.Listener {
         }
     }
 
-    private void showNak(Protocol.Frame frame) {
-        int reason = frame.u8(0);
+    private void handleAck(Protocol.Frame frame) {
+        int type = removePending(frame.sequence);
+        log("ACK " + (type >= 0 ? commandName(type) : "#" + frame.sequence));
+        if (type == Protocol.MSG_ARM) {
+            takeoverPending = false;
+            directionHeld = false;
+            directionLeft = 0;
+            directionRight = 0;
+            setArmed(true);
+            if (armed) {
+                sendMotionState();       /* immediate zero/direction heartbeat */
+            }
+        } else if (type == Protocol.MSG_DISARM || type == Protocol.MSG_STOP) {
+            setArmed(false);
+        }
+    }
+
+    private void handleNak(Protocol.Frame frame) {
+        int reason = frame.payload.length > 0 ? frame.u8(0) : -1;
+        int type = removePending(frame.sequence);
+        showNak(type, reason);
+        if (type == Protocol.MSG_ARM) {
+            takeoverPending = false;
+            setArmed(false);
+        } else if (type == Protocol.MSG_MOTION
+                && (reason == Protocol.ACK_NOT_ARMED || reason == Protocol.ACK_STATE)) {
+            setArmed(false);
+        }
+    }
+
+    private void showNak(int commandType, int reason) {
         String text;
         switch (reason) {
             case Protocol.ACK_DENIED:
@@ -514,18 +820,24 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 text = "尚未 ARM，先按 ARM";
                 break;
             case Protocol.ACK_STATE:
-                text = "当前状态不允许（先 STOP 再重试）";
+                text = "当前状态不允许（可能被其他控制端占用；先 DISARM 再 ARM）";
                 break;
             case Protocol.ACK_REENABLE:
-                text = "需要先按车上【再使能】按钮，再 ARM";
+                text = relaxedPolicy
+                        ? "硬故障锁存：排除后按车上 PE3 清除，再 ARM"
+                        : "需要先按车上【再使能】按钮，再 ARM";
                 break;
             default:
                 text = "NAK " + reason;
                 break;
         }
-        log(text);
+        log("NAK " + (commandType >= 0 ? commandName(commandType) + "：" : "") + text);
+        if (reason == Protocol.ACK_STATE && BleSessionPolicy.ownedByOther(currentOwner)) {
+            log("当前控制权：" + ownerName(currentOwner)
+                    + "；先按 DISARM 释放，再在蓝牙端 ARM");
+        }
         if (reason == Protocol.ACK_REENABLE) {
-            telemetryView.setText("等待现场确认：\n请按下车身上的绿色【再使能】按钮，然后重新 ARM。");
+            telemetryView.setText("等待现场确认：\n请排除硬故障并按车上 PE3 清除，然后重新 ARM。");
         }
     }
 
@@ -584,6 +896,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         }
         int state = f.u8(1);
         int owner = f.u8(2);
+        currentOwner = owner;
         int flags = f.u8(3);
         int leftOut = f.s16(8);
         int rightOut = f.s16(10);
@@ -626,7 +939,21 @@ public class MainActivity extends Activity implements BleLink.Listener {
             text.append(" · 可再使能");
         }
         text.append('\n').append("故障 ").append(faultNames(faults));
+        text.append('\n');
+        if (state == Protocol.STATE_FAULT || state == Protocol.STATE_ESTOP) {
+            text.append("故障锁存：排除后按车上 PE3 清除，再 ARM");
+        } else if (owner == Protocol.OWNER_BLE && state == Protocol.STATE_REMOTE) {
+            text.append("蓝牙控制中：每 100 ms 自动保持会话");
+        } else if (owner == Protocol.OWNER_PC) {
+            text.append("控制权在 PC：蓝牙暂不能操控；先按 DISARM（PC 或本页）释放，再 ARM");
+        } else if (owner == Protocol.OWNER_LOCAL) {
+            text.append("控制权在本地：先在车上退出本地控制，或按 DISARM 释放");
+        } else {
+            text.append("未占用控制权：ARM 后由蓝牙接管");
+        }
         telemetryView.setText(text.toString());
+        setArmed(BleSessionPolicy.armedByStatus(owner, state));
+        maybeCompleteTakeover(owner, state);
     }
 
     private String stateName(int state) {
