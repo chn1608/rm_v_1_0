@@ -1,4 +1,4 @@
-﻿"""chen_bot_v_1_0 protocol, V1.5.1.
+﻿"""chen_bot_v_1_0 protocol, V1.5.2.
 
 Framing (unchanged since V1.0, shared with the firmware and the Android app):
 
@@ -246,4 +246,5 @@ def decode_ack(frame) -> dict:
     code = frame.payload[0]
     detail = int.from_bytes(frame.payload[1:5], "little") if len(frame.payload) >= 5 else 0
     return dict(ok=frame.kind == ACK, code=code,
-                reason=ACK_CODES.get(code, "code-%d" % code), detail=detail)
+                reason=ACK_CODES.get(code, "code-%d" % code), detail=detail,
+                sequence=frame.sequence)

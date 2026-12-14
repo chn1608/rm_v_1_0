@@ -1,8 +1,11 @@
-﻿"""chen_bot_v_1_0 上位机 V1.5.1（UART 版，含有线遥控）。
+"""chen_bot_v_1_0 上位机 V1.5.2（UART 版，含有线遥控）。
 
 链路：PC ↔ USB-UART 桥（任意 3.3 V USB-TTL）↔ MCU USART1（PA9/PA10，115200 8N1）。
 V1.5.1 起，本软件既做监测，也是与蓝牙同级的**有线遥控**操作端：
-ARM / DISARM / STOP / 方向 / 舵机 / PING 走同一套帧协议与安全规则。
+ARM / DISARM / STOP / 方向 / 舵机 / PING 走同一套帧协议。
+
+V1.5.2：配合固件放宽急停/再使能门限；ARM 后自动以 100 ms 周期发送
+MOTION(0,0) 保持会话；ACK/NAK 带命令名。
 
 tkinter 实现，无需额外安装（仅需 pyserial）。
     python gui.py
@@ -28,7 +31,7 @@ from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
                       decode_status, decode_version, decode_ack)
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
-WINDOW_TITLE = "chen_bot V1.5.1 上位机"
+WINDOW_TITLE = "chen_bot V1.5.2 上位机"
 ERROR_ALREADY_EXISTS = 183
 
 FONT = ("Microsoft YaHei UI", 10)
@@ -43,6 +46,14 @@ BAUD_RATES = ("115200", "230400", "460800", "921600")
 REMOTE_SPEED = 300        # default permille, same as the Android app
 SERVO_MIN_US = 500
 SERVO_MAX_US = 2500
+
+OWNER_TEXT = {"none": "无控制权", "local": "本地", "ble": "蓝牙", "pc": "PC"}
+STATE_TEXT = {"boot": "启动", "self-test": "自检", "standby": "待机",
+              "local": "本地", "remote": "远程", "fault": "故障", "estop": "急停"}
+REASON_TEXT = {"ok": "成功", "denied": "拒绝", "range": "参数越界",
+               "unknown": "未知命令", "length": "长度错误",
+               "not-armed": "尚未 ARM（先点 ARM）", "state": "当前状态不允许",
+               "reenable": "需要按 PE3 清除故障"}
 
 
 def claim_single_instance():
@@ -175,9 +186,15 @@ class App(ttk.Frame):
         self.history: list[float] = []
         self.vars: dict[str, tk.StringVar] = {}
         self._connecting = False
+        self.fw_tuple = None
+        self.profile = None
         self._seq = 0
         self._motion = None
         self._motion_after = None
+        self._labels: dict[int, str] = {}
+        self._pc_armed = False
+        self._armed_since = 0.0
+        self._stop_at = 0.0
         self._last_faults = 0
         self._build()
         self.master.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -261,14 +278,14 @@ class App(ttk.Frame):
         actions = ttk.Frame(remote)
         actions.pack(side="left", padx=(0, 16))
         ttk.Button(actions, text="ARM",
-                   command=lambda: self._remote_command(MSG_ARM,
-                                                        hint="已发送 ARM（需要 60 s 内按过 PE3 再使能）")
+                   command=lambda: self._remote_command(MSG_ARM, hint="已发送 ARM",
+                                                        label="ARM")
                    ).grid(row=0, column=0, padx=3, pady=2)
         ttk.Button(actions, text="DISARM",
-                   command=lambda: self._remote_command(MSG_DISARM)
+                   command=self._remote_disarm
                    ).grid(row=0, column=1, padx=3, pady=2)
         ttk.Button(actions, text="PING",
-                   command=lambda: self._remote_command(MSG_PING)
+                   command=lambda: self._remote_command(MSG_PING, label="PING")
                    ).grid(row=0, column=2, padx=3, pady=2)
         self.remote_hint = tk.StringVar(value="未连接")
         ttk.Label(actions, textvariable=self.remote_hint, font=FONT_SMALL,
@@ -315,7 +332,7 @@ class App(ttk.Frame):
         foot = ttk.Frame(self)
         foot.grid(row=5, column=0, sticky="ew", pady=(8, 0))
         ttk.Button(foot, text="清空事件", command=self._clear_log).pack(side="left")
-        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.1 · 有线遥控",
+        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.2 · 有线遥控",
                   font=FONT_SMALL, foreground="#666666").pack(side="right")
 
     # ------------------------------------------------------------- actions
@@ -363,6 +380,10 @@ class App(ttk.Frame):
     def _on_opened(self, port: str, link) -> None:
         self._connecting = False
         self.link = link
+        self._pc_armed = False
+        self._motion = None
+        self._cancel_keepalive()
+        self._labels.clear()
         self._last_faults = 0
         self.connect_btn.configure(text="断开", state="normal")
         self._start_worker()
@@ -383,7 +404,9 @@ class App(ttk.Frame):
 
     def _disconnect(self) -> None:
         self._connecting = False
-        self._stop_motion()
+        self._pc_armed = False
+        self._motion = None
+        self._cancel_keepalive()
         if self.link is not None and self.worker is not None:
             # Closing the tool must stop the machine, not leave it moving for
             # the 10 s link-loss window.
@@ -426,15 +449,28 @@ class App(ttk.Frame):
                 elif kind == "warn":
                     self._log(payload)
                 elif kind == "version":
+                    self.fw_tuple = (payload["major"], payload["minor"], payload["patch"])
+                    self.profile = payload["profile"]
                     self.fw_version.set("固件 %s · %s · 协议 0x%02X · 功能 %s"
                                         % (payload["version"], payload["profile"],
                                            payload["protocol"],
                                            ",".join(payload["feature_names"]) or "-"))
                 elif kind == "ack":
+                    seq = payload.get("sequence")
+                    label = self._labels.pop(seq, "") if seq is not None else ""
+                    prefix = ("ACK " + label) if label else "ACK"
                     if payload["ok"]:
-                        self._log("ACK：命令已执行")
+                        if label == "ARM":
+                            self._stop_at = 0.0
+                            self._log("ACK ARM：已进入远程控制（控制权 PC）")
+                            self._begin_pc_session()
+                        else:
+                            self._log("%s：命令已执行" % prefix)
                     else:
-                        self._log("NAK：%s（code %d）" % (payload["reason"], payload["code"]))
+                        reason = REASON_TEXT.get(payload["reason"], payload["reason"])
+                        if payload["reason"] == "reenable" and not self._fw_relaxed():
+                            reason = "需要先按 PE3 再使能"
+                        self._log("%s：%s（code %d）" % (prefix, reason, payload["code"]))
                 elif kind == "ble":
                     self._log(payload)
                 elif kind == "blepin":
@@ -459,8 +495,10 @@ class App(ttk.Frame):
     def _apply(self, row: dict) -> None:
         mv = row.get("bus_mv")
         self.voltage_var.set("--" if mv is None else "%.2f V" % (mv / 1000.0))
-        self.state_var.set(str(row.get("state", "--")))
-        self.owner_var.set(str(row.get("owner", "--")))
+        raw_state = str(row.get("state", "--"))
+        raw_owner = str(row.get("owner", "--"))
+        self.state_var.set(STATE_TEXT.get(raw_state, raw_state))
+        self.owner_var.set(OWNER_TEXT.get(raw_owner, raw_owner))
         for key, _label, unit in self.FIELDS:
             value = row.get(key)
             if value is None:
@@ -474,36 +512,70 @@ class App(ttk.Frame):
             self.history.append(mv / 1000.0)
             del self.history[:-HISTORY]
             self._draw()
+        relaxed = self._fw_relaxed()
         faults = row.get("faults") or 0
         if faults != self._last_faults:
             self._last_faults = faults
             if faults:
                 self._log("故障 0x%08X (%s)" % (faults,
                                                 ",".join(row.get("fault_names") or ["?"])))
-                if row.get("estop"):
+                if row.get("estop") and not relaxed:
                     self._log("急停链断开：PE2 需经急停 NC2 接到 GND；"
                               "旋出急停后按 PE3 再使能")
             else:
                 self._log("故障已清除")
-        power = "动力已闭合" if row.get("power_enabled") else "动力断开"
-        estop = "急停触发" if row.get("estop") else "急停正常"
+        if row.get("power_enabled"):
+            power = "动力已接通"
+        elif raw_state == "standby":
+            power = "动力未接通（未 ARM）"
+        elif raw_state in ("fault", "estop"):
+            power = "动力断开（故障锁存）"
+        else:
+            power = "动力断开"
+        if relaxed:
+            estop = ("急停触发（不拦截）" if row.get("estop")
+                     else "急停正常（仅显示）")
+        else:
+            estop = "急停触发" if row.get("estop") else "急停正常"
         state = "%s · %s" % (power, estop)
         if row.get("link_degraded"):
             state += " · 链路降级"
         if row.get("link_lost"):
             state += " · 链路丢失"
-        if row.get("reenable_pending"):
+        if row.get("reenable_pending") and not relaxed:
             state += " · 再使能已确认"
         self.ble_var.set(state)
-        if row.get("reenable_pending"):
-            hint = "再使能已确认（60 s 内有效），可以 ARM"
-        elif row.get("state") in ("estop", "fault"):
-            hint = "急停/故障锁存：排除后按 PE3 再使能"
-        elif row.get("state") == "standby":
-            hint = "待再使能：在车上按 PE3 后可 ARM"
+
+        if relaxed:
+            if raw_state == "remote" and raw_owner == "pc":
+                hint = "PC 控制中；每 100 ms 自动保持会话（松开方向仍保持）"
+            elif raw_state == "standby":
+                hint = "可直接 ARM（V1.5.2：无需 PE3；急停仅显示）"
+            elif raw_state in ("fault", "estop"):
+                hint = "硬故障锁存：排除后按 PE3 清除，再 ARM"
+            else:
+                hint = "控制权：%s" % OWNER_TEXT.get(raw_owner, raw_owner)
         else:
-            hint = "控制权：%s" % row.get("owner", "--")
+            if row.get("reenable_pending"):
+                hint = "再使能已确认（60 s 内有效），可以 ARM"
+            elif raw_state in ("estop", "fault"):
+                hint = "急停/故障锁存：排除后按 PE3 再使能"
+            elif raw_state == "standby":
+                hint = "待再使能：在车上按 PE3 后可 ARM"
+            else:
+                hint = "控制权：%s" % row.get("owner", "--")
         self.remote_hint.set(hint)
+
+        # Keep a PC-owned session alive after ARM. A prior STOP/DISARM wins for
+        # a short grace period so a stale STATUS frame cannot restart motion.
+        is_pc_active = raw_state == "remote" and raw_owner == "pc"
+        if is_pc_active:
+            if time.monotonic() - self._stop_at > 0.3:
+                self._begin_pc_session()
+        elif self._pc_armed and time.monotonic() - self._armed_since > 0.5:
+            self._pc_armed = False
+            self._motion = None
+            self._cancel_keepalive()
 
     def _draw(self) -> None:
         c = self.canvas
@@ -532,27 +604,48 @@ class App(ttk.Frame):
 
 
     # ------------------------------------------------------ wired remote
+    def _fw_relaxed(self) -> bool:
+        """V1.5.2+ firmware: e-stop is display-only, PE3 is not needed to arm."""
+        return self.fw_tuple is not None and self.fw_tuple >= (1, 5, 2)
+
     def _next_sequence(self) -> int:
         self._seq = (self._seq + 1) & 0xFFFF
         return self._seq
 
-    def _write(self, kind: int, payload: bytes = b"") -> None:
+    def _write(self, kind: int, payload: bytes = b"", label: str = "") -> None:
         if self.link is None:
             self._log("未连接：忽略发送")
             return
+        seq = self._next_sequence()
+        if label:
+            self._labels[seq] = label
+            if len(self._labels) > 512:
+                self._labels.pop(next(iter(self._labels)))
         try:
-            self.link.write(Frame(kind, self._next_sequence(), payload).encode())
+            self.link.write(Frame(kind, seq, payload).encode())
         except Exception as exc:                            # noqa: BLE001
+            self._labels.pop(seq, None)
             self._log("发送失败：%s" % exc)
 
-    def _remote_command(self, kind: int, payload: bytes = b"", hint: str = "") -> None:
+    def _remote_command(self, kind: int, payload: bytes = b"", hint: str = "",
+                        label: str = "") -> None:
         if hint:
             self._log(hint)
-        self._write(kind, payload)
+        self._write(kind, payload, label)
 
     def _remote_stop(self) -> None:
-        self._stop_motion()
-        self._write(MSG_STOP)
+        self._pc_armed = False
+        self._motion = None
+        self._stop_at = time.monotonic()
+        self._cancel_keepalive()
+        self._write(MSG_STOP, label="STOP")
+
+    def _remote_disarm(self) -> None:
+        self._pc_armed = False
+        self._motion = None
+        self._stop_at = time.monotonic()
+        self._cancel_keepalive()
+        self._write(MSG_DISARM, label="DISARM")
 
     def _direction_button(self, parent, text: str, row: int, column: int,
                           sign_left: int, sign_right: int):
@@ -561,47 +654,66 @@ class App(ttk.Frame):
         button.bind("<ButtonPress-1>",
                     lambda _event: self._start_motion(sign_left, sign_right))
         button.bind("<ButtonRelease-1>", lambda _event: self._stop_motion())
-        # Releasing outside the button must not leave the 100 ms repeat running.
+        # Releasing outside the button must not leave a direction latched.
         button.bind("<Leave>", lambda _event: self._stop_motion())
         return button
 
-    def _start_motion(self, sign_left: int, sign_right: int) -> None:
-        self._motion = (sign_left, sign_right)
-        self._send_motion()
-        if self._motion_after is None:
-            self._motion_after = self.after(100, self._repeat_motion)
-
-    def _send_motion(self) -> None:
-        if self._motion is None:
+    def _begin_pc_session(self) -> None:
+        """Start/refresh the 100 ms MOTION stream that keeps the PC session."""
+        if self.link is None:
             return
-        speed = int(self.speed_var.get())
-        payload = struct.pack("<hh", self._motion[0] * speed, self._motion[1] * speed)
-        self._write(MSG_MOTION, payload)
+        if not self._pc_armed:
+            self._pc_armed = True
+            self._armed_since = time.monotonic()
+            self._send_motion()          # also arms the firmware's 200 ms timer
+        self._ensure_keepalive()
 
-    def _repeat_motion(self) -> None:
+    def _ensure_keepalive(self) -> None:
+        if self._pc_armed and self.link is not None and self._motion_after is None:
+            self._motion_after = self.after(100, self._keepalive_tick)
+
+    def _keepalive_tick(self) -> None:
         self._motion_after = None
-        if self._motion is not None:
-            self._send_motion()
-            self._motion_after = self.after(100, self._repeat_motion)
+        if not self._pc_armed or self.link is None:
+            return
+        self._send_motion()
+        self._motion_after = self.after(100, self._keepalive_tick)
 
-    def _stop_motion(self) -> None:
+    def _cancel_keepalive(self) -> None:
         if self._motion_after is not None:
             self.after_cancel(self._motion_after)
             self._motion_after = None
-        if self._motion is not None:
-            self._motion = None
-            self._write(MSG_MOTION, struct.pack("<hh", 0, 0))
+
+    def _start_motion(self, sign_left: int, sign_right: int) -> None:
+        self._motion = (sign_left, sign_right)
+        if self._pc_armed:
+            self._send_motion()
+            self._ensure_keepalive()
+
+    def _send_motion(self) -> None:
+        if self.link is None:
+            return
+        motion = self._motion if self._motion is not None else (0, 0)
+        speed = int(self.speed_var.get())
+        payload = struct.pack("<hh", motion[0] * speed, motion[1] * speed)
+        self._write(MSG_MOTION, payload, label="MOTION")
+
+    def _stop_motion(self) -> None:
+        had_motion = self._motion is not None
+        self._motion = None
+        if had_motion and self._pc_armed:
+            self._send_motion()
 
     def _servo_moving(self, value: str) -> None:
         self.servo_label.set("舵机 %s us" % value)
 
     def _servo_release(self, _event) -> None:
         pulse = int(self.servo_scale.get())
-        self._write(MSG_SERVO, struct.pack("<H", pulse))
+        self._write(MSG_SERVO, struct.pack("<H", pulse), label="SERVO")
 
     def _servo_center(self) -> None:
         self.servo_scale.set(1500)
-        self._write(MSG_SERVO, struct.pack("<H", 1500))
+        self._write(MSG_SERVO, struct.pack("<H", 1500), label="SERVO")
 
     def _on_close(self) -> None:
         self._disconnect()

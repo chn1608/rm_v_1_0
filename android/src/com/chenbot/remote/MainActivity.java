@@ -26,13 +26,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * chen_bot_v_1_0 remote, V1.5.1.
+ * chen_bot_v_1_0 remote, V1.5.2.
  *
  * Connection status bar: colour + text for the current BLE stage, the peer
  * address, TX/RX/error counters and the firmware identity reported by the
- * vehicle. Controls stay disabled until the link is actually ready, and the
- * ARM button explains the physical re-enable requirement instead of failing
- * silently.
+ * vehicle. Controls stay disabled until the link is actually ready. V1.5.2
+ * firmware no longer requires the physical re-enable to arm; the e-stop is a
+ * displayed diagnostic instead of an interlock.
  */
 public class MainActivity extends Activity implements BleLink.Listener {
 
@@ -67,6 +67,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private int rxCount;
     private int errCount;
     private int linkState = BleLink.STATE_IDLE;
+    private boolean relaxedPolicy;   /* firmware >= 1.5.2 */
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -537,6 +538,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         int patch = f.u8(2);
         int profile = f.u8(3);
         int protocol = f.u8(4);
+        relaxedPolicy = major > 1 || (major == 1 && (minor > 5 || (minor == 5 && patch >= 2)));
         long features = 0;
         if (f.payload.length >= 12) {
             features = (f.u8(9) & 0xFFL) | ((f.u8(10) & 0xFFL) << 8) | ((f.u8(11) & 0xFFL) << 16);
@@ -615,8 +617,12 @@ public class MainActivity extends Activity implements BleLink.Listener {
         }
         text.append(String.format(Locale.US, "左 %d‰ 右 %d‰ · 运行 %d s\n", leftOut, rightOut, uptime));
         text.append("动力 ").append(powerOn ? "已闭合" : "断开");
-        text.append(" · 急停 ").append(estop ? "触发" : "正常");
-        if (canReenable) {
+        if (relaxedPolicy) {
+            text.append(" · 急停 ").append(estop ? "触发（不拦截）" : "正常（仅显示）");
+        } else {
+            text.append(" · 急停 ").append(estop ? "触发" : "正常");
+        }
+        if (canReenable && !relaxedPolicy) {
             text.append(" · 可再使能");
         }
         text.append('\n').append("故障 ").append(faultNames(faults));

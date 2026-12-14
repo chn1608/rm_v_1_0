@@ -1,4 +1,4 @@
-# PC 上位机 V1.5.1
+# PC 上位机 V1.5.2
 
 Python 3 + pyserial。图形界面与命令行两种用法，链路为 USART1（PA9/PA10，115200 8N1）。
 
@@ -32,8 +32,9 @@ python -m unittest test_protocol test_vectors -v
 
 ## 权限
 
-PC 既是监测端，也是与 BLE 同级的**有线遥控**：可 ARM/DISARM/STOP/MOTION/SERVO/PING，
-但 ARM 仍要求车上按过 PE3 再使能，并受 200 ms 运动超时、500 ms/10 s 链路监督和电压窗口约束。
+PC 既是监测端，也是与 BLE 同级的**有线遥控**：可 ARM/DISARM/STOP/MOTION/SERVO/PING。
+V1.5.2 固件不再要求 PE3/PE2 作为 ARM 前置条件；上位机在 ARM 后每 100 ms 发 `MOTION(0,0)`
+保持会话，ACK/NAK 带命令名；仍受 200 ms 运动超时、500 ms/10 s 链路监督和电压窗口约束。
 安全/标定类参数写入仍需本地维护权限。
 
 文档：[`../docs/PC_HOST.md`](../docs/PC_HOST.md)　协议：[`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)

@@ -120,6 +120,7 @@ class AckTests(unittest.TestCase):
         info = decode_ack(Frame(NAK, 5, bytes([7, 0, 0, 0, 0])))
         self.assertFalse(info["ok"])
         self.assertEqual(info["reason"], "reenable")
+        self.assertEqual(info["sequence"], 5)
 
 
 if __name__ == "__main__":
