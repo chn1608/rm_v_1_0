@@ -425,6 +425,18 @@ class App(ttk.Frame):
             except Exception:                               # noqa: BLE001
                 pass
             self.link = None
+        # A disconnect must not leave the previous session's power/estop or
+        # firmware looking live in the header. Drop queued rows/ACKs too.
+        self.ble_var.set("状态未知")
+        self.fw_version.set("固件 --")
+        self.fw_tuple = None
+        self.profile = None
+        self._labels.clear()
+        while True:
+            try:
+                self.queue.get_nowait()
+            except queue.Empty:
+                break
         self.connect_btn.configure(text="连接", state="normal")
         self.status_var.set("未连接")
         self.status_label.configure(foreground="#b03030")

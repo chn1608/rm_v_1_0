@@ -89,6 +89,12 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(row["state"], "remote")
         self.assertEqual(row["owner"], "ble")
 
+    def test_negative_servo_angle(self):
+        row = decode_status(Frame(STATUS_REPLY, 1,
+                                  status_payload(servo_us=1100, servo_decideg=-450)))
+        self.assertEqual(row["servo_us"], 1100)
+        self.assertEqual(row["servo_mdeg"], -4500)
+
     def test_layout1_still_decodes(self):
         payload = struct.pack("<BBBBhhhhHhHHIIHHHBB", 1, 2, 1, 0x0A, 0, 0, 0, 0,
                               1500, 0, 12000, 0, 0, 5, 1, 0, 900, 6, 5)

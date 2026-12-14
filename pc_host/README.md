@@ -20,7 +20,7 @@ python monitor.py --serial COM7 --samples 20 --period-ms 50
 | `monitor.py` | 命令行采集：JSON 输出、`--csv` 导出、`--record` 录制、`--replay` 回放 |
 | `protocol.py` | 帧编解码、48/36 字节状态、版本/健康/ACK 解码（与固件、安卓三端共用定义） |
 | `serial_link.py` | pyserial 薄封装与串口枚举 |
-| `test_protocol.py` / `test_vectors.py` | 14 项协议用例与共享字节向量 |
+| `test_protocol.py` / `test_vectors.py` | 15 项协议用例与共享字节向量 |
 | `vectors.txt` | 三端共享的字节级测试向量 |
 | `启动上位机.cmd` | Windows 双击启动 |
 

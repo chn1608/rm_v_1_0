@@ -83,8 +83,9 @@
 | 1 | 固件：PE2 仅显示、不再锁存 ESTOP/不阻止 ARM；ARM 不再要求 PE3；200 ms 运动超时从第一次 MOTION 起算；PE3 只清硬故障；ARM 失败原因码区分 | `safety.*`、`app.c`、`debug_service.c` |
 | 2 | PC 上位机：ARM 后 100 ms 保持会话；ACK/NAK 带命令名；状态/控制权中文化；V1.5.2 提示 | `pc_host/gui.py`、`protocol.py` |
 | 3 | 安卓：1.5.2 / versionCode 9；V1.5.2 状态显示“仅显示/不拦截” | `AndroidManifest.xml`、`MainActivity.java`、`build.ps1` |
-| 4 | 测试与产物：Keil 0/0、ARM 三配置、主机 17 组 + SIM、PC 14 项、Java 5 向量；hex/apk/图纸 | `TEST_REPORT.md` |
+| 4 | 测试与产物：Keil 0/0、ARM 三配置、主机 17 组 + SIM、PC 15 项、Java 5 向量；hex/apk/图纸 | `TEST_REPORT.md` |
 | 5 | 文档与版本统一：全部到 1.5.2，旧 1.5.1 产物移除 | `docs/`、`README.md` |
+| 6 | 修复 PC 负舵机角度解码（`H` format）导致轮询线程异常、自动 STOP 和断开；断线时顶部状态清零 | `pc_host/protocol.py`、`gui.py`、`test_protocol.py` |
 
 **本轮仍然没有做**：烧录、带载、实机遥控、30 min 连续、PE2/PE3 实物确认。见
 `TEST_REPORT.md` §5（H1–H15）。

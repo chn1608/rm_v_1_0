@@ -166,7 +166,10 @@ def decode_status(frame):
     if battery_src >= len(SOURCES) or current_src >= len(SOURCES):
         raise ValueError("invalid data source")
 
-    decideg = struct.unpack("<h", struct.pack("<H", servo_decideg))[0]
+    # The field is signed in STATUS_LAYOUT ("h"). A servo below centre reports a
+    # negative angle (e.g. 1100 us -> -3600 decideg); round-tripping it through
+    # "<H" raises struct.error and used to kill the polling thread.
+    decideg = servo_decideg
     return dict(
         layout=layout,
         uptime_s=uptime_s,

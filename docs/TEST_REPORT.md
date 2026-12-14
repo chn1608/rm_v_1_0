@@ -45,9 +45,13 @@ Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| PC 协议用例 | `python -m unittest test_protocol test_vectors` | **14 项通过**（含 0xFFFF 未装配哨兵、ACK sequence） |
+| PC 协议用例 | `python -m unittest test_protocol test_vectors` | **15 项通过**（含 0xFFFF 未装配哨兵、ACK sequence、负舵机角度） |
 | 安卓协议向量 | `javac` + `java com.chenbot.remote.ProtocolVectorTest pc_host\vectors.txt` | `android protocol vectors ok (5 vectors)` |
-| PC GUI 冒烟 | Tk 窗口 + 模拟串口链路（本地脚本，非仓库测试） | 状态/控制权中文显示；ARM 后自动发 100 ms MOTION；STOP 后停止保持，通过 |
+| PC GUI 冒烟 | Tk 窗口 + 模拟串口链路（本地脚本，非仓库测试） | 状态/控制权中文显示；ARM 后自动发 100 ms MOTION；STOP 后停止保持；断线清状态，通过 |
+
+本轮同时修复了上位机负舵机角度解码：`STATUS` 的舵机角度为有符号 16 位，旧 `decode_status`
+把负值再按 `H` 无符号打包，导致轮询线程抛出 `'H' format requires 0 <= number <= 65535`；
+GUI 的错误路径自动发 STOP 并断开。新实现直接使用有符号字段，`test_negative_servo_angle` 覆盖。
 
 ## 4. 构建产物校验
 

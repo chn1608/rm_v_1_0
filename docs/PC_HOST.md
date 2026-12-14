@@ -29,6 +29,7 @@ python gui.py --demo     # 本地生成数据，不需要硬件
   关闭窗口时停止。ACK/NAK 都带命令名；系统状态与控制权用中文显示（“无控制权”= 未 ARM）。
 - V1.5.2：1.5.2 固件下急停标为“仅显示”，不再需要 PE3 才能 ARM；状态为故障时按 PE3 清除。
 - 窗口标题是上位机版本，不是板子固件版本；连接后固件版本会显示在 ARM/DISARM 下方提示与事件日志中。
+- V1.5.2 修复：负舵机角度（<1500us）解码不再触发 `'H' format` 异常/自动断开；断线时顶部状态与固件版本清零。
 
 ## 2. 命令行 `monitor.py`
 
@@ -64,9 +65,9 @@ cd pc_host
 python -m unittest test_protocol test_vectors -v
 ```
 
-14 项用例：帧向量（STATUS/MOTION/SERVO/PARAM_SAVE）、CRC 参考值、解码环回、
+15 项用例：帧向量（STATUS/MOTION/SERVO/PARAM_SAVE）、CRC 参考值、解码环回、
 损坏 CRC 拒绝、48 字节 layout 2 各字段单位、36 字节 layout 1 兼容、0xFFFF 未装配哨兵、
-故障名、版本应答、NAK 原因码、ACK 命令序列号。
+故障名、版本应答、NAK 原因码、ACK 命令序列号、负舵机角度。
 
 ## 5. 常见问题
 
@@ -79,3 +80,4 @@ python -m unittest test_protocol test_vectors -v
 | 控制权显示“无控制权” | 尚未 ARM；点 ARM 成功后变为 PC |
 | ARM 后马上变成待机 / MOTION 返回 NAK 5 | 用 V1.5.2 固件与 V1.5.2 上位机；该版本修掉了 200 ms 空档掉线并自动保持会话 |
 | ARM 返回 NAK 7 | 硬故障锁存；排除后按 PE3 清除 |
+| 发送 SERVO 后报 `'H' format requires 0 <= number <= 65535` 并断开 | 旧上位机负舵机角度解码 bug；更新 `pc_host` 并重启，V1.5.2 已修 |

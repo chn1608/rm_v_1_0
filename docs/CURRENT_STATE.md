@@ -41,6 +41,7 @@ LCD 实拍显示：`急停 未触发`、`故障码 正常`、`IMU 正常`、`系
 | `NAK：reenable (code 7)` | 固件版本 ≤1.5.1 时：ARM 需要先按 PE3 再使能（未按/已过期/已使用） | 1.5.2 从待机 ARM 不再需要 PE3；只有硬故障锁存时才返回 7，按 PE3 清除即可 |
 | `NAK：not-armed (code 5)` | 没有有效的 ARM 会话，MOTION/SERVO 被拒 | 1.5.2 在 ARM 后不会因“还没发 MOTION”而在 200 ms 超时；PC 上位机自动保持会话。若仍见到 5，说明会话已因 STOP/断链/硬故障结束 |
 | `ACK：命令已执行`（无命令名） | 1.5.1 的上位机没有记录是哪个命令的 ACK | 1.5.2 改为 `ACK ARM` / `ACK STOP` / `ACK PING` 等；NAK 也带命令名 |
+| `错误: 'H' format requires 0 <= number <= 65535` | PC 把有符号舵机角度（<1500us 为负）按无符号打包，轮询线程异常，GUI 自动发 STOP 并断开 | 1.5.2 PC 端已修复：直接使用有符号字段；新增负角度回归测试；断线时顶部状态清零 |
 | `再使能已确认（60 s 内有效）` | 1.5.1 中 PE3 按过一次，ARM 需在 60 s 内完成 | 1.5.2 不需要按 PE3 就能 ARM；此提示不再显示 |
 | `系统状态 standby` / `控制权 none` | 未 ARM 的待机状态，当前没有控制端拥有权限 | 1.5.2 显示为 `待机` / `无控制权`；ARM 成功后控制权变为 `PC` 或 `蓝牙` |
 | `动力断开` | 没有 ARM 会话，K1/K2 处于断开；不是急停故障 | 1.5.2 显示“动力未接通（未 ARM）”；ARM 成功后变为“动力已接通” |
@@ -73,6 +74,8 @@ V1.5.2 改为“第一次 MOTION 才开始计时”，并且 PC 上位机只要 
 - ACK/NAK 带命令名（`ACK ARM`、`NAK ARM`、`ACK STOP` 等）。
 - 状态、控制权显示中文化：`待机`/`远程`、`无控制权`/`PC` 等；提示语按固件版本切换。
 - 1.5.2 固件下隐藏“再使能已确认”，急停显示“仅显示/不拦截”。
+- 修复负舵机角度解码：1100us 等低于中位的状态不再触发 `'H' format` 异常/自动断开；
+  断线时顶部动力/急停状态与固件版本清零。
 
 ### 安卓
 
@@ -102,10 +105,10 @@ V1.5.2 改为“第一次 MOTION 才开始计时”，并且 PC 上位机只要 
 | Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error / 0 Warning**，Code 63,292 / RO 10,896 / RW 164 / ZI 25,140 |
 | ARM SIM / BENCH / RUN | `python Tools\build.py arm --profile all` | 通过，无警告 |
 | 主机单元测试 + SIM | `python Tools\build.py host` | 17 组 + SIM 契约通过（新增 ARM 无需 PE3、急停不锁存、待机 ARM 不超时、硬故障 NAK 7 回归） |
-| PC 协议用例 | `python -m unittest test_protocol test_vectors` | 14 项通过（ACK 带序列号） |
+| PC 协议用例 | `python -m unittest test_protocol test_vectors` | 15 项通过（ACK 带序列号、负舵机角度） |
 | 安卓构建 | `powershell -File android\build.ps1` | 通过；`aapt2`：`com.chenbot.remote` versionCode 9 / versionName 1.5.2 |
 | 安卓向量 | 桌面 JVM 跑 `pc_host\vectors.txt` | 5 条通过 |
-| PC GUI 冒烟 | Tk 窗口 + 模拟链路 | 状态/控制权中文显示、ARM 后 100 ms 保持、STOP 后停止保持，通过 |
+| PC GUI 冒烟 | Tk 窗口 + 模拟链路 | 状态/控制权中文显示、ARM 后 100 ms 保持、STOP 后停止保持、断线清状态，通过 |
 
 ## 7. 交付产物校验
 
