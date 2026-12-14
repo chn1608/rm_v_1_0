@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * chen_bot_v_1_0 remote, V1.5.0.
+ * chen_bot_v_1_0 remote, V1.5.1.
  *
  * Connection status bar: colour + text for the current BLE stage, the peer
  * address, TX/RX/error counters and the firmware identity reported by the
@@ -607,7 +607,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 batteryValid ? String.format(Locale.US, "%.2f V", batteryMv / 1000.0) : "--", servoUs));
         if (layout2) {
             text.append(String.format(Locale.US, "转速 L %d / R %d rpm\n", rpmLeft, rpmRight));
-            text.append(String.format(Locale.US, "K1 后 %.2f V · K2 后 %.2f V\n", k1Mv / 1000.0, k2Mv / 1000.0));
+            if (k1Mv == Protocol.ABSENT_MV && k2Mv == Protocol.ABSENT_MV) {
+                text.append("K1/K2 后电压 未装配（V3.2 C01：PA4/PA6 只在摄像头座）\n");
+            } else {
+                text.append(String.format(Locale.US, "K1 后 %.2f V · K2 后 %.2f V\n", k1Mv / 1000.0, k2Mv / 1000.0));
+            }
         }
         text.append(String.format(Locale.US, "左 %d‰ 右 %d‰ · 运行 %d s\n", leftOut, rightOut, uptime));
         text.append("动力 ").append(powerOn ? "已闭合" : "断开");

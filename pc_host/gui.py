@@ -1,6 +1,8 @@
-﻿"""chen_bot_v_1_0 上位机 V1.5.0（UART 版）。
+﻿"""chen_bot_v_1_0 上位机 V1.5.1（UART 版，含有线遥控）。
 
 链路：PC ↔ USB-UART 桥（任意 3.3 V USB-TTL）↔ MCU USART1（PA9/PA10，115200 8N1）。
+V1.5.1 起，本软件既做监测，也是与蓝牙同级的**有线遥控**操作端：
+ARM / DISARM / STOP / 方向 / 舵机 / PING 走同一套帧协议与安全规则。
 
 tkinter 实现，无需额外安装（仅需 pyserial）。
     python gui.py
@@ -12,6 +14,7 @@ import argparse
 import ctypes
 import math
 import queue
+import struct
 import sys
 import threading
 import time
@@ -20,10 +23,12 @@ from ctypes import wintypes
 from tkinter import messagebox, ttk
 
 from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
-                      MSG_HEALTH, HEALTH_REPLY, decode_status, decode_version)
+                      MSG_HEALTH, HEALTH_REPLY, MSG_PING, MSG_STOP, MSG_ARM,
+                      MSG_DISARM, MSG_MOTION, MSG_SERVO, ACK, NAK,
+                      decode_status, decode_version, decode_ack)
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
-WINDOW_TITLE = "chen_bot V1.5.0 上位机"
+WINDOW_TITLE = "chen_bot V1.5.1 上位机"
 ERROR_ALREADY_EXISTS = 183
 
 FONT = ("Microsoft YaHei UI", 10)
@@ -35,6 +40,9 @@ REFRESH_MS = 100
 POLL_INTERVAL = 0.1
 HISTORY = 120
 BAUD_RATES = ("115200", "230400", "460800", "921600")
+REMOTE_SPEED = 300        # default permille, same as the Android app
+SERVO_MIN_US = 500
+SERVO_MAX_US = 2500
 
 
 def claim_single_instance():
@@ -103,6 +111,8 @@ class DataWorker(threading.Thread):
                             self._out.put(("blepin", frame.payload[15]))
                         elif frame.kind == VERSION_REPLY and len(frame.payload) >= 9:
                             self._out.put(("version", decode_version(frame)))
+                        elif frame.kind in (ACK, NAK):
+                            self._out.put(("ack", decode_ack(frame)))
                         elif frame.kind == 0x82:
                             row = decode_status(frame)
                             self._out.put(("row", row))
@@ -128,10 +138,10 @@ class DataWorker(threading.Thread):
                     servo_us=int(1500 + 60 * math.sin(t)),
                     servo_mdeg=int(500 * math.sin(t)),
                     bus_mv=int(14800 + 220 * math.sin(t / 3)),
-                    bus_source="measured", current_ma=1200, current_source="measured",
+                    bus_source="measured", current_ma=None, current_source="absent",
                     faults=0, good_frames=int(t * 10), bad_frames=0,
                     loop_max_us=1800, rpm_left=int(120 * math.sin(t)),
-                    rpm_right=int(115 * math.sin(t)), k1_mv=4980, k2_mv=16150,
+                    rpm_right=int(115 * math.sin(t)), k1_mv=None, k2_mv=None,
                     stall_ms=0, estop=False, reenable_pending=False,
                     link_degraded=False, link_lost=False,
                     fault_names=[])
@@ -165,18 +175,23 @@ class App(ttk.Frame):
         self.history: list[float] = []
         self.vars: dict[str, tk.StringVar] = {}
         self._connecting = False
+        self._seq = 0
+        self._motion = None
+        self._motion_after = None
+        self._last_faults = 0
         self._build()
+        self.master.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(REFRESH_MS, self._drain)
         if demo:
             self._start_demo()
 
     def _build(self) -> None:
         self.master.title(WINDOW_TITLE)
-        self.master.geometry("1120x760")
-        self.master.minsize(1040, 700)
+        self.master.geometry("1120x900")
+        self.master.minsize(1040, 840)
         self.pack(fill="both", expand=True)
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(3, weight=1)
+        self.rowconfigure(4, weight=1)
 
         bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky="ew")
@@ -228,8 +243,61 @@ class App(ttk.Frame):
             self.vars[key] = var
             ttk.Label(box, textvariable=var, font=FONT_MID, anchor="center").pack(fill="x")
 
+
+        remote = ttk.LabelFrame(
+            self, text="有线串口遥控（与蓝牙遥控同级：ARM / DISARM / STOP / 方向 / 舵机 / PING）",
+            padding=6)
+        remote.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+
+        pad = ttk.Frame(remote)
+        pad.pack(side="left", padx=(0, 16))
+        self._direction_button(pad, "↑", 0, 1, 1, 1)
+        self._direction_button(pad, "←", 1, 0, -1, 1)
+        tk.Button(pad, text="STOP", font=("Microsoft YaHei UI", 9, "bold"), width=5,
+                  command=self._remote_stop).grid(row=1, column=1, padx=2, pady=2)
+        self._direction_button(pad, "→", 1, 2, 1, -1)
+        self._direction_button(pad, "↓", 2, 1, -1, -1)
+
+        actions = ttk.Frame(remote)
+        actions.pack(side="left", padx=(0, 16))
+        ttk.Button(actions, text="ARM",
+                   command=lambda: self._remote_command(MSG_ARM,
+                                                        hint="已发送 ARM（需要 60 s 内按过 PE3 再使能）")
+                   ).grid(row=0, column=0, padx=3, pady=2)
+        ttk.Button(actions, text="DISARM",
+                   command=lambda: self._remote_command(MSG_DISARM)
+                   ).grid(row=0, column=1, padx=3, pady=2)
+        ttk.Button(actions, text="PING",
+                   command=lambda: self._remote_command(MSG_PING)
+                   ).grid(row=0, column=2, padx=3, pady=2)
+        self.remote_hint = tk.StringVar(value="未连接")
+        ttk.Label(actions, textvariable=self.remote_hint, font=FONT_SMALL,
+                  foreground="#666666", wraplength=300).grid(row=1, column=0, columnspan=3,
+                                                              sticky="w", padx=3, pady=(2, 0))
+
+        controls = ttk.Frame(remote)
+        controls.pack(side="left", fill="x", expand=True)
+        speed_row = ttk.Frame(controls)
+        speed_row.pack(fill="x")
+        ttk.Label(speed_row, text="速度 ‰", font=FONT_SMALL).pack(side="left")
+        self.speed_var = tk.IntVar(value=REMOTE_SPEED)
+        tk.Scale(speed_row, from_=100, to=1000, resolution=50, orient="horizontal",
+                 variable=self.speed_var, length=200, showvalue=True).pack(side="left", padx=6)
+        servo_row = ttk.Frame(controls)
+        servo_row.pack(fill="x", pady=(4, 0))
+        self.servo_label = tk.StringVar(value="舵机 %d us" % 1500)
+        ttk.Label(servo_row, textvariable=self.servo_label, font=FONT_SMALL).pack(side="left")
+        self.servo_scale = tk.Scale(servo_row, from_=SERVO_MIN_US, to=SERVO_MAX_US,
+                                    resolution=10, orient="horizontal", length=260,
+                                    showvalue=False, command=self._servo_moving)
+        self.servo_scale.set(1500)
+        self.servo_scale.pack(side="left", padx=6)
+        self.servo_scale.bind("<ButtonRelease-1>", self._servo_release)
+        ttk.Button(servo_row, text="中位",
+                   command=self._servo_center).pack(side="left")
+
         low = ttk.Frame(self)
-        low.grid(row=3, column=0, sticky="nsew", pady=(8, 0))
+        low.grid(row=4, column=0, sticky="nsew", pady=(8, 0))
         low.columnconfigure(0, weight=3)
         low.columnconfigure(1, weight=2)
         low.rowconfigure(0, weight=1)
@@ -245,9 +313,9 @@ class App(ttk.Frame):
         self.log.pack(fill="both", expand=True)
 
         foot = ttk.Frame(self)
-        foot.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        foot.grid(row=5, column=0, sticky="ew", pady=(8, 0))
         ttk.Button(foot, text="清空事件", command=self._clear_log).pack(side="left")
-        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.0",
+        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.1 · 有线遥控",
                   font=FONT_SMALL, foreground="#666666").pack(side="right")
 
     # ------------------------------------------------------------- actions
@@ -295,6 +363,7 @@ class App(ttk.Frame):
     def _on_opened(self, port: str, link) -> None:
         self._connecting = False
         self.link = link
+        self._last_faults = 0
         self.connect_btn.configure(text="断开", state="normal")
         self._start_worker()
         self.status_var.set("已连接 %s" % port)
@@ -314,6 +383,15 @@ class App(ttk.Frame):
 
     def _disconnect(self) -> None:
         self._connecting = False
+        self._stop_motion()
+        if self.link is not None and self.worker is not None:
+            # Closing the tool must stop the machine, not leave it moving for
+            # the 10 s link-loss window.
+            try:
+                self.link.write(Frame(MSG_STOP, self._next_sequence()).encode())
+                time.sleep(0.05)
+            except Exception:                               # noqa: BLE001
+                pass
         if self.worker is not None:
             self.worker.stop()
             self.worker.join(timeout=0.4)
@@ -335,6 +413,7 @@ class App(ttk.Frame):
             var.set("--")
         self.history.clear()
         self.canvas.delete("all")
+        self.remote_hint.set("未连接")
         self._log("已断开")
 
     # -------------------------------------------------------------- update
@@ -351,6 +430,11 @@ class App(ttk.Frame):
                                         % (payload["version"], payload["profile"],
                                            payload["protocol"],
                                            ",".join(payload["feature_names"]) or "-"))
+                elif kind == "ack":
+                    if payload["ok"]:
+                        self._log("ACK：命令已执行")
+                    else:
+                        self._log("NAK：%s（code %d）" % (payload["reason"], payload["code"]))
                 elif kind == "ble":
                     self._log(payload)
                 elif kind == "blepin":
@@ -380,7 +464,8 @@ class App(ttk.Frame):
         for key, _label, unit in self.FIELDS:
             value = row.get(key)
             if value is None:
-                self.vars[key].set("--")
+                # V3.2 C01: K1/K2 sense channels do not exist; 0xFFFF sentinel.
+                self.vars[key].set("未装配" if key in ("k1_mv", "k2_mv") else "--")
             elif key.endswith("_mv"):
                 self.vars[key].set("%.2f V" % (value / 1000.0))
             else:
@@ -389,9 +474,17 @@ class App(ttk.Frame):
             self.history.append(mv / 1000.0)
             del self.history[:-HISTORY]
             self._draw()
-        if row.get("faults"):
-            self._log("故障 0x%08X (%s)" % (row["faults"],
-                                            ",".join(row.get("fault_names") or ["?"])))
+        faults = row.get("faults") or 0
+        if faults != self._last_faults:
+            self._last_faults = faults
+            if faults:
+                self._log("故障 0x%08X (%s)" % (faults,
+                                                ",".join(row.get("fault_names") or ["?"])))
+                if row.get("estop"):
+                    self._log("急停链断开：PE2 需经急停 NC2 接到 GND；"
+                              "旋出急停后按 PE3 再使能")
+            else:
+                self._log("故障已清除")
         power = "动力已闭合" if row.get("power_enabled") else "动力断开"
         estop = "急停触发" if row.get("estop") else "急停正常"
         state = "%s · %s" % (power, estop)
@@ -400,8 +493,17 @@ class App(ttk.Frame):
         if row.get("link_lost"):
             state += " · 链路丢失"
         if row.get("reenable_pending"):
-            state += " · 待再使能"
+            state += " · 再使能已确认"
         self.ble_var.set(state)
+        if row.get("reenable_pending"):
+            hint = "再使能已确认（60 s 内有效），可以 ARM"
+        elif row.get("state") in ("estop", "fault"):
+            hint = "急停/故障锁存：排除后按 PE3 再使能"
+        elif row.get("state") == "standby":
+            hint = "待再使能：在车上按 PE3 后可 ARM"
+        else:
+            hint = "控制权：%s" % row.get("owner", "--")
+        self.remote_hint.set(hint)
 
     def _draw(self) -> None:
         c = self.canvas
@@ -427,6 +529,83 @@ class App(ttk.Frame):
         self.log.insert("end", "[%s] %s\n" % (stamp, message))
         self.log.see("end")
         self.log.configure(state="disabled")
+
+
+    # ------------------------------------------------------ wired remote
+    def _next_sequence(self) -> int:
+        self._seq = (self._seq + 1) & 0xFFFF
+        return self._seq
+
+    def _write(self, kind: int, payload: bytes = b"") -> None:
+        if self.link is None:
+            self._log("未连接：忽略发送")
+            return
+        try:
+            self.link.write(Frame(kind, self._next_sequence(), payload).encode())
+        except Exception as exc:                            # noqa: BLE001
+            self._log("发送失败：%s" % exc)
+
+    def _remote_command(self, kind: int, payload: bytes = b"", hint: str = "") -> None:
+        if hint:
+            self._log(hint)
+        self._write(kind, payload)
+
+    def _remote_stop(self) -> None:
+        self._stop_motion()
+        self._write(MSG_STOP)
+
+    def _direction_button(self, parent, text: str, row: int, column: int,
+                          sign_left: int, sign_right: int):
+        button = tk.Button(parent, text=text, font=FONT_MID, width=3, height=1)
+        button.grid(row=row, column=column, padx=2, pady=2)
+        button.bind("<ButtonPress-1>",
+                    lambda _event: self._start_motion(sign_left, sign_right))
+        button.bind("<ButtonRelease-1>", lambda _event: self._stop_motion())
+        # Releasing outside the button must not leave the 100 ms repeat running.
+        button.bind("<Leave>", lambda _event: self._stop_motion())
+        return button
+
+    def _start_motion(self, sign_left: int, sign_right: int) -> None:
+        self._motion = (sign_left, sign_right)
+        self._send_motion()
+        if self._motion_after is None:
+            self._motion_after = self.after(100, self._repeat_motion)
+
+    def _send_motion(self) -> None:
+        if self._motion is None:
+            return
+        speed = int(self.speed_var.get())
+        payload = struct.pack("<hh", self._motion[0] * speed, self._motion[1] * speed)
+        self._write(MSG_MOTION, payload)
+
+    def _repeat_motion(self) -> None:
+        self._motion_after = None
+        if self._motion is not None:
+            self._send_motion()
+            self._motion_after = self.after(100, self._repeat_motion)
+
+    def _stop_motion(self) -> None:
+        if self._motion_after is not None:
+            self.after_cancel(self._motion_after)
+            self._motion_after = None
+        if self._motion is not None:
+            self._motion = None
+            self._write(MSG_MOTION, struct.pack("<hh", 0, 0))
+
+    def _servo_moving(self, value: str) -> None:
+        self.servo_label.set("舵机 %s us" % value)
+
+    def _servo_release(self, _event) -> None:
+        pulse = int(self.servo_scale.get())
+        self._write(MSG_SERVO, struct.pack("<H", pulse))
+
+    def _servo_center(self) -> None:
+        self.servo_scale.set(1500)
+        self._write(MSG_SERVO, struct.pack("<H", 1500))
+
+    def _on_close(self) -> None:
+        self._disconnect()
+        self.master.destroy()
 
     def _clear_log(self) -> None:
         self.log.configure(state="normal")

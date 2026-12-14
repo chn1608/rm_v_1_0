@@ -6,6 +6,8 @@ bridge is the Damiao USB2CAN adapter running in its vendor UART passthrough
 """
 from __future__ import annotations
 
+import threading
+
 import serial
 
 
@@ -14,9 +16,13 @@ class SerialLink:
 
     def __init__(self, port: str, baud: int = 115200, timeout: float = 0.05) -> None:
         self._port = serial.Serial(port, baud, timeout=timeout, write_timeout=0.5)
+        # The status worker and the remote-control buttons both write; pyserial
+        # does not serialise concurrent writes for us.
+        self._write_lock = threading.Lock()
 
     def write(self, payload: bytes) -> int:
-        return self._port.write(payload)
+        with self._write_lock:
+            return self._port.write(payload)
 
     def read(self, capacity: int = 64) -> bytes:
         waiting = self._port.in_waiting

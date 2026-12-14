@@ -1,4 +1,4 @@
-# PC 上位机 V1.5.0
+# PC 上位机 V1.5.1
 
 Python 3 + pyserial。图形界面与命令行两种用法，链路为 USART1（PA9/PA10，115200 8N1）。
 
@@ -16,11 +16,11 @@ python monitor.py --serial COM7 --samples 20 --period-ms 50
 
 | 文件 | 说明 |
 |---|---|
-| `gui.py` | tkinter 图形界面：状态栏（固件身份）、遥测、电压趋势、事件日志；单实例 |
+| `gui.py` | tkinter 图形界面：状态栏（固件身份）、遥测、电压趋势、事件日志，以及**有线串口遥控**面板（ARM/DISARM/STOP/方向/舵机/PING）；单实例 |
 | `monitor.py` | 命令行采集：JSON 输出、`--csv` 导出、`--record` 录制、`--replay` 回放 |
 | `protocol.py` | 帧编解码、48/36 字节状态、版本/健康/ACK 解码（与固件、安卓三端共用定义） |
 | `serial_link.py` | pyserial 薄封装与串口枚举 |
-| `test_protocol.py` / `test_vectors.py` | 13 项协议用例与共享字节向量 |
+| `test_protocol.py` / `test_vectors.py` | 14 项协议用例与共享字节向量 |
 | `vectors.txt` | 三端共享的字节级测试向量 |
 | `启动上位机.cmd` | Windows 双击启动 |
 
@@ -32,7 +32,8 @@ python -m unittest test_protocol test_vectors -v
 
 ## 权限
 
-PC 只能监测与受限调试：状态/健康/版本/故障/参数读、运行时参数写、停机时保存参数；
-**不能** ARM、运动或控制舵机（固件返回 `NAK 1`）。
+PC 既是监测端，也是与 BLE 同级的**有线遥控**：可 ARM/DISARM/STOP/MOTION/SERVO/PING，
+但 ARM 仍要求车上按过 PE3 再使能，并受 200 ms 运动超时、500 ms/10 s 链路监督和电压窗口约束。
+安全/标定类参数写入仍需本地维护权限。
 
 文档：[`../docs/PC_HOST.md`](../docs/PC_HOST.md)　协议：[`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)

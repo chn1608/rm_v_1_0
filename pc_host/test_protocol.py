@@ -7,8 +7,8 @@ import struct
 import unittest
 
 from protocol import (Decoder, Frame, STATUS, STATUS_REPLY, STATUS_BYTES,
-                      STATUS_BYTES_V1, STATUS_LAYOUT, decode_status, decode_version,
-                      decode_ack, NAK)
+                      STATUS_BYTES_V1, STATUS_LAYOUT, ABSENT_MV, decode_status,
+                      decode_version, decode_ack, NAK)
 
 
 def crc16(data: bytes) -> int:
@@ -67,6 +67,13 @@ def status_payload(**overrides):
 
 
 class StatusTests(unittest.TestCase):
+    def test_absent_relay_channels(self):
+        # V3.2 C01: no PA4/PA6 sense channels; the firmware sends 0xFFFF.
+        payload = status_payload(k1_mv=ABSENT_MV, k2_mv=ABSENT_MV)
+        row = decode_status(Frame(STATUS_REPLY, 1, payload))
+        self.assertIsNone(row["k1_mv"])
+        self.assertIsNone(row["k2_mv"])
+
     def test_layout2_units(self):
         row = decode_status(Frame(STATUS_REPLY, 1, status_payload()))
         self.assertEqual(row["servo_us"], 1520)

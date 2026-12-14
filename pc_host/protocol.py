@@ -1,4 +1,4 @@
-﻿"""chen_bot_v_1_0 protocol, V1.5.0.
+﻿"""chen_bot_v_1_0 protocol, V1.5.1.
 
 Framing (unchanged since V1.0, shared with the firmware and the Android app):
 
@@ -18,13 +18,22 @@ import struct
 HEADER = b"\xa5\x5a"
 VERSION = 0x10          # frame version byte
 MAX_PAYLOAD = 64
+MSG_PING = 0x01
 STATUS = 0x02
-STATUS_REPLY = 0x82
+MSG_PARAM_GET = 0x03
+MSG_PARAM_SET = 0x04
+MSG_STOP = 0x05
+MSG_ARM = 0x06
+MSG_DISARM = 0x07
+MSG_MOTION = 0x08
+MSG_SERVO = 0x09
+MSG_HEALTH = 0x0A
 MSG_VERSION = 0x0B      # version query command id
-VERSION_REPLY = 0x8B
-MSG_HEALTH = 0x0A       # health query
-HEALTH_REPLY = 0x8A
 MSG_FAULTS = 0x0C
+STATUS_REPLY = 0x82
+MOTION_REPLY = 0x88
+VERSION_REPLY = 0x8B
+HEALTH_REPLY = 0x8A
 FAULTS_REPLY = 0x8C
 MSG_PARAM_SAVE = 0x0D   # V1.5.0: persist the parameter block
 ACK = 0x90
@@ -66,10 +75,14 @@ FAULT_NAMES = ("self-test", "interlock", "link", "timeout", "device", "estop",
 ACK_CODES = {0: "ok", 1: "denied", 2: "range", 3: "unknown", 4: "length",
              5: "not-armed", 6: "state", 7: "reenable"}
 
+# 0xFFFF in STATUS offsets 40/42 means "sense channel not fitted" (V3.2 C01).
+ABSENT_MV = 0xFFFF
+
 FEATURE_NAMES = {0x0001: "actuation", 0x0002: "encoder", 0x0004: "estop",
                  0x0008: "relay-fb", 0x0010: "param-nvm", 0x0020: "iwdg",
                  0x0040: "current", 0x0080: "servo-fb", 0x0100: "ble",
-                 0x0200: "pc-uart", 0x0400: "lcd", 0x0800: "keys"}
+                 0x0200: "pc-uart", 0x0400: "lcd", 0x0800: "keys",
+                 0x1000: "imu"}
 
 RESET_BITS = ((0x01, "power-on"), (0x02, "pin"), (0x04, "iwdg"), (0x08, "wwdg"),
               (0x10, "software"), (0x20, "brown-out"), (0x40, "panic"),
@@ -175,8 +188,8 @@ def decode_status(frame):
         bus_source=SOURCES[battery_src],
         current_ma=current_ma if (flags & FLAG_CURRENT) else None,
         current_source=SOURCES[current_src],
-        k1_mv=k1_mv,
-        k2_mv=k2_mv,
+        k1_mv=None if k1_mv == ABSENT_MV else k1_mv,
+        k2_mv=None if k2_mv == ABSENT_MV else k2_mv,
         rpm_left=rpm_left,
         rpm_right=rpm_right,
         stall_ms=stall_ms,

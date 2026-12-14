@@ -1,4 +1,4 @@
-﻿package com.chenbot.remote;
+package com.chenbot.remote;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;

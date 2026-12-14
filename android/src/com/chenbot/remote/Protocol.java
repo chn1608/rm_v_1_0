@@ -44,6 +44,9 @@ public final class Protocol {
     public static final int STATUS_BYTES_V1 = 36;
 
     /* Status flags (byte 3). */
+    /* STATUS offsets 40/42: 0xFFFF means the relay sense channel is not
+     * fitted (V3.2 C01 removed PA4/PA6 from the expansion header). */
+    public static final int ABSENT_MV = 0xFFFF;
     public static final int FLAG_MOTION = 0x01;
     public static final int FLAG_BATTERY = 0x02;
     public static final int FLAG_CURRENT = 0x04;
