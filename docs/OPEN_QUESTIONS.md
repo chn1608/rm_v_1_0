@@ -1,6 +1,6 @@
-# 待确认问题（Q-01…Q-28）V1.5.3M1
+# 待确认问题（Q-01…Q-29）V1.5.3M1 / Android M1a
 
-更新：2026-12-14　｜　固件：**1.5.3（未改）**　｜　PC 工具：**V1.5.3M1**　｜　Android：原 **1.5.3/10** 保留，M1 **1.5.3M1/11**
+更新：2026-12-14　｜　固件：**1.5.3（未改）**　｜　PC 工具：**V1.5.3M1**　｜　Android：原 **1.5.3/10** 保留，M1a **1.5.3M1a/12**
 
 > 规则：由负责人本人烧录，AI 不执行烧录；固件更新才同步 `version.h`/HEX，M1 只维护 PC/Android，不改固件版本。
 
@@ -138,9 +138,10 @@ M1 的做法：连续读/同批全解析、主动流优先、最新快照 + 独�
 
 ## Q-24 V1.5.3M1 需要重新烧固件或安装新 APK 吗
 
-**固件不需要重烧**；**PC 工具无需重装**（运行 `pc_host\gui.py`，标题 `V1.5.3M1`）；**Android 需要安装新 M1 APK**
-`android\chen_bot_v1.5.3m1.apk`（1.5.3M1 / versionCode 11），因为本轮修复了 BLE 会话与顶部遮挡；原成功版
+**固件不需要重烧**；**PC 工具无需重装**（运行 `pc_host\gui.py`，标题 `V1.5.3M1`）；**Android 需要安装新 M1a APK**
+`android\chen_bot_v1.5.3m1a.apk`（1.5.3M1a / versionCode 12），因为本轮修复了 BLE 会话与顶部遮挡；原成功版
 `chen_bot_v1.5.3.apk`（1.5.3 / code 10）保留，可回退安装。新 APK 与旧 APK 同 debug 签名，可覆盖安装。
+**M1 code 11 已确认真机启动闪退并撤回**，请使用 M1a（code 12）；旧 M1 APK 不再分发。
 固件 HEX 仍为 `chen_bot_v1.5.3.hex`；连接后固件行仍显示 `1.5.3 · RUN`（不伪造 M1 固件）。
 人工复测前不要合并主线或打正式 `v1.5.3m1` 标签。
 
@@ -156,18 +157,27 @@ M1 不会过滤或隐藏 NAK；历史记录仍保留。`code 5`（not-armed）�
 `link_timeout_ms` 默认且最小 500 ms。轮询稍晚就 `ble_link=false`，固件降级并 disarm，所以状态查询仍能偶尔成功，
 会话却反复丢失；PC 的“蓝牙已连接/未连接”就是固件 `ble_link` 字段在边界抖动（不是 PC BLE 模块驱动问题）。
 另外，现场截图中 PC 已成为 owner 并 ARM；同一时刻只允许一个 owner，PC 占用时 BLE 的 ARM/MOTION 会被 NAK（code 6）。
-M1 App 已改：状态轮询 200 ms；ARM 后每 100 ms 发 MOTION（方向/0,0）；PC/本地占用时按 ARM 提供“释放并接管”。
+M1/M1a App 已改：状态轮询 200 ms；ARM 后每 100 ms 发 MOTION（方向/0,0）；PC/本地占用时按 ARM 提供“释放并接管”。
 **真机蓝牙链路仍需负责人用新 APK 复测确认。**
 
 ## Q-27 安卓 ARM 报 NAK code 6 / 无法接管怎么办
 
-看安卓遥测区的控制权：`控制权在 PC` 或 `本地` 时蓝牙不能直接操控，这是固件的单 owner 规则。M1 会在按 ARM 时弹窗
+看安卓遥测区的控制权：`控制权在 PC` 或 `本地` 时蓝牙不能直接操控，这是固件的单 owner 规则。M1/M1a 会在按 ARM 时弹窗
 “释放并接管”：确认后先 DISARM，等状态回 STANDBY/owner NONE 再由蓝牙 ARM；也可以在 PC 或安卓按 DISARM 释放后重按 ARM。
 若仍是 NAK 6，检查是否有其他端在同时保持/重新 ARM，并保存事件日志。ARM 失败 code 7 表示硬故障锁存，需排除后按 PE3 清除。
 
-## Q-28 安卓顶部被“文件名称显示条”遮挡，M1 怎么改
+## Q-28 安卓顶部被“文件名称显示条”遮挡，M1a 怎么改
 
 旧 Manifest 没有去 ActionBar，应用标签还是乱码 `chen_bot 閬ユ帶`；targetSdk 35 又强制边到边，`ScrollView` 没有处理
-系统栏/刘海 inset，顶部内容被覆盖。M1 已改：`Theme.Material.Light.NoActionBar`、标签 `chen_bot 遥控`；
-API 30+ 显式边到边并用 `systemBars | displayCutout` 给滚动内容加顶部/底部安全区；API 23–29 使用系统默认 fit。
-安装 `chen_bot_v1.5.3m1.apk`（code 11）后复测；若仍遮挡，记录手机型号/Android 版本并截图给负责人复现。
+系统栏/刘海 inset，顶部内容被覆盖。M1 曾用 NoActionBar 主题 + API 30 类处理，但真机启动闪退；
+M1a 改为：恢复平台默认主题 + `requestWindowFeature(FEATURE_NO_TITLE)` 去掉旧标题条（try/catch），标签 `chen_bot 遥控`；
+仅 Android 15+ 用 API 23 已有的旧 `WindowInsets` getter 加顶部/底部安全区，旧版使用系统默认 fit；所有新调用有异常保护。
+安装 `chen_bot_v1.5.3m1a.apk`（code 12）后复测；若仍遮挡，记录手机型号/Android 版本并截图给负责人复现。
+
+## Q-29 为什么 M1（code 11）点开就退出？M1a 怎么处理
+
+M1 code 11 首次修复引入了 API 29/30 类/方法（`android.graphics.Insets`、`WindowInsets.Type`、`WindowInsetsController`、
+`setDecorFitsSystemWindows`、状态栏/导航栏颜色）并覆盖了 Manifest 主题；在真机上点开即退出。M1a（code 12）撤回并移除
+这些引用与主题覆盖，恢复平台默认主题 + `requestWindowFeature` 去标题条，且所有新 UI 调用加 try/catch；APK 已确认为
+`versionName=1.5.3M1a`、`versionCode=12`，dex 中上述 API 引用计数为 0。**M1a 是否在真机正常启动仍需负责人验证**；
+若仍闪退，请提供手机型号/Android 版本、系统弹窗文字，以及可用时的 `adb logcat -d -s AndroidRuntime:E`。

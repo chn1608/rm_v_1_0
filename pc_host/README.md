@@ -1,10 +1,10 @@
 # PC 上位机 V1.5.3M1（维护版）
 
 Python 3 + pyserial；图形界面与命令行两种用法。链路为 USART1（PA9/PA10，115200 8N1）。
-**配合已验证的 V1.5.3 固件使用；PC 工具为 V1.5.3M1，固件不重烧、PC 工具不重装；Android M1 APK 见下。**
+**配合已验证的 V1.5.3 固件使用；PC 工具为 V1.5.3M1，固件不重烧、PC 工具不重装；Android M1a APK 见下。**
 
-> 固件/HEX 未改，**不需要重烧**；PC 工具已是 M1（不重装）；Android 端本轮另有 M1 维护 APK
-> `android\chen_bot_v1.5.3m1.apk`（1.5.3M1 / code 11），详见 [`../docs/ANDROID.md`](../docs/ANDROID.md)。
+> 固件/HEX 未改，**不需要重烧**；PC 工具已是 M1（不重装）；Android 端另有 M1a 维护 APK
+> `android\chen_bot_v1.5.3m1a.apk`（1.5.3M1a / code 12），详见 [`../docs/ANDROID.md`](../docs/ANDROID.md)。
 
 > 窗口标题/页脚：`V1.5.3M1`。连接后顶部的固件版本来自板载 `VERSION`，仍为 `1.5.3 · RUN`。
 > 成功基线标签 `v1.5.3-servo-pass-20261214` 与成功版 PC 工具（`gui.py` SHA-256 `E4059B...422D18`）保持可恢复。
@@ -69,6 +69,6 @@ ARM 后每 100 ms 发 `MOTION(0,0)` 保持会话；断链 500 ms/10 s 与电压�
 
 关闭 M1，从成功基线标签 `v1.5.3-servo-pass-20261214` 或本机备份
 `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207\_SUCCESS_RESTORE\pc_host` 运行原 V1.5.3 上位机即可；
-**固件/HEX 无需重烧**；Android M1 修复需安装新 M1 APK（原 APK 保留）。详见 [`../docs/PC_HOST.md`](../docs/PC_HOST.md) §7。
+**固件/HEX 无需重烧**；Android M1a 修复需安装新 M1a APK（原 APK 保留）。详见 [`../docs/PC_HOST.md`](../docs/PC_HOST.md) §7。
 
 文档：[`../docs/PC_HOST.md`](../docs/PC_HOST.md)　协议：[`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)　测试：[`../docs/TEST_REPORT.md`](../docs/TEST_REPORT.md)

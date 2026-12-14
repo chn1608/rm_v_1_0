@@ -1,4 +1,4 @@
-# 安卓遥控 V1.5.3 / V1.5.3M1 维护
+# 安卓遥控 V1.5.3 / V1.5.3M1a 维护
 
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`、`BleSessionPolicy`）
 产物：
@@ -6,12 +6,13 @@
 | 版本 | 文件 | versionName / code | 说明 |
 |---|---|---|---|
 | 成功基线（保留） | `android/chen_bot_v1.5.3.apk` | 1.5.3 / 10 | 不改；可回退安装 |
-| M1 维护候选 | `android/chen_bot_v1.5.3m1.apk` | 1.5.3M1 / 11 | 2026-12-14；BLE 控制/UI 修复；同 debug 签名 |
+| M1 维护（已撤回） | —（仅历史 tag `v1.5.3m1-candidate2`） | 1.5.3M1 / 11 | 真机点开即退出；已由 M1a 替换，不再分发 |
+| M1a 维护候选 | `android/chen_bot_v1.5.3m1a.apk` | 1.5.3M1a / 12 | 2026-12-14；BLE 控制/UI + 启动兼容性修复；同 debug 签名 |
 | 固件 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.3.hex` | 1.5.3 / RUN | **未改；无需重烧** |
 
-> M1 只维护 PC 与安卓两侧；固件/HEX/协议/接线/安全保护/参数不变。原成功 APK 保留，新 M1 APK 使用同一 debug 证书
+> M1/M1a 只维护 PC 与安卓；固件/HEX/协议/接线/安全保护/参数不变。原成功 APK 保留，新 M1a APK 使用同一 debug 证书
 > （SHA-256 `4a22a956c9bd746090ddb2d437730129f3559037d55112f138cd5fc1e9989c3a`），可直接覆盖旧版；安装后应用标签为
-> `chen_bot 遥控`，版本为 1.5.3M1（code 11）。**真机 BLE 控制与 UI 布局尚未在本次验证**，需负责人安装复测。
+> `chen_bot 遥控`，版本为 1.5.3M1a（code 12）。**真机启动、BLE 控制与 UI 布局尚未在本次验证**，需负责人安装复测。
 
 ## 1. 2026-12-14 反馈与根因
 
@@ -28,8 +29,12 @@
    长时间后台会触发 10 s link-loss 硬故障，回前台后无法自动恢复。
 4. **UI 遮挡**：Manifest 未指定 NoActionBar，应用标签是乱码 `chen_bot 閬ユ帶`（UTF-8 被错误解码）；targetSdk 35 强制边到边，
    内容直接画在系统状态栏/刘海下，旧标题条与内容重叠。用户所说“安卓自带的文件名称显示条”即这类顶部系统/标题条。
+5. **M1 code 11 启动闪退**：M1 首次修复引入了 API 29/30 类/方法（`android.graphics.Insets`、`WindowInsets.Type`、
+   `WindowInsetsController`、`setDecorFitsSystemWindows`、状态栏/导航栏颜色）并修改 Manifest 主题；负责人真机点开即退出。
+   M1a 撤回该构建，移除全部上述引用与主题覆盖，恢复平台默认主题 + `requestWindowFeature` 去旧标题条，
+   所有新 UI 调用加 try/catch；仅 Android 15+ 用 API 23 已有的旧 `WindowInsets` getter。
 
-## 2. M1 行为改动
+## 2. M1 / M1a 行为改动
 
 ### 2.1 BLE 会话与链路
 
@@ -43,29 +48,35 @@
   “释放并接管”确认框，先 DISARM，待状态回 STANDBY/owner NONE 后自动 ARM。手动 DISARM/STOP 仍随时可用。
 - 控制权规则不变：一个时刻只有一个 owner；普通 ARM 成功才可 MOTION/SERVO；NAK 7 仍为硬故障锁存，需 PE3 清除。
 
-### 2.2 UI
+### 2.2 UI（M1a 当前实现）
 
-- Manifest：`theme=@android:style/Theme.Material.Light.NoActionBar`，标签改为 `chen_bot 遥控`（UTF-8）。
-- API 30+：`setDecorFitsSystemWindows(false)`、透明状态栏/导航栏、浅色系统图标；`ScrollView` 通过 `OnApplyWindowInsetsListener`
-  使用 `systemBars | displayCutout` 设置顶部/底部/左右安全区。内容整体下移到系统状态栏与刘海下方，底部不被手势栏遮挡。
-- API 23–29：沿用系统默认“内容在状态栏下方”的布局，仅移除 ActionBar；不重复加 inset。
-- 根布局/滚动视图白底；启动日志打印 `安卓 App V1.5.3M1`。
+- 恢复平台默认主题（不改 Manifest `theme`），在 `onCreate` 中 `requestWindowFeature(FEATURE_NO_TITLE)` 去掉旧标题条（带 try/catch）；
+  标签仍为 `chen_bot 遥控`（UTF-8）。
+- 不再引用任何 API 29/30 类/方法；M1 code 11 的 NoActionBar 主题、`setDecorFitsSystemWindows`、`WindowInsets.Type/Controller`、
+  `android.graphics.Insets`、状态栏/导航栏颜色设置全部移除。
+- 仅 **Android 15+（API 35，系统强制边到边）**：`ScrollView` 通过 `OnApplyWindowInsetsListener` 用旧版
+  `getSystemWindowInsetLeft/Top/Right/Bottom` 加顶部/底部安全区；旧版（API 23–34）保持系统默认 fit。
+  设置浅色状态/导航栏图标（旧 flags，API 35 上尽力而为）；所有新调用有异常保护。
+- 根布局/滚动视图白底；启动日志打印 `安卓 App V1.5.3M1a`。
+- **真机是否修复启动/遮挡仍待负责人确认**；如仍闪退，需要手机型号、Android 版本与 logcat。
 
 ### 2.3 测试与构建
 
 - 协议向量：`Protocol.java` 通过共享 `pc_host/vectors.txt` 的 5 条向量（编码、逐字节解析、CRC 拒绝）。
 - BLE 策略：新增 `BleSessionPolicy`（`STATUS_POLL_MS=200`、`KEEPALIVE_MS=100`、固件默认/最小窗口 500 ms、owner 判定）
   与纯 JVM 测试 `BleSessionPolicyTest`；断言 200*2 ≤ 500、100 < 500、owner BLE+REMOTE 才算 armed 等。
-- 构建：`build.ps1` 增加 `-Out/-VersionCode/-VersionName` 参数，默认输出 `chen_bot_v1.5.3m1.apk`（11 / 1.5.3M1）；
+- 构建：`build.ps1` 增加 `-Out/-VersionCode/-VersionName` 参数，默认输出 `chen_bot_v1.5.3m1a.apk`（12 / 1.5.3M1a）；
   保留原 `chen_bot_v1.5.3.apk` 不覆盖。`aapt2 link → javac → d8 → zipalign → apksigner` 通过；
-  本次仅出现 `setStatusBarColor/setNavigationBarColor` 的 deprecated 警告（API 35 上也安全）。
-- `aapt2 dump badging/xmltree` 核对：包名 `com.chenbot.remote`、versionCode 11、versionName 1.5.3M1、
-  label `chen_bot 遥控`、theme NoActionBar。
-- **未执行真机 BLE/UI 测试**：本机没有 adb/设备。下面的复测清单必须由负责人完成，不能以构建/静态测试代替。
+  本次仅出现旧 `WindowInsets` getter 的 deprecated 警告；无错误。
+- `aapt2 dump badging/xmltree` 核对：包名 `com.chenbot.remote`、versionCode 12、versionName 1.5.3M1a、
+  label `chen_bot 遥控`，无自定义 Manifest 主题。
+- `dexdump` 核对 M1a dex：`WindowInsetsController`、`WindowInsets$Type`、`android/graphics/Insets`、`setDecorFitsSystemWindows`、
+  `setStatusBarColor`、`setNavigationBarColor` 引用数均为 **0**；`getSystemWindowInsetTop`/`requestWindowFeature` 存在。
+- **未执行真机启动/BLE/UI 测试**：本机没有 adb/设备。下面的复测清单必须由负责人完成，不能以构建/静态测试代替。
 
 ## 3. 界面
 
-**顶部状态栏**（整条背景随状态变色；M1 中位于系统状态栏下方）：
+**顶部状态栏**（整条背景随状态变色；M1a 通过去标题条 + Android 15 安全区避免遮挡）：
 
 | 显示 | 颜色 | 含义 |
 |---|---|---|
@@ -104,14 +115,14 @@
 - 优先官方服务 `9ECADC24-…-A3B50100406E`；找不到则枚举服务/特征，按 notify + write 配对；无法唯一确定时弹窗选择。
 - `writeQueue` 上限 16，串行写入；GATT 状态 5/15 自动发起系统绑定（配对码 `000000`）；连接代次隔离旧回调。
 - 通知订阅失败显示“仅发送”，控件保持禁用。
-- M1 新增的只是上层会话节奏/控制权提示；GATT 服务、UUID、写入类型和绑定流程未改。
+- M1/M1a 新增的只是上层会话节奏/控制权提示；GATT 服务、UUID、写入类型和绑定流程未改。
 
 ## 6. 构建
 
 ```powershell
 cd android
 powershell -ExecutionPolicy Bypass -File .\build.ps1
-# 默认输出 chen_bot_v1.5.3m1.apk（versionCode 11 / versionName 1.5.3M1）
+# 默认输出 chen_bot_v1.5.3m1a.apk（versionCode 12 / versionName 1.5.3M1a）
 ```
 
 `build.ps1` 参数：`-Sdk`、`-Out`、`-VersionCode`、`-VersionName`；默认保留原 `chen_bot_v1.5.3.apk`。
@@ -123,15 +134,16 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 | 现象 | 先查 |
 |---|---|
-| 仍被顶部条遮挡 | 是否安装了旧 1.5.3/10；新包应显示 `chen_bot 遥控`、版本 1.5.3M1/11。仍异常时记录手机型号/Android 版本/截图 |
+| 点开 App 即退出 | M1 code 11 已知启动闪退（API 29/30 引用 + 主题覆盖）；请安装 M1a `chen_bot_v1.5.3m1a.apk`（code 12）。M1a 已移除这些引用；若仍闪退，请提供手机型号/Android 版本/logcat |
+| 仍被顶部条遮挡 | 是否安装了旧 1.5.3/10；新包应显示 `chen_bot 遥控`、版本 1.5.3M1a/12。仍异常时记录手机型号/Android 版本/截图 |
 | 仍不能 ARM/操控 | 看遥测控制权：PC/LOCAL 占用时按 ARM 选择“释放并接管”，或先 DISARM；普通 ARM 成功后才可 MOTION/SERVO |
-| PC 日志仍闪断 | 确认安装新 APK 且 App 在前台；M1 应持续 200 ms 状态 + 100 ms 心跳；切后台后 BLE link 变 false 是预期。仍有异常保存 PC 事件日志/手机型号 |
+| PC 日志仍闪断 | 确认安装 M1a APK 且 App 在前台；应持续 200 ms 状态 + 100 ms 心跳；切后台后 BLE link 变 false 是预期。仍有异常保存 PC 事件日志/手机型号 |
 | 方向/舵机无动作 | 看 NAK：5=未 ARM，6=状态/owner 不允许，7=硬故障锁存；确认控制权 BLE、状态 REMOTE |
 | 切后台后要重新 ARM | 有意行为：蓝牙自己拥有会话时 DISARM；回前台重新 ARM，无需 PE3 |
 | 扫描不到/连上就断/卡发现服务 | 系统蓝牙/权限；模块 AT 模式；系统“忘记设备”后重连；长按选手动通道 |
 | 安装失败 | 新包与旧包同 debug 签名，可直接覆盖；不同签名需先卸载旧包 |
 | 仍见 `NAK 7` | 硬故障锁存；排除后按车上 PE3 清除，再 ARM |
-| 旧版 `chen_bot 閬ユ帶` 标签 | 这是旧 APK 的乱码标签；安装 M1 新包后应为 `chen_bot 遥控` |
+| 旧版 `chen_bot 閬ユ帶` 标签 | 这是旧 APK 的乱码标签；安装 M1a 新包后应为 `chen_bot 遥控` |
 
 相关：根目录 [`../README.md`](../README.md)、[`TEST_REPORT.md`](TEST_REPORT.md)、[`CURRENT_STATE.md`](CURRENT_STATE.md)、
 [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md)。

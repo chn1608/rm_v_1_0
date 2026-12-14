@@ -1,7 +1,7 @@
 # 开发状态 V1.5.3M1（含历史）
 
 本文记录 V1.5.0 这一轮按 V1.5.MD §14 的九个阶段各自做了什么、证据在哪、还剩什么。
-§9 记录 2026-12-14 V1.5.3 舵机实物里程碑与成功基线冻结，§10 记录 V1.5.3M1 的 PC 维护部分，§11 记录随后补充的 Android BLE/UI 修复。
+§9 记录 2026-12-14 V1.5.3 舵机实物里程碑与成功基线冻结，§10 记录 V1.5.3M1 的 PC 维护部分，§11 记录 Android BLE/UI 初版，§12 记录 M1a 启动兼容性热修。
 **当前状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准**，本文只补充"怎么走到这一步"。
 
 ## 1. 阶段完成情况
@@ -142,7 +142,7 @@
 
 - V1.5.3 成功工作区冻结；V1.5.3M1 只在 `maintenance/v1.5.3m1` 做 PC 接收/显示延迟、度显示、必要测试与文档，
   不改固件/APK/接线/控制保护；不自动烧录、不读取/改写 Flash 参数。
-- 保留原 HEX/APK 与成功 PC 工具；本阶段只交付 PC 工具，随后 §11 另交付 Android M1 维护 APK（固件改动仍需另行说明）。
+- 保留原 HEX/APK 与成功 PC 工具；本阶段只交付 PC 工具，随后 §11 另交付 Android M1a 维护 APK（固件改动仍需另行说明）。
 - 未完成人工复测前：不合并主线、不打正式 `v1.5.3m1` 标签、不覆盖成功产物。
 - 回滚：`git worktree add <新目录> v1.5.3-servo-pass-20261214`，或使用完整备份与 `_SUCCESS_RESTORE`；
   不要在含未备份修改的工作区直接 reset/clean/checkout。任何回归立即停止替换并恢复成功版本。
@@ -184,7 +184,7 @@
   固件/APK 不需变。任何回归立即停止替换并恢复成功版本。
 - 维护版身份：PC 标题/页脚 `V1.5.3M1`；连接后固件显示仍为 `1.5.3 · RUN`；不得伪造 M1 固件。
 
-## 11. 2026-12-14 V1.5.3M1 Android BLE / UI 补充维护
+## 11. 2026-12-14 V1.5.3M1 Android BLE / UI 初版（M1 code 11，随后由 §12 M1a 替换）
 
 ### 11.1 反馈与定位
 
@@ -202,18 +202,37 @@
 
 - 提交 `d1d2670`：Android 状态轮询 200 ms；ARM 后 100 ms `MOTION` 心跳；方向键统一心跳；控制权提示与“释放并接管”；
   仅释放蓝牙自己的后台会话；`onResume` 恢复轮询；ARM 期间保持亮屏；ACK/NAK 命令名、0x88 静默；去 ActionBar、
-  应用标签 `chen_bot 遥控`、API 30+ 系统栏/刘海安全区。
-- 版本/产物：Android `1.5.3M1` / versionCode 11 → `android/chen_bot_v1.5.3m1.apk`（33,171 B，
-  SHA-256 `94BE652118D82AE616CB1A58844138CEBD4BAD384E676CB2FA35BA5DFCCEFCD6`）；原 APK（1.5.3/10，
-  `48EEDA...986681`）保留；同一 debug 签名，可直接覆盖安装。
+  应用标签 `chen_bot 遥控`、API 30 系统栏/刘海安全区。
+- 版本/产物（初版，已撤回）：Android `1.5.3M1` / versionCode **11** → `android/chen_bot_v1.5.3m1.apk`（33,171 B，
+  SHA-256 `94BE652118D82AE616CB1A58844138CEBD4BAD384E676CB2FA35BA5DFCCEFCD6`）；原 APK（1.5.3/10）保留。
+  **该 code 11 真机点开即退出；文件已从维护分支移除，仅在历史 tag `v1.5.3m1-candidate2` 保留。**
 - 固件/HEX/协议/接线/参数/PC 工具未改；不需要重烧固件。
 - 测试：Android 协议 5 条向量通过；`BleSessionPolicyTest` 通过；`build.ps1` 构建/签名/清单核对通过；
   PC 回归仍为 40 项通过，主机 17 组 + SIM 重跑通过。
-- 真机 BLE/UI **未执行**（本机无 adb/设备）；复测清单见 `TEST_REPORT.md` §8.4 与 `HARDWARE_TODO.md` §5。
+- 真机 BLE/UI 的正式复测尚未执行；但负责人已反馈 code 11 启动闪退，故该构建撤回。
 
 ### 11.3 状态与回滚
 
-- 原候选标签 `v1.5.3m1-candidate`（`0734d9d`）保留为 PC-only 历史候选；本次新增候选标签 `v1.5.3m1-candidate2`
-  （本文档所在提交）。正式 `v1.5.3m1` 仍未建立，未合并主线；成功基线标签/备份不动。
+- 历史候选标签：`v1.5.3m1-candidate`（`0734d9d`，PC-only）与 `v1.5.3m1-candidate2`（`89a1095`，Android code 11，启动闪退）
+  保留在远程用于追溯；正式 `v1.5.3m1` 仍未建立，未合并主线；成功基线标签/备份不动。
 - 回滚 PC：成功标签/备份 `_SUCCESS_RESTORE\pc_host`；回滚 Android：回装 `chen_bot_v1.5.3.apk`；固件无需变。
 - 当前状态以 `CURRENT_STATE.md` 为准；README/TEST_REPORT/ANDROID/OPEN_QUESTIONS/ACCEPTANCE 同步更新。
+
+## 12. 2026-12-14 Android M1a 启动兼容性热修
+
+- 反馈：M1 code 11 安装后点开 App 直接退出，交互不可用。
+- 定位：code 11 首次引入 API 29/30 类/方法（`android.graphics.Insets`、`WindowInsets.Type`、`WindowInsetsController`、
+  `setDecorFitsSystemWindows`、`setStatusBarColor`/`setNavigationBarColor`）并覆盖 Manifest 主题；在旧机型/旧 ROM 上存在
+  类校验/资源风险。该结论基于源码与真机现象，未取得 logcat。
+- 修复（提交 `a56a086`）：
+  - 撤回并移除 code 11 APK；移除全部上述 API 引用与 Manifest 主题覆盖。
+  - 恢复平台默认主题，`requestWindowFeature(FEATURE_NO_TITLE)` 去旧标题条（try/catch）；保留正确标签 `chen_bot 遥控`。
+  - 仅 Android 15+（API 35）用 API 23 已有的 `WindowInsets` getter 加顶部/底部安全区；旧版系统默认 fit。
+  - 所有新 UI 调用加 try/catch；BLE 心跳/控制权/生命周期代码保留。
+- 产物：Android `1.5.3M1a` / versionCode **12** → `android/chen_bot_v1.5.3m1a.apk`（33,171 B，
+  SHA-256 `B1C23512FDD32EBDFBE1E9963163463A1140210CD59E16971AC5B30814E1631C`）；原 APK（1.5.3/10）保留；
+  同 debug 签名，可覆盖 code 11 安装。
+- 测试：协议 5 条向量、`BleSessionPolicyTest`、构建/签名/清单通过；`dexdump` 确认上述 API 29/30 引用为 0；
+  PC 40 项、主机 17+SIM 不受影响。**真机启动/BLE/UI 未执行**，启动是否修复待负责人安装 M1a 确认。
+- 当前候选标签：`v1.5.3m1a-candidate`（本文档所在提交）；若 M1a 仍闪退，需要手机型号/Android 版本/弹窗文字及
+  `adb logcat -d -s AndroidRuntime:E`。

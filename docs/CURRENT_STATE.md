@@ -1,4 +1,4 @@
-# 现行工程状态 · V1.5.3M1（PC + Android 维护候选）
+# 现行工程状态 · V1.5.3M1 / Android M1a（PC + Android 维护候选）
 
 更新：2026-12-14　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
 成功基线：`v1.5.3-servo-pass-20261214`（`ead9f7333b5044529f66ca8c3a083e256b4d44bf`）；维护分支：`maintenance/v1.5.3m1`。
@@ -6,19 +6,23 @@
 
 ## 1. 一句话状态
 
-**V1.5.3M1 是 PC 上位机 + Android 蓝牙/UI 的维护候选版**：在已通过舵机实物验证的 V1.5.3 成功基线上，PC 侧优化接收/显示延迟与度显示；
-Android 侧修复 BLE 会话被 500 ms 链路监督反复打断、控制权冲突无提示，以及顶部被系统/标题条遮挡。
-**固件、HEX、协议、接线、参数、控制与保护均未改变；不需要重新烧录固件。** PC 工具已是 M1；Android 需安装新 M1 APK
-（`chen_bot_v1.5.3m1.apk`，versionCode 11）；原成功版 `chen_bot_v1.5.3.apk` 保留可回退。
+**V1.5.3M1 / Android M1a 是 PC 上位机 + Android 蓝牙/UI 的维护候选版**：在已通过舵机实物验证的 V1.5.3 成功基线上，
+PC 侧优化接收/显示延迟与度显示；Android 侧修复 BLE 会话被 500 ms 链路监督反复打断、控制权冲突无提示，以及顶部被系统/标题条遮挡。
+**M1 的 Android code 11 在真机点开即退出，已撤回；M1a（code 12）是移除 API 29/30 类引用与主题覆盖后的启动兼容性重建。**
+**固件、HEX、协议、接线、参数、控制与保护均未改变；不需要重新烧录固件。** PC 工具已是 M1；Android 需安装新 M1a APK
+（`chen_bot_v1.5.3m1a.apk`，versionCode 12）；原成功版 `chen_bot_v1.5.3.apk` 保留可回退。
 
 - **2026-12-14 实物里程碑**：负责人实测确认 PC 有线舵机角度控制子项成功（见 §1.1、`TEST_REPORT.md` §5.1）。
 - 沿用 V1.5.3 台架策略：**PE2 急停仅显示、不锁存 `FAULT_ESTOP`、不阻止 ARM**；**PE3 不再是 ARM 前提**，只用于清除硬故障；
   **200 ms 运动死手只在非零运动指令期间运行**，收到 `(0,0)` 清除，空闲不 timeout。
-- M1 现状：PC 软件回归/模拟延迟通过；Android 构建、协议向量、BLE 策略测试、签名核对通过；
+- M1a 现状：PC 软件回归/模拟延迟通过；Android M1a 构建、协议向量、BLE 策略测试、签名/API 引用核对通过；
   **PC M1 现场 A/B 与 Android 真机 BLE/UI 复测均未执行**。未合并主线、未建立正式 `v1.5.3m1` 标签。
-- 成功基线不移动；原 `chen_bot_v1.5.3.hex`/`chen_bot_v1.5.3.apk` 保留。PC 标题 `V1.5.3M1`、安卓 versionName `1.5.3M1`；
+- 成功基线不移动；原 `chen_bot_v1.5.3.hex`/`chen_bot_v1.5.3.apk` 保留。PC 标题 `V1.5.3M1`、安卓 versionName `1.5.3M1a`；
   连接后顶部仍诚实显示固件 `1.5.3 · RUN`。
-- 当前候选标签 `v1.5.3m1-candidate2`（较早的 `v1.5.3m1-candidate` 为 PC-only 候选）；正式标签只在人工复测通过后建立。
+- **M1a 现状**：已移除 Android API 29/30 类/方法引用（`Insets`、`WindowInsets.Type`、`WindowInsetsController`、
+  `setDecorFitsSystemWindows`、状态栏/导航栏颜色设置）及 Manifest 主题覆盖；恢复平台默认主题 + `requestWindowFeature` 去旧标题条；
+  仅 Android 15+ 用旧版 `WindowInsets` getter 加安全区。**尚未真机启动/BLE/UI 复测**；若仍闪退需手机 Android 版本与 logcat。
+- 当前候选标签 `v1.5.3m1a-candidate`（`v1.5.3m1-candidate2` 的 Android code 11 启动闪退已撤回；更早 `v1.5.3m1-candidate` 为 PC-only 候选）；正式标签只在人工复测通过后建立。
 
 > 本版仍属台架放宽版；上实车前必须重新恢复/评估急停与再使能策略。
 
@@ -41,33 +45,36 @@ Android 侧修复 BLE 会话被 500 ms 链路监督反复打断、控制权冲�
 
 | 项目 | 版本 | 产物 |
 |---|---|---|
-| 维护版本 | `V1.5.3M1`（候选） | PC 工具 + Android M1 APK |
+| 维护版本 | `V1.5.3M1`（候选） | PC 工具 + Android M1a APK |
 | PC 工具 | `V1.5.3M1` | `pc_host/gui.py`（标题 `chen_bot V1.5.3M1 上位机`） |
 | 固件 | `1.5.3`（未修改） | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.3.hex` |
 | Android 成功基线（保留） | `1.5.3` / code 10 | `android/chen_bot_v1.5.3.apk` |
-| Android M1 维护 | `1.5.3M1` / code 11 | `android/chen_bot_v1.5.3m1.apk` |
+| Android M1a 维护 | `1.5.3M1a` / code 12 | `android/chen_bot_v1.5.3m1a.apk` |
 | 协议 | `0x10`（未修改） | `docs/PROTOCOL.md` |
 | 接线图 / 配电图 | `V1.5.3`（硬件与 M1 相同） | `diag_photo/wiring_v1.5.3.*`、`power_distribution_v1.5.3.*` |
 | 成功基线 | `v1.5.3-servo-pass-20261214` | `ead9f73`；备份目录 `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207` |
 
-**身份**：`V1.5.3M1` 是维护包/PC/Android 维护身份；固件仍是已验证的 `1.5.3`。M1 不改固件版本字符串、不新建 M1 HEX；
-原 APK（1.5.3/code 10）保留，新 M1 APK 用同一 debug 签名（可直接覆盖安装）。PC 连接后的固件版本来自板载 `VERSION`，
+**身份**：PC 工具 `V1.5.3M1`；Android `1.5.3M1a`；固件仍是已验证的 `1.5.3`。M1/M1a 不改固件版本字符串、不新建 M1 HEX；
+原 APK（1.5.3/code 10）保留，新 M1a APK 用同一 debug 签名（可直接覆盖安装）。PC 连接后的固件版本来自板载 `VERSION`，
 仍为 `1.5.3 RUN`。
 
-## 2.1 V1.5.3M1 维护范围与交付状态
+## 2.1 V1.5.3M1 / M1a 维护范围与交付状态
 
 - **PC**：接收调度、最新快照/事件分离、有界队列、30 ms 数值 + 100 ms 曲线、度显示、目标/输出标签、回归与模拟延迟基准。
 - **Android**：BLE 状态轮询 500→200 ms、ARM 后 100 ms `MOTION` 心跳、统一方向心跳、控制权提示/“释放并接管”、
-  离开前台只释放蓝牙自己的会话、ACK/NAK 命令名、去掉 ActionBar、修正乱码标签、API 30+ 边到边安全区。
+  离开前台只释放蓝牙自己的会话、ACK/NAK 命令名；M1a 用 `requestWindowFeature` 去旧标题条、修正乱码标签、
+  仅 Android 15+ 用旧版 `WindowInsets` 加安全区，并移除 M1 code 11 的 API 29/30 引用与主题覆盖。
 - **不改**：固件源码、HEX、协议帧、GPIO、接线、舵机 PWM/斜坡/限位、继电器时序、电量/运动/链路保护、BLE AT/GATT 流程、
   PC 工具、原成功 APK；未自动烧录/读/写 Flash。
 - **PC 测试**：40 项通过（原 15 项协议/向量 + 新增 25 项显示/接收/UI）；主机 17 组 + SIM 重跑通过。
-- **Android 测试**：协议 5 条向量通过；BLE 策略 JVM 测试通过；APK 构建、签名、清单标签/版本核对通过；**未上真机**。
+- **Android 测试**：协议 5 条向量通过；BLE 策略 JVM 测试通过；M1a 构建、签名、清单标签/版本及 API 引用审计通过；
+  **未上真机**；M1 code 11 已确认启动闪退并撤回。
 - **PC 性能（模拟）**：同一虚拟场景 V1.5.3 → M1：目标显示 P95 约 11.5 s → 68.7 ms；UI 接收→显示 102.9 → 35.8 ms；
   刷新 9.95 → 20.0 Hz；详见 `TEST_REPORT.md` §7（**非实物**）。
 - **Android 根因/修复**：旧 App 的 500 ms 轮询恰好落在固件 500 ms 链路监督边界，且无 ARM 心跳 → 会话反复被 disarm；
-  旧 UI 无 NoActionBar、标签乱码、targetSdk 35 边到边无 inset → 顶部被系统条遮挡。修复见 §4.1 与 `ANDROID.md`。
-- **待办**：负责人用 M1 PC + 原 V1.5.3 固件做现场 A/B；安装 M1 APK 真机验证 BLE ARM/方向/舵机/STOP 与顶部安全区；
+  旧 UI 无 NoActionBar、标签乱码、targetSdk 35 边到边无 inset → 顶部被系统条遮挡；M1 code 11 的 API 29/30 引用/主题覆盖又导致启动闪退。
+  修复见 §4.1 与 `ANDROID.md`。
+- **待办**：负责人用 M1 PC + 原 V1.5.3 固件做现场 A/B；安装 M1a APK 先确认真机能正常启动，再验证 BLE ARM/方向/舵机/STOP 与顶部安全区；
   人工复测前不合并主线、不打正式 `v1.5.3m1` 标签。
 
 ## 3. 报错码与“看不懂的状态词”（对截图）
@@ -76,13 +83,13 @@ Android 侧修复 BLE 会话被 500 ms 链路监督反复打断、控制权冲�
 |---|---|---|
 | `NAK：reenable (code 7)` | 硬故障锁存，需要 PE3 清除（旧固件也用于 ARM 前置） | V1.5.3 普通 ARM 不再需要 PE3；仅硬故障锁存时返回 7，按 PE3 清除 |
 | `NAK：not-armed (code 5)` | 没有有效 ARM 会话，MOTION/SERVO 被拒 | ARM 后空闲/零运动不会因 200 ms 掉线；code 5 表示会话已因 STOP/断链/硬故障结束。M1 仍如实显示 NAK |
-| `NAK：state (code 6)` | 当前状态不允许（例如 PC/本地已占用控制权） | 安卓 M1 显示控制权并在 ARM 时提供“释放并接管”；PC M1 仍按固件规则显示 NAK |
-| 蓝牙能读状态但不能操控/PC 日志反复“蓝牙已连接/未连接” | 旧 App 500 ms 轮询+无心跳，落在 500 ms `ble_link` 监督边界，反复 disarm；也可能同时存在 PC owner 占用 | 安卓 M1：200 ms 轮询 + 100 ms 心跳；PC owner 时 ARM 提供 DISARM 后接管；PC 日志应稳定（App 在前台时） |
-| 安卓顶部被系统条/标题条遮挡 | 旧 App 无 NoActionBar，标签乱码；targetSdk 35 强制边到边 | 安卓 M1：NoActionBar + 正确标签 + API 30+ 系统栏/刘海 inset；内容下移 |
+| `NAK：state (code 6)` | 当前状态不允许（例如 PC/本地已占用控制权） | 安卓 M1a 显示控制权并在 ARM 时提供“释放并接管”；PC M1 仍按固件规则显示 NAK |
+| 蓝牙能读状态但不能操控/PC 日志反复“蓝牙已连接/未连接” | 旧 App 500 ms 轮询+无心跳，落在 500 ms `ble_link` 监督边界，反复 disarm；也可能同时存在 PC owner 占用 | 安卓 M1a：200 ms 轮询 + 100 ms 心跳；PC owner 时 ARM 提供 DISARM 后接管；PC 日志应稳定（App 在前台时） |
+| 安卓顶部被系统条/标题条遮挡 | 旧 App 无 NoActionBar，标签乱码；targetSdk 35 强制边到边 | 安卓 M1a：默认主题 + requestWindowFeature 去旧标题条、正确标签；Android 15+ 用旧版 WindowInsets 加安全区；旧版默认 fit |
 | 历史事件区曾见 `code 5` | 至少一次 MOTION/SERVO 在会话已结束时被拒；截图不能证明历史 NAK 已完全消失 | M1 保留真实 NAK 日志；重新 ARM 后再操作。现场复测时保存完整事件日志确认 |
 | 滑块本地 `1610 µs` 与遥测 `1760 µs` 不同 | 滑块数字是**尚未发送的本地目标**，只在释放鼠标时发送 SERVO；遥测来自最近 STATUS | PC M1 已把滑块标为“目标脉宽（松开发送）”，并区分“舵机指令角度 (°)”与“舵机输出脉宽 (µs，软件计算)” |
 | `错误: 'H' format requires 0 <= number <= 65535` | 旧 PC 把有符号舵机角度（<1500 µs 为负）按无符号打包 | 已在 V1.5.3 PC 修复；M1 保留 |
-| 旧 `ACK：命令已执行`（无命令名） | 1.5.1 PC 未记录命令 | V1.5.3 起带命令名；安卓 M1 也映射 ACK/NAK 到命令名 |
+| 旧 `ACK：命令已执行`（无命令名） | 1.5.1 PC 未记录命令 | V1.5.3 起带命令名；安卓 M1a 也映射 ACK/NAK 到命令名 |
 | `系统状态 standby` / `控制权 none` | 未 ARM 的待机状态，当前没有控制端拥有权限 | 显示为 `待机` / `无控制权`；ARM 成功后 control owner 变为 `PC`/`BLE`/`本地` |
 | `动力断开` / `动力已接通` | K1/K2 是否闭合；不是急停故障 | 按 ARM 会话和电源请求显示；软故障可能保留动力 |
 | `急停正常（仅显示）` | PE2 急停触点闭合/断开只是显示 | V1.5.3 不再因 PE2 产生 `FAULT_ESTOP` 或阻止 ARM；硬件 NC1 仍可能切线圈 |
@@ -96,7 +103,7 @@ PC 与安卓同一时刻只能一个 owner；切端前先 STOP/DISARM，或使�
 
 ## 4. 改动
 
-### 4.1 Android BLE / UI（V1.5.3M1，2026-12-14）
+### 4.1 Android BLE / UI（V1.5.3M1 → M1a，2026-12-14）
 
 - 固件按最近有效应用帧判断 BLE owner 链路（`link_timeout_ms` 默认且最小 500 ms）。旧 App 状态轮询恰为 500 ms 且无 ARM 心跳，
   导致 `ble_link` 在边界抖动、固件降级并 disarm，会话反复丢失。M1：状态轮询 200 ms；ARM ACK 后 100 ms `MOTION` 心跳；
@@ -105,9 +112,13 @@ PC 与安卓同一时刻只能一个 owner；切端前先 STOP/DISARM，或使�
 - 生命周期：离开前台只释放蓝牙自己拥有的会话并停轮询；监视 PC/本地时不发 DISARM；回前台恢复 VERSION/STATUS 轮询；
   ARM 期间保持亮屏，避免息屏 pause。
 - 协议处理：ACK/NAK 映射序号到命令名，`MOTION_REPLY(0x88)` 静默；NAK 显示控制权原因；未改协议格式。
-- UI：Manifest 去 ActionBar、标签修正为 `chen_bot 遥控`；API 30+ 显式边到边，对 `systemBars | displayCutout` 设置 ScrollView 安全区，
-  内容下移至系统状态栏/刘海下方，底部避开手势栏；API 23–29 保持系统默认 fit。
-- 版本：`1.5.3M1` / versionCode 11；新 APK `chen_bot_v1.5.3m1.apk`，同 debug 签名覆盖旧版；原 `chen_bot_v1.5.3.apk` 保留。
+- UI（M1 code 11）：Manifest 去 ActionBar、标签修正为 `chen_bot 遥控`；API 30+ 用 `WindowInsets.Type`/`WindowInsetsController` 显式边到边。
+  **该构建真机启动即退出**：引用 API 29/30 类/方法且改动主题，旧机型/旧 ROM 上不可靠；已由 M1a 替换。
+- UI（M1a，当前）：恢复平台默认主题并用 `requestWindowFeature(Window.FEATURE_NO_TITLE)` 去旧标题条（try/catch）；
+  不再引用任何 API 29/30 类/方法；仅 Android 15+（系统强制边到边）用 API 23 已有的 `WindowInsets` getter 给 ScrollView 加顶部/底部安全区，
+  旧版维持系统默认 fit；所有新 UI 调用带异常保护。标签仍为 `chen_bot 遥控`。
+- 版本：M1a `1.5.3M1a` / versionCode 12；APK `chen_bot_v1.5.3m1a.apk`，同 debug 签名覆盖旧版；原 `chen_bot_v1.5.3.apk` 保留。
+  M1 code 11 APK（`chen_bot_v1.5.3m1.apk`）已从维护分支移除，仅在历史候选 tag 中保留。
 - 未改固件/HEX/GATT/AT/协议/PC 工具；未自动安装或操作真机。
 
 ### 4.2 PC（V1.5.3M1，2026-12-14）
@@ -159,11 +170,11 @@ Keil 0 Error/0 Warning、Code 63,304 / RO 10,896 / RW 164 / ZI 25,140；ARM SIM/
 | PC 全量回归 | `python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive -v` | **40 项通过**（原 15 + 新增 25；约 1.5 s） |
 | 主机固件回归 | `python Tools\build.py host` | 17 组 + SIM 通过（固件源码未改，重跑） |
 | 固件 HEX 完整性 | SHA-256 核对 | `A9B82E...6E3A08`，与成功基线一致；**未重建 Keil/HEX** |
-| Android APK 构建 | `cd android; powershell -ExecutionPolicy Bypass -File .\build.ps1` | 成功；输出 `chen_bot_v1.5.3m1.apk`（33,171 B / code 11 / 1.5.3M1）；签名校验通过；仅 deprecated 警告 |
+| Android APK 构建 | `cd android; powershell -ExecutionPolicy Bypass -File .\build.ps1` | 成功；输出 `chen_bot_v1.5.3m1a.apk`（33,171 B / code 12 / 1.5.3M1a）；签名校验通过 |
 | Android 协议向量 | `ProtocolVectorTest pc_host\vectors.txt` | **5 条通过** |
 | Android BLE 策略 | `BleSessionPolicyTest` | **通过**（500 ms 窗口、200 ms 轮询、100 ms 心跳、owner 判定） |
-| APK 清单核对 | `aapt2 dump badging/xmltree` | 包名 `com.chenbot.remote`、code 11、1.5.3M1、label `chen_bot 遥控`、NoActionBar 主题 |
-| 真机 BLE/UI | 负责人 | **未执行**；M1 仍为软件维护候选 |
+| APK 清单/兼容性核对 | `aapt2 dump badging/xmltree`、`dexdump` | 包名 `com.chenbot.remote`、code 12、1.5.3M1a、label `chen_bot 遥控`；manifest 无自定义主题；dex 中 `WindowInsetsController`/`WindowInsets$Type`/`android/graphics/Insets`/`setDecorFitsSystemWindows`/`setStatusBarColor` 引用均为 0 |
+| 真机启动/BLE/UI | 负责人 | **未执行**；M1a 仍为软件维护候选；M1 code 11 已确认真机启动闪退并撤回 |
 | PC 模拟延迟 | `bench_latency.py` | 40 样本/版本；详见 `TEST_REPORT.md` §7（**虚拟 MCU，非实物**） |
 
 模拟对比摘要（同一场景、各 40 样本；基线与 M1 分别为 V1.5.3 PC 与 M1）：
@@ -177,14 +188,14 @@ keepalive 最大间隔 114.3 ms → 115.4 ms，>200 ms 次数均为 0；重复�
 |---|---:|---|
 | `chen_bot_v1_0/MDK-ARM/chen_bot_v1.5.3.hex`（未改） | 209,220 B | `A9B82E41437A0A0D1154C58D5E890756E305C2C558C3FFA5FC9AB9D6AD6E3A08` |
 | `android/chen_bot_v1.5.3.apk`（成功基线，保留） | 29,075 B | `48EEDA09AC1A3DAEA98996AEF29C0FD58559CAE80B808E4F9372B53BBE986681` |
-| `android/chen_bot_v1.5.3m1.apk`（M1 维护，code 11/1.5.3M1） | 33,171 B | `94BE652118D82AE616CB1A58844138CEBD4BAD384E676CB2FA35BA5DFCCEFCD6` |
+| `android/chen_bot_v1.5.3m1a.apk`（M1a 维护，code 12/1.5.3M1a） | 33,171 B | `B1C23512FDD32EBDFBE1E9963163463A1140210CD59E16971AC5B30814E1631C` |
 | `pc_host/gui.py` V1.5.3 成功版 | 33,588 B | `E4059BAAF6622B53D8A621C37BF8BF1552661E6701203E8669A4B6DB94422D18` |
 | `pc_host/gui.py` M1 | 46,781 B | `388E54B95E372A2D960293D27BE9159DA38ED53385D88E98D0A97104B3340B1A` |
 | `pc_host/protocol.py`（未改） | 9,323 B | `31B6101075F02F741A8A47A577195C654720CB2A8097C71CC5061850A9F80B10` |
 | `pc_host/serial_link.py`（未改） | 1,386 B | `499037E4A81F7BC524F35D724A766403831DC89455CB095255520C64AE0058DC` |
 
 M1 新增/变更文件见维护分支历史：PC 侧 `test_gui_rx.py`、`test_m1_receive.py`、`bench_latency.py`、`gui.py`、
-`android/src/.../BleSessionPolicy.java`、`android/test/.../BleSessionPolicyTest.java`、`chen_bot_v1.5.3m1.apk` 等。
+`android/src/.../BleSessionPolicy.java`、`android/test/.../BleSessionPolicyTest.java`、`chen_bot_v1.5.3m1a.apk` 等。
 完整成功备份及恢复集：本机桌面 `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207`（本地，不入库；`_SUCCESS_RESTORE` 含原 HEX/APK/PC 工具）。
 新 APK 与旧 APK 同 debug 证书（SHA-256 `4a22a956...e9989c3a`），可直接覆盖安装。
 
@@ -193,8 +204,8 @@ M1 新增/变更文件见维护分支历史：PC 侧 `test_gui_rx.py`、`test_m1
 1. 固件已是 V1.5.3 时**不需要重烧**；若板子不是 1.5.3，烧 `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.3.hex`，LCD 应为 `V1.5.3`。
 2. **PC M1**：关闭所有旧 V1.5.3 上位机窗口，运行维护分支 `pc_host\gui.py`。标题应为 `chen_bot V1.5.3M1 上位机`；
    连接后顶部固件行显示 `固件 1.5.3 · RUN`。COM 口、115200 8N1、PA9/PA10 不变。
-3. **Android M1**：安装 `android\chen_bot_v1.5.3m1.apk`（覆盖旧版，同签名）；应用标签 `chen_bot 遥控`，版本 1.5.3M1/11。
-   顶部内容应在系统状态栏/刘海下方，不再被标题条/状态栏遮挡。
+3. **Android M1a**：安装 `android\chen_bot_v1.5.3m1a.apk`（覆盖旧版，同签名）；应用标签 `chen_bot 遥控`，版本 1.5.3M1a/12。
+   旧标题条已通过 requestWindowFeature 去掉；Android 15+ 顶部内容由旧版 WindowInsets 安全区下移。**先确认 App 能正常启动**。
 4. 控制权：同一时刻只有一个 owner。PC 或本地占用时，安卓遥测显示“控制权在 PC/本地”，按 ARM 可弹窗“释放并接管”
    （先 DISARM，再 ARM）；也可在任意端先 DISARM。PC 占用时蓝牙不能直接控制，这是固件策略，不是丢包。
 5. 安卓 BLE：状态轮询 200 ms；ARM 后每 100 ms 发 `MOTION`（方向/0,0）；松开归零；离开前台时若蓝牙拥有会话会 DISARM，
@@ -210,9 +221,9 @@ M1 新增/变更文件见维护分支历史：PC 侧 `test_gui_rx.py`、`test_m1
 
 1. **PC M1 现场 A/B**：负责人用同一台 V1.5.3 RUN 板、同一安全行程，分别运行原 V1.5.3 与 M1 上位机，
    对比舵机正/负/零角度动作、遥测刷新、STOP、是否出现 timeout/NAK；M1 目前只有软件模拟延迟与回归结果。
-2. **Android M1 真机**：安装 M1 APK，验证 BLE 扫描/连接/ARM/方向/舵机/STOP；确认 PC 日志 BLE 链接稳定（不再反复连接/断开）；
+2. **Android M1a 真机**：安装 M1a APK，**首先确认能启动、不闪退**；再验证 BLE 扫描/连接/ARM/方向/舵机/STOP；确认 PC 日志 BLE 链接稳定（不再反复连接/断开）；
    PC 占用时“释放并接管”流程；离开前台/回前台；顶部不被系统栏/标题条遮挡；记录手机型号/Android 版本。
-   **在真机验证前，BLE 遥控不能算通过。**
+   **在真机验证前，BLE 遥控不能算通过。若仍闪退，请提供手机型号/Android 版本、是否弹出“屡次停止运行”以及可用时的 logcat。**
 3. PC 已显示 V1.5.3 RUN（2026-12-14）；LCD 版本、VERSION 应答 1/5/3、功能位 bit3（relay）= 0 的完整独立核对仍待做。
 4. PE2 断开时 LCD/PC 只显示急停触发、ARM 仍成功；PE3 不按也能 ARM、硬故障锁存后按 PE3 能清除。
 5. ARM 后受控空闲、发过 `(0,0)` 或松开方向超过 200 ms 仍保持；只有非零运动中断才报 0x8。
@@ -227,5 +238,5 @@ M1 新增/变更文件见维护分支历史：PC 侧 `test_gui_rx.py`、`test_m1
 - 2026-12-14 舵机实物成功只覆盖 PC 有线舵机指令响应子项；不得外推为无线对频、底盘、全行程精度或整车安全验收。
 - 成功基线 `v1.5.3-servo-pass-20261214` 不移动；M1 只在 `maintenance/v1.5.3m1`，未人工复测前不合并主线、不打正式 `v1.5.3m1` 标签、不覆盖成功产物。
 - 备份与回滚：本机桌面 `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207`（含 `.git`、`_SUCCESS_RESTORE`、`BACKUP_MANIFEST.txt`）。
-- 版本身份：PC/Android 维护包 `V1.5.3M1`；固件 `1.5.3`；原 APK 1.5.3/10 保留，新 M1 APK 1.5.3M1/11；不得修改固件版本来伪造 M1 重编译。
+- 版本身份：PC 工具 `V1.5.3M1`、Android `V1.5.3M1a`；固件 `1.5.3`；原 APK 1.5.3/10 保留，新 M1a APK 1.5.3M1a/12；不得修改固件版本来伪造 M1 重编译。
 - V1.5.3 的急停/再使能放宽只针对台架；上实车前重新评估。
