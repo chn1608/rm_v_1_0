@@ -1,4 +1,4 @@
-/* chen_bot_v_1_0 application core, V1.5.1.
+/* chen_bot_v_1_0 application core, V1.5.2.
  *
  * Task layout (see docs/FREERTOS_TASKS.md):
  *   control    5 ms   request apply, safety step, motion shaping, output, snapshot
@@ -379,10 +379,9 @@ static SafetyInputs gather_inputs(uint32_t now)
     }
 
 #if CHEN_FEATURE_ESTOP_INPUT
-    /* RUN monitors the LA38 NC2 contact: open means the emergency stop is
-     * pressed, and that latches. BENCH/SIM do not require it, because the
-     * contact is usually not wired on a bench - but they never pretend it is
-     * closed either: the LCD and the status frame report "not monitored". */
+    /* RUN reads the LA38 NC2 contact for the LCD/PC diagnostic. V1.5.2 does
+     * not treat it as an interlock: an open contact no longer latches ESTOP or
+     * blocks arming. BENCH/SIM report "not monitored" instead of guessing. */
     if (CHEN_PROFILE == CHEN_RUN) {
         in.estop_monitored = true;
         in.estop = !board_estop_healthy();
@@ -489,10 +488,11 @@ static void control_step(uint32_t now)
                                           app.rpm_valid[wheel]};
     }
 
-    /* The physical re-enable is the only way out of a latched fault. */
+    /* PE3 clears a latched hard fault. V1.5.2: it is no longer required to arm
+     * from STANDBY, and the e-stop is display-only (pass estop_ok=true). */
     if (reenable_press(now)) {
         const SafetyInputs probe = gather_inputs(now);
-        if (safety_reenable(&app.safety, !probe.estop, probe.interlocks_valid, now)) {
+        if (safety_reenable(&app.safety, true, probe.interlocks_valid, now)) {
             chassis_stall_release(&app.chassis, now);
             board_encoder_reset_total();
             app.enc_still_ms[0] = 0u;

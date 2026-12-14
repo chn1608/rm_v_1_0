@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "params.h"
 
-/* Parameter persistence, V1.5.1.
+/* Parameter persistence, V1.5.2.
  *
  * The record is exactly 128 bytes (four 256-bit flash words on the H723).
  * Layout, little endian:

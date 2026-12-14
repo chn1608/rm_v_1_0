@@ -4,19 +4,25 @@
 #include <stdint.h>
 #include "faults.h"
 
-/* Control authority and safety state machine, V1.5.1.
+/* Control authority and safety state machine, V1.5.2.
  *
  * V1.5.1 grants the wired PC link (USART1) the same remote authority as BLE:
- * it may arm, disarm, and drive motion/servo under the same re-enable, timeout
- * and link-supervision rules. Each owner supervises its own link.
+ * it may arm, disarm, and drive motion/servo under the same timeout and
+ * link-supervision rules. Each owner supervises its own link.
+ *
+ * V1.5.2 bench-relaxed policy:
+ *   - the e-stop contact (PE2) is reported in STATUS/HMI for diagnostics but is
+ *     NOT an arming interlock: opening it does not latch ESTOP or cut power
+ *   - the physical re-enable button (PE3) still clears a latched hard fault,
+ *     but arming from STANDBY no longer requires a fresh PE3 confirmation
+ *   - the 200 ms motion dead-man starts with the first MOTION of a session;
+ *     an ARM that has not commanded motion yet may idle
  *
  *   BOOT -> SELF_TEST -> STANDBY <-> {LOCAL_ACTIVE, REMOTE_ACTIVE}
- *                            \-> FAULT / ESTOP (latched)
+ *                            \-> FAULT (latched hard fault)
  *
  * Rules that the rest of the firmware relies on:
  *   - only one owner may drive motion at a time, granted only by safety_arm()
- *   - arming needs a fresh physical re-enable after boot, any hard fault, an
- *     e-stop, an explicit stop or a link loss (V3.0 §6.6 "再使能纪律")
  *   - a link loss degrades in two stages (V3.0 §6.7): motion stops at 500 ms
  *     but the relays stay closed; at 10 s the power is cut and the fault latches
  *   - soft faults (command timeout, stall, encoder) disarm but keep power and
@@ -61,8 +67,9 @@ typedef struct {
     bool have_seq;
     bool servo_valid;
     bool motion_permitted;
-    bool reenable_ok;        /* a physical re-enable is valid and unused */
-    bool reenable_required;  /* the next arm needs a new physical re-enable */
+    bool motion_timeout_armed; /* a MOTION has been seen in this session */
+    bool reenable_ok;        /* a physical re-enable was pressed (diagnostic) */
+    bool reenable_required;  /* a hard fault awaits PE3 clearing (diagnostic) */
     bool link_watch;         /* a remote session is being supervised */
     Owner link_owner;        /* which remote link is supervised */
     bool want_power;         /* relay request derived from the state */
@@ -74,8 +81,8 @@ void safety_begin(Safety *s);
 /* Faults found before the first tick (watchdog reset, bad parameter block). */
 void safety_note_boot_faults(Safety *s, uint32_t faults);
 void safety_self_test(Safety *s, bool passed);
-/* Physical re-enable (PE3). Clears hard faults, returns to STANDBY and arms the
- * single-use confirmation window. Refused while the e-stop is asserted. */
+/* Physical re-enable (PE3). Clears latched hard faults and returns to STANDBY.
+ * V1.5.2 callers pass estop_ok=true: the e-stop contact is display-only. */
 bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now);
 void safety_step(Safety *s, SafetyInputs in, uint32_t now);
 void safety_stop(Safety *s);

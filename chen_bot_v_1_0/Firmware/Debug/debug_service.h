@@ -7,7 +7,7 @@
 #include "safety.h"
 #include "snapshot.h"
 
-/* Protocol application layer, V1.5.1.
+/* Protocol application layer, V1.5.2.
  *
  * The task model matters here (V1.5.0 §7.2): only the control task may change
  * motion, authority or the power request. The service is therefore split.

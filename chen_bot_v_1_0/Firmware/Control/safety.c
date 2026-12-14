@@ -14,6 +14,7 @@ static void disarm_motion(Safety *s, bool keep_servo)
     s->right = 0;
     s->have_seq = false;
     s->motion_permitted = false;
+    s->motion_timeout_armed = false;
     if (!keep_servo) {
         s->servo_us = 0u;
         s->servo_valid = false;
@@ -96,8 +97,9 @@ bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now)
 {
     if (s->state == BOOT) return false;
     if (!estop_ok || !interlocks_ok) return false;
-    /* The physical button is the only way out of a latched fault. It clears the
-     * hard bits, returns to STANDBY and authorises exactly one arming. */
+    /* The physical button is the only way out of a latched hard fault. It
+     * clears the hard bits and returns to STANDBY. V1.5.2 no longer requires
+     * the confirmation to arm; PE3 is now a hard-fault clear. */
     s->faults &= ~(uint32_t)FAULT_HARD_MASK;
     s->state = STANDBY;
     s->reenable_ok = true;
@@ -112,7 +114,6 @@ bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now)
 bool safety_clear(Safety *s, SafetyInputs in, bool local_ack, uint32_t now)
 {
     if (!local_ack) return false;
-    if (in.estop_monitored && in.estop) return false;
     if (!in.interlocks_valid) return false;
     if (in.reported_faults != 0u) return false;
     if (s->state != ESTOP && s->state != FAULT) return false;
@@ -156,17 +157,9 @@ void safety_step(Safety *s, SafetyInputs in, uint32_t now)
 {
     if (s->state == BOOT) return;
 
-    /* 1. Emergency stop outranks everything: the hardware already cut the
-     *    coil circuit, software only records it. */
-    if (in.estop_monitored && in.estop) {
-        if ((s->faults & FAULT_ESTOP) == 0u) ++s->trip_count;
-        disarm_motion(s, false);
-        s->faults |= FAULT_ESTOP;
-        s->state = ESTOP;
-        s->reenable_required = true;
-        force_safe(s);
-        return;
-    }
+    /* 1. V1.5.2: the e-stop contact is reported to HMI/PC as a diagnostic, but
+     *    it is no longer an interlock. Opening PE2 does not latch ESTOP and
+     *    does not change the software power request. */
 
     /* 2. Interlock chain and supply window. */
     if (!in.interlocks_valid) {
@@ -183,8 +176,9 @@ void safety_step(Safety *s, SafetyInputs in, uint32_t now)
      *    happens after a degradation. */
     link_supervise(s, in, now);
 
-    /* 4. Command expiry. */
-    if (safety_active(s) &&
+    /* 4. Command expiry. The dead-man timer starts with the first MOTION of a
+     *    session, so an ARM that has not yet commanded motion may idle. */
+    if (safety_active(s) && s->motion_timeout_armed &&
         now - s->last_motion_ms >= (uint32_t)CHEN_MOTION_TIMEOUT_MS) {
         safety_soft_fault(s, FAULT_TIMEOUT);
     }
@@ -217,19 +211,21 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     if (s->state != STANDBY) return false;
     if (!in.interlocks_valid) return false;
     if (in.reported_faults != 0u) return false;
-    if (in.estop_monitored && in.estop) return false;
+    /* V1.5.2: PE2 is display-only; arming no longer requires PE3. */
     if ((s->faults & (uint32_t)FAULT_HARD_MASK) != 0u) return false;
 #if CHEN_PROFILE == CHEN_RUN
     /* The vehicle build refuses to arm on an unknown supply: a missing ADC
      * reading is not the same as a good one. */
     if (!in.voltage_valid || !in.power_ok) return false;
 #endif
-    if (s->reenable_required && !s->reenable_ok) return false;
     if (owner == OWNER_LOCAL && !local_ack) return false;
     if (owner == OWNER_BLE && !in.ble_link) return false;
     if (owner == OWNER_PC && !in.pc_link) return false;
     if (owner != OWNER_LOCAL && owner != OWNER_BLE && owner != OWNER_PC) return false;
     if (s->session == UINT32_MAX) return false;
+
+    /* V1.5.2: an ARM from STANDBY no longer needs the physical PE3 latch. The
+     * single-use flag is still consumed for diagnostics only. */
 
     s->faults &= ~(uint32_t)FAULT_SOFT_MASK;
     ++s->session;
@@ -238,6 +234,7 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     s->last_motion_ms = now;
     s->last_arm_ms = now;
     s->have_seq = false;
+    s->motion_timeout_armed = false;
     s->motion_permitted = true;
     s->reenable_ok = false;          /* single use */
     s->reenable_required = false;
@@ -274,6 +271,7 @@ bool safety_motion(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
     s->have_seq = true;
     s->motion_permitted = true;
     s->last_motion_ms = now;
+    s->motion_timeout_armed = true;
     return true;
 }
 

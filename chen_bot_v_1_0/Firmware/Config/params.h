@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Central parameter block, V1.5.1.
+/* Central parameter block, V1.5.2.
  *
  * Three classes (see docs/ARCHITECTURE.md):
  *   PARAM_RUNTIME  may be changed while running

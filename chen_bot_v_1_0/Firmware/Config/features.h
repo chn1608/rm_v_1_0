@@ -8,7 +8,7 @@
  * - which made safety_arm() refuse every request even in the RUN build. */
 #include "profile.h"
 
-/* Hardware feature switches, V1.5.1.
+/* Hardware feature switches, V1.5.2.
  *
  * V1.5.0 unlocks every function whose hardware is confirmed in the V3.0 final
  * hardware plan. A feature is now about *capability*, not about permission:

@@ -209,22 +209,16 @@ static void test_safety_arm(void)
     safety_self_test(&s, true);
     assert(s.state == STANDBY);
 
-    /* Arming needs the physical re-enable: a fresh boot does not authorise. */
+    /* V1.5.2: a fresh boot no longer needs the physical re-enable to arm. */
     SafetyInputs in = healthy();
-    assert(!safety_arm(&s, in, OWNER_BLE, true, 100u));
-    assert(safety_reenable(&s, true, true, 110u));
-    assert(s.reenable_ok);
-    /* V1.5.1: the wired PC link is a remote owner, and still consumes the
-     * single physical re-enable. Re-enable again for the BLE path below. */
-    assert(safety_arm(&s, in, OWNER_PC, false, 115u));
+    assert(safety_arm(&s, in, OWNER_PC, false, 100u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_PC);
     assert(s.link_watch && s.link_owner == OWNER_PC);
     safety_stop(&s);
-    assert(s.reenable_required);
-    assert(safety_reenable(&s, true, true, 116u));
-    assert(safety_arm(&s, in, OWNER_BLE, true, 120u));
+    assert(s.reenable_required);        /* flag remains for diagnostics */
+    /* V1.5.2: an explicit stop no longer gates the next arm on PE3. */
+    assert(safety_arm(&s, in, OWNER_BLE, true, 116u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
-    assert(!s.reenable_ok);                                /* single use */
     assert(s.want_power);
     const uint32_t session = s.session;
 
@@ -253,10 +247,31 @@ static void test_safety_arm(void)
     assert(s.session == session + 1u);
     assert(s.state == REMOTE_ACTIVE);
 
-    /* An explicit stop always drops the power request and needs a re-enable. */
+    /* An explicit stop drops the power request; V1.5.2 can re-arm without PE3. */
     safety_stop(&s);
     assert(s.state == STANDBY && !s.want_power && s.reenable_required);
-    assert(!safety_arm(&s, in, OWNER_BLE, true, 700u));
+    assert(safety_arm(&s, in, OWNER_BLE, true, 700u));
+    assert(s.state == REMOTE_ACTIVE);
+}
+
+/* V1.5.2: an ARM that has not commanded motion yet must not time out at 200 ms;
+ * the dead-man timer starts with the first MOTION of the session. */
+static void test_safety_idle_arm(void)
+{
+    Safety s;
+    safety_begin(&s);
+    safety_self_test(&s, true);
+    SafetyInputs in = healthy();
+    assert(safety_arm(&s, in, OWNER_PC, false, 100u));
+    safety_step(&s, in, 100u + CHEN_MOTION_TIMEOUT_MS + 1u);
+    assert(safety_active(&s));
+    assert((s.faults & FAULT_TIMEOUT) == 0u);
+
+    assert(safety_motion(&s, in, OWNER_PC, s.session, 1u, 100, 100, 600u));
+    safety_step(&s, in, 600u + CHEN_MOTION_TIMEOUT_MS + 1u);
+    assert(!safety_active(&s));
+    assert((s.faults & FAULT_TIMEOUT) != 0u);
+    assert(s.state == STANDBY);
 }
 
 static void test_safety_link(void)
@@ -332,26 +347,22 @@ static void test_safety_pc_link(void)
 
 static void test_safety_estop(void)
 {
-    Safety s = armed_remote();
+    Safety s;
+    safety_begin(&s);
+    safety_self_test(&s, true);
     SafetyInputs in = healthy();
     in.estop = true;
-    safety_step(&s, in, 200u);
-    assert(s.state == ESTOP);
-    assert((s.faults & FAULT_ESTOP) != 0u);
-    assert(!s.want_power);
 
-    /* Releasing the contact does not resume: the button must be pressed. */
-    safety_step(&s, healthy(), 300u);
-    assert(s.state == ESTOP);
-    assert(!safety_reenable(&s, false, true, 310u));   /* still asserted */
-    assert(safety_reenable(&s, true, true, 320u));
+    /* V1.5.2: PE2 stays a displayed diagnostic; it is not an interlock. */
+    safety_step(&s, in, 100u);
     assert(s.state == STANDBY);
     assert((s.faults & FAULT_ESTOP) == 0u);
-    /* The re-enable authorises exactly one arming. */
-    assert(safety_arm(&s, healthy(), OWNER_BLE, true, 330u));
+    assert(safety_arm(&s, in, OWNER_BLE, true, 110u));
+    assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
+    assert(s.want_power);
+    safety_step(&s, in, 120u);
     assert(s.state == REMOTE_ACTIVE);
-    safety_stop(&s);
-    assert(!safety_arm(&s, healthy(), OWNER_BLE, true, 340u));
+    assert((s.faults & FAULT_ESTOP) == 0u);
 }
 
 /* ----------------------------------------------------------------- chassis */
@@ -700,14 +711,10 @@ static void test_debug(void)
     debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
     assert(reply.type == MSG_NAK);
 
-    /* Arming without the physical re-enable reports the specific reason. */
+    /* V1.5.2: ARM no longer needs the physical re-enable. */
     request.type = MSG_ARM;
     request.length = 0u;
     debug_apply(&svc, OWNER_BLE, &request, &in, 1000u, &reply);
-    assert(reply.type == MSG_NAK && reply.payload[0] == ACK_REENABLE);
-
-    assert(safety_reenable(&safety, true, true, 1010u));
-    debug_apply(&svc, OWNER_BLE, &request, &in, 1010u, &reply);
     assert(reply.type == MSG_ACK);
     assert(safety.state == REMOTE_ACTIVE);
 
@@ -729,9 +736,8 @@ static void test_debug(void)
     assert(safety.owner == OWNER_NONE && !safety_active(&safety));
     assert(!safety.want_power);
 
-    /* V1.5.1: the wired PC link can arm and drive. It still needs the physical
-     * re-enable, and STOP from another port is accepted while PC owns. */
-    assert(safety_reenable(&safety, true, true, 1025u));
+    /* V1.5.1+: the wired PC link can arm and drive. V1.5.2 needs no PE3.
+     * STOP from another port is accepted while PC owns. */
     request.type = MSG_ARM;
     request.length = 0u;
     request.sequence = 11u;
@@ -752,12 +758,24 @@ static void test_debug(void)
     assert(safety.owner == OWNER_NONE);
 
     /* Saving parameters while the machine can move is refused. */
-    assert(safety_reenable(&safety, true, true, 1030u));
     assert(safety_arm(&safety, in, OWNER_LOCAL, true, 1031u));
     request.type = MSG_PARAM_SAVE;
     request.length = 0u;
     debug_apply(&svc, OWNER_BLE, &request, &in, 1032u, &reply);
     assert(reply.type == MSG_NAK);
+
+    /* V1.5.2: PE3 is only a hard-fault clear. A latched hard fault reports
+     * ACK_REENABLE; pressing PE3 clears it and the next ARM succeeds. */
+    safety_trip(&safety, FAULT_LINK);
+    request.type = MSG_ARM;
+    request.length = 0u;
+    request.sequence = 13u;
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1040u, &reply);
+    assert(reply.type == MSG_NAK && reply.payload[0] == ACK_REENABLE);
+    assert(safety_reenable(&safety, true, true, 1050u));
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1051u, &reply);
+    assert(reply.type == MSG_ACK);
+    assert(safety.state == REMOTE_ACTIVE);
 }
 
 int main(void)
@@ -769,6 +787,7 @@ int main(void)
     test_safety_link();
     test_safety_pc_link();
     test_safety_estop();
+    test_safety_idle_arm();
     test_safety_servo();
     test_chassis();
     test_stall_guard();
@@ -778,7 +797,7 @@ int main(void)
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.1: protocol, params, store, safety, chassis, stall, servo,"
+    puts("chen_bot_v_1_0 V1.5.2: protocol, params, store, safety, chassis, stall, servo,"
          " pid, speed loop, keys, snapshot, debug passed");
     return 0;
 }

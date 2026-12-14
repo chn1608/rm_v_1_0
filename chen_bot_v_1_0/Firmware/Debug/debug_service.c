@@ -251,14 +251,20 @@ static void handle_arm(DebugService *svc, Owner source, const Frame *req,
     if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     int32_t require_local = 1;
     (void)params_get(svc->params, PARAM_ARM_REQUIRE_LOCAL, &require_local);
-    /* LOCAL means a human is pressing the centre key. A remote owner can only
-     * arm after the physical re-enable button latched a confirmation, which
-     * safety_arm() checks itself. */
+    /* LOCAL means a human is pressing the centre key. V1.5.2: a remote owner
+     * no longer needs the physical re-enable to arm; safety_arm() enforces the
+     * remaining interlocks, voltage window and owner link. */
     const bool local_ack = source == OWNER_LOCAL || require_local == 0;
     if (!safety_arm(svc->safety, *in, source, local_ack, now)) {
-        const uint8_t reason = (svc->safety->reenable_required && !svc->safety->reenable_ok)
-                                   ? (uint8_t)ACK_REENABLE
-                                   : (uint8_t)ACK_DENIED;
+        /* V1.5.2: PE3 is only needed to clear a latched hard fault. A failed
+         * ARM from STANDBY (bad link, voltage window, permission) is not a
+         * re-enable error; report the state instead. */
+        uint8_t reason = (uint8_t)ACK_DENIED;
+        if (svc->safety->state == FAULT || svc->safety->state == ESTOP) {
+            reason = (uint8_t)ACK_REENABLE;
+        } else if (svc->safety->state != STANDBY) {
+            reason = (uint8_t)ACK_STATE;
+        }
         debug_nak(reply, req->sequence, reason);
         return;
     }
