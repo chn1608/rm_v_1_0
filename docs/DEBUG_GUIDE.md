@@ -1,4 +1,4 @@
-# 构建、烧录与调试指南 V1.5.2
+# 构建、烧录与调试指南 V1.5.3
 
 > **AI 不烧录、不带载、不做实测。** 本文只给可复现的步骤；所有实物操作由负责人执行。
 
@@ -26,9 +26,9 @@
 D:\keil5\UV4\UV4.exe -r chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx -j0 -o build.log
 ```
 
-产物 `build\keil\chen_bot_v_1_0\chen_bot_v_1_0.hex`，复制成 `MDK-ARM\chen_bot_v1.5.2.hex` 即为交付文件。
+产物 `build\keil\chen_bot_v_1_0\chen_bot_v_1_0.hex`，复制成 `MDK-ARM\chen_bot_v1.5.3.hex` 即为交付文件。
 
-工程 Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.2"`。
+工程 Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.3"`。
 Scatter `Firmware/BSP/layout.sct` 把代码限制在扇区 0–6，扇区 7 留给参数。
 
 ### 1.2 三配置构建（可选，用于回归）
@@ -56,18 +56,18 @@ java -cp build\javatest com.chenbot.remote.ProtocolVectorTest pc_host\vectors.tx
 cd chen_bot_v_1_0
 python Tools\keil_project.py        # 从 Tools/template 生成 uvprojx
 python Tools\set_stlink_debugger.py # 强制 ST-Link V2
-python Tools\wiring_diagram.py      # diag_photo/wiring_v1.5.2.*
-python Tools\power_diagram.py       # diag_photo/power_distribution_v1.5.2.*
+python Tools\wiring_diagram.py      # diag_photo/wiring_v1.5.3.*
+python Tools\power_diagram.py       # diag_photo/power_distribution_v1.5.3.*
 ```
 
 ## 2. 烧录（负责人执行）
 
 1. ST-Link V2 接 SWD：`P1.2=GND`、`P1.3=SWCLK`、`P1.4=SWDIO`；3.3 V 脚仅作参考，不要供电。
 2. Keil → Options → Debug 已配置为 ST-LINKIII-KEIL_SWO，Flash 算法 `STM32H72x-73x_1024`。
-3. Download（F8）烧 `chen_bot_v1.5.2.hex`。
-4. 复位后 LCD 应显示 `V1.5.2`；若显示其他版本说明烧的是旧镜像。
+3. Download（F8）烧 `chen_bot_v1.5.3.hex`。
+4. 复位后 LCD 应显示 `V1.5.3`；若显示其他版本说明烧的是旧镜像。
 
-**V1.5.2 台架策略**：PE2 急停输入仍被采样并显示（LCD/STATUS），但**不再锁存 `FAULT_ESTOP`，
+**V1.5.3 台架策略**：PE2 急停输入仍被采样并显示（LCD/STATUS），但**不再锁存 `FAULT_ESTOP`，
 也不再阻止 ARM**；PE3 不再是 ARM 的前置条件，只用于清除硬故障。未装急停的台架可以直接烧 RUN 版使用；
 如急停 NC1 仍串在 13 V 线圈回路里，按下它仍会硬件释放 K1/K2。上实车前需要重新评估并恢复联锁。
 
@@ -131,16 +131,18 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| LCD `急停 触发`，但状态仍为待机、ARM 成功 | V1.5.2 急停仅显示、不拦截（正常现象） | 可继续 ARM；若还要报警可检查急停接线；不再需要短接 PE2 |
-| 仍看到故障码 `0x20` 或 LCD 状态 `急停` | 烧的是 ≤V1.5.1 旧固件，或固件被替换 | 确认 VERSION 应答为 1.5.2；重新烧 `chen_bot_v1.5.2.hex` |
-| ARM 返回 `NAK 7`（reenable） | V1.5.2 只在硬故障锁存时返回：链路 10 s 丢失、电源/互锁硬故障等 | 排除硬故障后按 PE3 清除，再 ARM；普通 ARM 不再需要 PE3 |
-| 上位机 `NAK not-armed (5)` | 当前没有有效 ARM 会话：未 ARM、已 STOP、断链或硬故障 | 先 ARM；V1.5.2 点 ARM 后不再因 200 ms 内没发 MOTION 掉线；PC 上位机会自动保持会话 |
+| LCD `急停 触发`，但状态仍为待机、ARM 成功 | V1.5.3 急停仅显示、不拦截（正常现象） | 可继续 ARM；若还要报警可检查急停接线；不再需要短接 PE2 |
+| 仍看到故障码 `0x20` 或 LCD 状态 `急停` | 烧的是 ≤V1.5.1 旧固件，或固件被替换 | 确认 VERSION 应答为 1.5.3；重新烧 `chen_bot_v1.5.3.hex` |
+| ARM 返回 `NAK 7`（reenable） | V1.5.3 只在硬故障锁存时返回：链路 10 s 丢失、电源/互锁硬故障等 | 排除硬故障后按 PE3 清除，再 ARM；普通 ARM 不再需要 PE3 |
+| 上位机 `NAK not-armed (5)` | 当前没有有效 ARM 会话：未 ARM、已 STOP、断链或硬故障 | 先 ARM；V1.5.3 空闲/零运动不会 timeout；PC 上位机会自动保持链路 |
+| 事件日志显示 `ACK MOTION: 尚未 ARM…` | 1.5.2 PC 前缀 bug：NAK 也写成 ACK | V1.5.3 改为 `NAK MOTION`；code 5 表示没有 ARM 会话 |
+| 上位机 ARM 后空闲出现 `故障 0x00000008 (timeout)`，中控屏同报 | 1.5.2 的 200 ms 死手从第一次 MOTION 起算；PC keepalive 的 `(0,0)` 会启动计时，GUI/串口停顿 >200 ms 即超时 | 烧 V1.5.3：只有非零运动指令才启用死手，`(0,0)` 清除；重新 ARM 后再试 |
 | `故障 0x0004`（link） | 断链 10 s，已断电 | 重连后按 PE3 再 ARM |
-| `故障 0x0008`（timeout） | 200 ms 没有新 MOTION 帧 | 一般重新 ARM 即可（软故障） |
+| `故障 0x0008`（timeout） | 非零运动后 200 ms 没有新 MOTION 帧（V1.5.3 空闲/零运动不计时） | 一般重新 ARM 即可（软故障） |
 | `故障 0x0800`（stall） | 满占空比持续 2 s | 检查是否卡住/堵转，降低指令 |
 | `故障 0x0200`（watchdog） | 上次是看门狗复位 | 查各任务健康位图与栈高水位 |
 | `RST 0x12`（PIN + SOFT） | 烧录/调试复位后的正常记录；`FAULT` 位（0x40）未置 | 无需处理 |
-| 发送 SERVO 后上位机报 `'H' format requires 0 <= number <= 65535` 并断开 | 旧 PC 解码把负舵机角度当无符号；固件已 ACK SERVO，随后 GUI 异常自动 STOP | 更新 `pc_host` 到当前 V1.5.2 并重启；负角度回归测试已覆盖 |
+| 发送 SERVO 后上位机报 `'H' format requires 0 <= number <= 65535` 并断开 | 旧 PC 解码把负舵机角度当无符号；固件已 ACK SERVO，随后 GUI 异常自动 STOP | 更新 `pc_host` 到当前 V1.5.3 并重启；负角度回归测试已覆盖 |
 | 舵机指令 ACK，但舵机不动（上位机保持连接） | 先确认是否曾因旧上位机异常自动 STOP；若连接保持仍不动，查 K2 后 UBEC 7.4 V、PE9 信号、GND 与舵机本体 | 更新上位机后重测；硬件项用万用表/示波器核对 |
 | LCD `K1/K2 电压 N/A`、`继电器反馈 N/A` | V3.2 C01：PA4/PA6 仅在摄像头座，没有回读通道 | 正常，不是故障 |
 | `RST` 行非 0 且含 0x04/0x40 | 看门狗/异常复位 | 结合 HEALTH 的 `reset_cause` 分析 |
@@ -148,14 +150,15 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
 ## 5.1 PC 有线串口遥控
 
 1. USB-UART 桥：桥 RX ← PA9(TX)，桥 TX → PA10(RX)，GND 共地；**桥 VCC 不接**；115200 8N1。
-2. `pc_host\gui.py`（V1.5.2）选 COM 口连接；连接后顶部显示固件版本与功能位图。
-3. **直接点 ARM**：V1.5.2 不需要按 PE3，也不要求急停链闭合。若状态是 `故障`，先排除硬故障再按 PE3 清除。
+2. `pc_host\gui.py`（V1.5.3）选 COM 口连接；连接后顶部显示固件版本与功能位图。
+3. **直接点 ARM**：V1.5.3 不需要按 PE3，也不要求急停链闭合。若状态是 `故障`，先排除硬故障再按 PE3 清除。
    上位机状态 `无控制权` 表示还没有 ARM 会话；ARM 成功后控制权变为 `PC`。
-4. ARM 成功后上位机每 100 ms 自动发 `MOTION(0,0)` 保持会话；方向键按住时发方向，松开后继续发 (0,0)，
-   会话不会因松开方向而掉线。速度滑条改变幅值；舵机滑条松开发 SERVO，“中位”回 1500 µs。
+4. ARM 成功后上位机每 100 ms 自动发 `MOTION(0,0)`；V1.5.3 起 `(0,0)` 不启动 200 ms 死手，
+   空闲和松开方向都不会 timeout。方向键按住时发非零运动，松开后回到 (0,0)。
+   速度滑条改变幅值；舵机滑条松开发 SERVO，“中位”回 1500 µs。
 5. STOP 立即停止并断电；断开串口或关闭窗口时会自动发 STOP。
 6. PC 与手机 BLE 同一时刻只有一个 owner：换端前先 STOP/DISARM。
-7. V1.5.2 的 ACK/NAK 会带命令名，例如 `ACK ARM`、`NAK MOTION`；不再只有笼统的“命令已执行”。
+7. V1.5.3 的 ACK/NAK 会带命令名，例如 `ACK ARM`、`NAK MOTION`；不再只有笼统的“命令已执行”。
 
 ## 6. 调试纪律
 

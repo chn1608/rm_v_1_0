@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * chen_bot_v_1_0 remote, V1.5.2.
+ * chen_bot_v_1_0 remote, V1.5.3.
  *
  * Connection status bar: colour + text for the current BLE stage, the peer
  * address, TX/RX/error counters and the firmware identity reported by the

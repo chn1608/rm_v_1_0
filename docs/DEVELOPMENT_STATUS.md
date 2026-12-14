@@ -1,4 +1,4 @@
-# 开发状态 V1.5.2
+# 开发状态 V1.5.3（含历史）
 
 本文记录 V1.5.0 这一轮按 V1.5.MD §14 的九个阶段各自做了什么、证据在哪、还剩什么。
 **当前状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准**，本文只补充"怎么走到这一步"。
@@ -89,3 +89,18 @@
 
 **本轮仍然没有做**：烧录、带载、实机遥控、30 min 连续、PE2/PE3 实物确认。见
 `TEST_REPORT.md` §5（H1–H15）。
+
+## 8. V1.5.3 轮（2026-12-14）
+
+基线：V1.5.2 @ `370ed65`。修复 ARM 后空闲误报 0x00000008 timeout，以及 PC 的 NAK 日志前缀。
+
+| 阶段 | 内容 | 证据 |
+|---:|---|---|
+| 0 | 复现截图：ARM 后出现 `故障 0x00000008 (timeout)`；事件区 NAK 被写成 ACK MOTION | `CURRENT_STATE.md` §3、截图日志 |
+| 1 | 固件：200 ms 死手只在非零 MOTION 时启用，`(0,0)` 清除；版本 1.5.3 | `safety.c`、`safety.h`、`version.h`、`test_core.c` |
+| 2 | PC：NAK 日志前缀修正；版本 1.5.3 | `pc_host/gui.py` |
+| 3 | 安卓：versionCode 10 / versionName 1.5.3 | `AndroidManifest.xml`、`build.ps1` |
+| 4 | 测试与产物：Keil 0/0 Code 63,304；主机 17 组 + SIM；PC 15 项；Java 5 向量；新 hex/apk/图纸 | `TEST_REPORT.md` |
+| 5 | 文档与版本统一到 1.5.3 | `docs/`、`README.md` |
+
+**本轮仍然没有做**：1.5.3 烧录、带载、空闲保持/非零中断实物复测、绿色按键与急停回路实测。

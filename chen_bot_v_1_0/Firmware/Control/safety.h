@@ -15,8 +15,8 @@
  *     NOT an arming interlock: opening it does not latch ESTOP or cut power
  *   - the physical re-enable button (PE3) still clears a latched hard fault,
  *     but arming from STANDBY no longer requires a fresh PE3 confirmation
- *   - the 200 ms motion dead-man starts with the first MOTION of a session;
- *     an ARM that has not commanded motion yet may idle
+ *   - the 200 ms motion dead-man runs only while a non-zero motion command
+ *     is active; (0,0) clears it and an armed idle session does not time out
  *
  *   BOOT -> SELF_TEST -> STANDBY <-> {LOCAL_ACTIVE, REMOTE_ACTIVE}
  *                            \-> FAULT (latched hard fault)
@@ -67,7 +67,7 @@ typedef struct {
     bool have_seq;
     bool servo_valid;
     bool motion_permitted;
-    bool motion_timeout_armed; /* a MOTION has been seen in this session */
+    bool motion_timeout_armed; /* a non-zero MOTION is being commanded */
     bool reenable_ok;        /* a physical re-enable was pressed (diagnostic) */
     bool reenable_required;  /* a hard fault awaits PE3 clearing (diagnostic) */
     bool link_watch;         /* a remote session is being supervised */

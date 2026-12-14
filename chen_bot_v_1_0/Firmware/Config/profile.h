@@ -10,8 +10,8 @@
  *         display-only and no longer requires PE3 to arm; latched hard faults
  *         still need PE3 to clear.
  *
- * The 200 ms motion dead-man starts with the first MOTION of a session, so an
- * ARM can wait for the operator.
+ * The 200 ms motion dead-man runs only while a non-zero motion command is
+ * active; a (0,0) command clears it. An armed idle session can wait.
  */
 #define CHEN_SIM 1
 #define CHEN_BENCH 2

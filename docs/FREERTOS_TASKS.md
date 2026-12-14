@@ -1,4 +1,4 @@
-# FreeRTOS 任务与实时性 V1.5.2
+# FreeRTOS 任务与实时性 V1.5.3
 
 ## 1. 任务表（与 `Firmware/APP/app.c`、`Config/profile.h` 一致）
 

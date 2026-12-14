@@ -1,4 +1,4 @@
-# PC 上位机 V1.5.2
+# PC 上位机 V1.5.3
 
 Python 3 + pyserial。图形界面与命令行两种用法，链路为 USART1（PA9/PA10，115200 8N1）。
 
@@ -24,6 +24,12 @@ python monitor.py --serial COM7 --samples 20 --period-ms 50
 | `vectors.txt` | 三端共享的字节级测试向量 |
 | `启动上位机.cmd` | Windows 双击启动 |
 
+## V1.5.3 说明
+
+- NAK 日志前缀修正为 `NAK ...`；`NAK MOTION: 尚未 ARM (code 5)` 不再显示成 ACK。
+- 配合 V1.5.3 固件：空闲/`(0,0)` 不启动 200 ms 死手；非零运动中断仍有 200 ms 保护。
+- 固件与 PC 工具版本需同时更新；旧图形界面不会显示板载版本。
+
 ## 测试
 
 ```powershell
@@ -33,7 +39,7 @@ python -m unittest test_protocol test_vectors -v
 ## 权限
 
 PC 既是监测端，也是与 BLE 同级的**有线遥控**：可 ARM/DISARM/STOP/MOTION/SERVO/PING。
-V1.5.2 固件不再要求 PE3/PE2 作为 ARM 前置条件；上位机在 ARM 后每 100 ms 发 `MOTION(0,0)`
+V1.5.3 固件不再要求 PE3/PE2 作为 ARM 前置条件；上位机在 ARM 后每 100 ms 发 `MOTION(0,0)`
 保持会话，ACK/NAK 带命令名；仍受 200 ms 运动超时、500 ms/10 s 链路监督和电压窗口约束。
 安全/标定类参数写入仍需本地维护权限。
 

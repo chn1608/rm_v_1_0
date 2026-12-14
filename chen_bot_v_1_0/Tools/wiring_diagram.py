@@ -1,7 +1,7 @@
-"""chen_bot_v_1_0 wiring diagram V1.5.2 (wired PC remote, BLE remote, V3.2 pins).
+"""chen_bot_v_1_0 wiring diagram V1.5.3 (wired PC remote, BLE remote, V3.2 pins).
 
 Green = confirmed, yellow = pending, red = risk. All signals are MCU pin names.
-Outputs go to ../diag_photo/wiring_v1.5.2.png and .pdf.
+Outputs go to ../diag_photo/wiring_v1.5.3.png and .pdf.
 """
 from pathlib import Path
 
@@ -53,9 +53,9 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.5.2（有线串口遥控 · BLE 遥控 · K1/K2 分切 · 急停仅显示）",
+    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.5.3（有线串口遥控 · BLE 遥控 · K1/K2 分切 · 急停仅显示）",
            font=F_T, fill=TEXT)
-    d.text((44, 64), "版本 V1.5.2 ｜ 2026-12-14 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
+    d.text((44, 64), "版本 V1.5.3 ｜ 2026-12-14 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
            font=F_S, fill=(90, 90, 90))
     lx = 44
     for text, color in (("绿框：已确认", GREEN), ("黄框：待确认", YELLOW), ("红框：风险", RED)):
@@ -75,14 +75,14 @@ def main():
 
     # 急停与再使能
     box(d, 40, 820, 380, 130, "蘑菇头急停（2NC）",
-        ["NC1：切 13V 线圈回路（硬件）", "NC2 → PE2：V1.5.2 仅显示", "V1.5.2 不再因急停锁存或拦截 ARM"], GREEN)
+        ["NC1：切 13V 线圈回路（硬件）", "NC2 → PE2：V1.5.3 仅显示", "V1.5.3 不再因急停锁存或拦截 ARM"], GREEN)
     line(d, [(420, 470), (420, 860)], POWER)
     label(d, 430, 796, "13V 线圈（经急停 NC1）", POWER)
     line(d, [(420, 880), (700, 880), (700, 620), (800, 620)], SIGNAL)
     label(d, 700, 592, "PE2", SIGNAL)
 
     box(d, 40, 980, 380, 110, "绿色再使能按钮（NO）",
-        ["一端 → PE3，另一端 → GND", "按下闭合，边沿触发", "V1.5.2：ARM 不再要求，仅清硬故障"], GREEN)
+        ["一端 → PE3，另一端 → GND", "按下闭合，边沿触发", "V1.5.3：ARM 不再要求，仅清硬故障"], GREEN)
     line(d, [(420, 1035), (700, 1035), (700, 650), (800, 650)], SIGNAL)
     label(d, 700, 1006, "PE3", SIGNAL)
 
@@ -106,7 +106,7 @@ def main():
     # 右侧：上位机 UART + 外设
     box(d, 1640, 150, 560, 130, "PC + USB-UART 桥",
         ["3.3V TTL，GH1.25 或 2.54 排针", "桥的 VCC 不接（主控自供电）",
-         "上位机 V1.5.2（Python + pyserial，有线遥控）"], GREEN)
+         "上位机 V1.5.3（Python + pyserial，有线遥控）"], GREEN)
     line(d, [(1420, 215), (1640, 215)], SIGNAL)
     label(d, 1440, 186, "USART1", SIGNAL)
 
@@ -154,20 +154,20 @@ def main():
     box(d, 1520, 1040, 680, 120, "风险 2：编码器电平",
         ["5V 上拉接 3.3V GPIO（FT 引脚）", "已实测可容忍；仍建议保留串阻"], YELLOW)
     box(d, 1520, 1180, 680, 150, "待确认",
-        ["急停仅显示 / PE3 只清硬故障（V1.5.2）", "STA 极性、BLE 模块版次",
+        ["急停仅显示 / PE3 只清硬故障（V1.5.3）", "STA 极性、BLE 模块版次",
          "轮径 65mm 未实测（只报 rpm，不报 m/s）"], YELLOW)
 
     # 表
     top = 1500
     d.rounded_rectangle([40, top, W - 40, H - 24], radius=10, outline=(70, 70, 70), width=2,
                         fill=(252, 252, 252))
-    d.text((60, top + 8), "V1.5.2 关键连接表", font=F_B, fill=TEXT)
+    d.text((60, top + 8), "V1.5.3 关键连接表", font=F_B, fill=TEXT)
     rows = [
         (GREEN, "上位机", "PA9(TX)→桥 RX　PA10(RX)←桥 TX　GND—GND；115200 8N1，3.3V TTL"),
         (GREEN, "蓝牙", "TXD→PE7　RXD→PE8　LINK→PD14　STA→PD15（与 PC 串口独立）"),
         (GREEN, "电机", "PWMA←PA0　AIN1←PE13　AIN2←PE14　PWMB←PA2　BIN1←PC12　BIN2←PC11　STBY←PC10"),
         (GREEN, "编码器", "E1A/E1B→PB4/PB5(TIM3)　E2A/E2B→PB6/PB7(TIM4)；4680 计数/圈"),
-        (GREEN, "安全", "K2(PE0)→100ms→K1(PE1)→STBY；V1.5.2：PE2 仅显示、PE3 只清硬故障"),
+        (GREEN, "安全", "K2(PE0)→100ms→K1(PE1)→STBY；V1.5.3：PE2 仅显示、PE3 只清硬故障"),
         (GREEN, "舵机", "信号←PE9　电源←UBEC 7.4V（经 K2）"),
         (GREEN, "电压", "PC4 母线(11 倍)；PA4/PA6 不接（仅摄像头座，无 K1/K2 回读）"),
         (GREEN, "保留", "TIM2 不复用（未来 CAN 电机节拍）；PA1/PB0/PA3 为 W25Q64，禁用"),
@@ -181,11 +181,11 @@ def main():
         y += 29
 
     d.rounded_rectangle([W - 300, 150, W - 40, 212], radius=10, outline=GREEN, width=3)
-    d.text((W - 288, 162), "V1.5.2  现行版", font=F_B, fill=GREEN)
+    d.text((W - 288, 162), "V1.5.3  现行版", font=F_B, fill=GREEN)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "wiring_v1.5.2.png"
-    pdf = OUT / "wiring_v1.5.2.pdf"
+    png = OUT / "wiring_v1.5.3.png"
+    pdf = OUT / "wiring_v1.5.3.pdf"
     img.save(png)
     img.save(pdf, "PDF", resolution=150.0)
     print(png)

@@ -1,4 +1,4 @@
-﻿"""chen_bot_v_1_0 protocol, V1.5.2.
+﻿"""chen_bot_v_1_0 protocol, V1.5.3.
 
 Framing (unchanged since V1.0, shared with the firmware and the Android app):
 

@@ -1,7 +1,7 @@
-# 安卓遥控 V1.5.2
+# 安卓遥控 V1.5.3
 
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`）
-产物：`android/chen_bot_v1.5.2.apk`（versionName 1.5.2 / versionCode 9 / targetSdk 35 / minSdk 23）
+产物：`android/chen_bot_v1.5.3.apk`（versionName 1.5.3 / versionCode 10 / targetSdk 35 / minSdk 23）
 
 ## 1. 界面
 
@@ -17,7 +17,7 @@
 | ● 错误：… | 红 | 权限 / 扫描 / 连接失败 |
 
 第二行：对端设备名或地址。第三行：`TX / RX / 错误` 实时计数。
-第四行：**固件身份**——连上后自动查询 `VERSION`，显示 `固件 V1.5.2 · RUN · 协议 0x10` 与功能位图
+第四行：**固件身份**——连上后自动查询 `VERSION`，显示 `固件 V1.5.3 · RUN · 协议 0x10` 与功能位图
 （动力 / 编码器 / 看门狗…）。这一行能直接证明烧进去的是哪个版本。
 
 **控件门控**：未到"已就绪"时，方向键、ARM/DISARM、舵机滑块全部禁用（深度遍历置灰），
@@ -34,13 +34,13 @@ K1/K2 后电压（V3.2 C01 后显示“未装配”）、运行时间、动力�
 | 点设备 | 直连（默认）；失败时可直接长按选"AUTO 连接" |
 | 长按设备 | 菜单：直连（默认）/ AUTO 连接 / 手动重连 |
 | ↑ ↓ ← → | 按住连续发 `MOTION`（100 ms 重复，300‰），松手立刻发 (0,0) |
-| STOP | 发 `STOP`：立即停止并断开动力；V1.5.2 可直接再 ARM（无需 PE3） |
-| ARM / DISARM | 发 `ARM`/`DISARM`；V1.5.2 普通 ARM 不再需要 PE3；仅硬故障锁存时 `NAK 7`，按车上 PE3 清除 |
+| STOP | 发 `STOP`：立即停止并断开动力；V1.5.3 可直接再 ARM（无需 PE3） |
+| ARM / DISARM | 发 `ARM`/`DISARM`；V1.5.3 普通 ARM 不再需要 PE3；仅硬故障锁存时 `NAK 7`，按车上 PE3 清除 |
 | 舵机滑块 | 500–2500 µs，松手发 `SERVO` |
 | PING | 链路连通性检查 |
 
 切到后台（`onPause`）只发一次 `(0,0)`：200 ms 后固件自动停运动并退回待机；
-V1.5.2 重新 ARM 即可，不需要 PE3。
+V1.5.3 重新 ARM 即可，不需要 PE3。
 
 ## 3. BLE 兼容性（V1.4.1 成果，V1.5.1 保留）
 

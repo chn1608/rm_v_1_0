@@ -176,8 +176,10 @@ void safety_step(Safety *s, SafetyInputs in, uint32_t now)
      *    happens after a degradation. */
     link_supervise(s, in, now);
 
-    /* 4. Command expiry. The dead-man timer starts with the first MOTION of a
-     *    session, so an ARM that has not yet commanded motion may idle. */
+    /* 4. Command expiry. The dead-man timer runs only while a non-zero
+     *    motion command is active; a (0,0) command clears it. An armed idle
+     *    session therefore does not time out, while a lost drive stream still
+     *    stops at 200 ms. */
     if (safety_active(s) && s->motion_timeout_armed &&
         now - s->last_motion_ms >= (uint32_t)CHEN_MOTION_TIMEOUT_MS) {
         safety_soft_fault(s, FAULT_TIMEOUT);
@@ -271,7 +273,7 @@ bool safety_motion(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
     s->have_seq = true;
     s->motion_permitted = true;
     s->last_motion_ms = now;
-    s->motion_timeout_armed = true;
+    s->motion_timeout_armed = (left != 0 || right != 0);
     return true;
 }
 

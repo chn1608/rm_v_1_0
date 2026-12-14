@@ -254,8 +254,9 @@ static void test_safety_arm(void)
     assert(s.state == REMOTE_ACTIVE);
 }
 
-/* V1.5.2: an ARM that has not commanded motion yet must not time out at 200 ms;
- * the dead-man timer starts with the first MOTION of the session. */
+/* V1.5.3: the dead-man runs only while a non-zero motion command is active.
+ * A (0,0) command clears it, so an ARM that has not commanded motion - or has
+ * explicitly released - must not time out. */
 static void test_safety_idle_arm(void)
 {
     Safety s;
@@ -272,6 +273,18 @@ static void test_safety_idle_arm(void)
     assert(!safety_active(&s));
     assert((s.faults & FAULT_TIMEOUT) != 0u);
     assert(s.state == STANDBY);
+
+    /* V1.5.3: a zero command clears the dead-man even after motion. */
+    Safety z;
+    safety_begin(&z);
+    safety_self_test(&z, true);
+    SafetyInputs zin = healthy();
+    assert(safety_arm(&z, zin, OWNER_PC, false, 100u));
+    assert(safety_motion(&z, zin, OWNER_PC, z.session, 1u, 300, 300, 110u));
+    assert(safety_motion(&z, zin, OWNER_PC, z.session, 2u, 0, 0, 120u));
+    safety_step(&z, zin, 120u + CHEN_MOTION_TIMEOUT_MS + 1u);
+    assert(safety_active(&z));
+    assert((z.faults & FAULT_TIMEOUT) == 0u);
 }
 
 static void test_safety_link(void)
@@ -797,7 +810,7 @@ int main(void)
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.2: protocol, params, store, safety, chassis, stall, servo,"
+    puts("chen_bot_v_1_0 V1.5.3: protocol, params, store, safety, chassis, stall, servo,"
          " pid, speed loop, keys, snapshot, debug passed");
     return 0;
 }

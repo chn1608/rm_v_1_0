@@ -1,4 +1,4 @@
-# 固件工程 chen_bot_v_1_0（V1.5.2）
+# 固件工程 chen_bot_v_1_0（V1.5.3）
 
 STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 工程、主机单元测试与
 图纸生成脚本都在这里；工程文档统一放在仓库根目录的 [`../docs`](../docs)。
@@ -8,7 +8,7 @@ STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 
 | 内容 | 路径 |
 |---|---|
 | Keil 工程 | `MDK-ARM/chen_bot_v_1_0.uvprojx`（ST-Link V2 / 1 MB @ 0x08000000） |
-| 正式镜像 | `MDK-ARM/chen_bot_v1.5.2.hex` |
+| 正式镜像 | `MDK-ARM/chen_bot_v1.5.3.hex` |
 | 版本唯一来源 | `Firmware/Config/version.h` |
 | 引脚与常量 | `Firmware/Config/board_config.h` |
 | 功能开关 | `Firmware/Config/features.h` |
@@ -30,7 +30,7 @@ python Tools\build.py arm --profile all
 python Tools\build.py host
 ```
 
-Keil Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.2"`。
+Keil Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.3"`。
 
 ## 目录
 
@@ -56,16 +56,16 @@ MDK-ARM/              Keil 工程与正式 hex
 |---|---|---|---|
 | SIM | 禁止 | 不监控 | 主机/算法验证 |
 | BENCH | 允许（需 ARM） | 不监控 | 台架调试 |
-| RUN | 允许（需 ARM） | 显示但不拦截（V1.5.2） | 交付 |
+| RUN | 允许（需 ARM） | 显示但不拦截（V1.5.3） | 交付 |
 
-V1.5.2：RUN 固件不再因未接急停而锁存 `FAULT_ESTOP`；PE2 仍采样并显示，但不拦截 ARM。
+V1.5.3：RUN 固件不再因未接急停而锁存 `FAULT_ESTOP`；PE2 仍采样并显示，但不拦截 ARM。
 按台架需求不再要求 PE3 才能 ARM；PE3 只用于清除硬故障。**上实车前必须重新评估并恢复联锁。**
 
 ## 安全约定
 
 - 上电无动力，K1/K2 断开、STBY 低、PWM 0。
-- V1.5.2：ARM 不再要求 PE3；PE3 用于清除硬故障（一次性、60 s 窗口仅诊断）。
-- 200 ms 运动超时（从本会话第一次 MOTION 起算）、300 ms 舵机超时、500 ms/10 s 两段断链降级。
+- V1.5.3：ARM 不再要求 PE3；PE3 用于清除硬故障（一次性、60 s 窗口仅诊断）。
+- V1.5.3：200 ms 运动死手只在非零运动指令期间启用，`(0,0)` 清除（空闲不超时）；300 ms 舵机超时、500 ms/10 s 两段断链降级。
 - 台架放宽：PE2 急停仅显示；上实车前必须恢复联锁。
 - 看门狗 500 ms，只在 5 个任务全部健康时喂狗；复位后不恢复运动。
 

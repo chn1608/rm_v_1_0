@@ -1,11 +1,12 @@
-"""chen_bot_v_1_0 上位机 V1.5.2（UART 版，含有线遥控）。
+"""chen_bot_v_1_0 上位机 V1.5.3（UART 版，含有线遥控）。
 
 链路：PC ↔ USB-UART 桥（任意 3.3 V USB-TTL）↔ MCU USART1（PA9/PA10，115200 8N1）。
 V1.5.1 起，本软件既做监测，也是与蓝牙同级的**有线遥控**操作端：
 ARM / DISARM / STOP / 方向 / 舵机 / PING 走同一套帧协议。
 
-V1.5.2：配合固件放宽急停/再使能门限；ARM 后自动以 100 ms 周期发送
+V1.5.2 起：配合固件放宽急停/再使能门限；ARM 后自动以 100 ms 周期发送
 MOTION(0,0) 保持会话；ACK/NAK 带命令名。
+V1.5.3：NAK 前缀修正；配合固件 (0,0) 清除 200 ms 死手，空闲不再 timeout。
 
 tkinter 实现，无需额外安装（仅需 pyserial）。
     python gui.py
@@ -31,7 +32,7 @@ from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
                       decode_status, decode_version, decode_ack)
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
-WINDOW_TITLE = "chen_bot V1.5.2 上位机"
+WINDOW_TITLE = "chen_bot V1.5.3 上位机"
 ERROR_ALREADY_EXISTS = 183
 
 FONT = ("Microsoft YaHei UI", 10)
@@ -332,7 +333,7 @@ class App(ttk.Frame):
         foot = ttk.Frame(self)
         foot.grid(row=5, column=0, sticky="ew", pady=(8, 0))
         ttk.Button(foot, text="清空事件", command=self._clear_log).pack(side="left")
-        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.2 · 有线遥控",
+        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.3 · 有线遥控",
                   font=FONT_SMALL, foreground="#666666").pack(side="right")
 
     # ------------------------------------------------------------- actions
@@ -473,7 +474,8 @@ class App(ttk.Frame):
                 elif kind == "ack":
                     seq = payload.get("sequence")
                     label = self._labels.pop(seq, "") if seq is not None else ""
-                    prefix = ("ACK " + label) if label else "ACK"
+                    kind_word = "ACK" if payload["ok"] else "NAK"
+                    prefix = (kind_word + " " + label) if label else kind_word
                     if payload["ok"]:
                         if label == "ARM":
                             self._stop_at = 0.0
@@ -565,7 +567,7 @@ class App(ttk.Frame):
             if raw_state == "remote" and raw_owner == "pc":
                 hint = "PC 控制中；每 100 ms 自动保持会话（松开方向仍保持）"
             elif raw_state == "standby":
-                hint = "可直接 ARM（V1.5.2：无需 PE3；急停仅显示）"
+                hint = "可直接 ARM（无需 PE3；急停仅显示）"
             elif raw_state in ("fault", "estop"):
                 hint = "硬故障锁存：排除后按 PE3 清除，再 ARM"
             else:
