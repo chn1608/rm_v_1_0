@@ -1,10 +1,10 @@
-# 硬件接口对照 V1.5.0
+# 硬件接口对照 V1.5.1
 
 本文回答一个问题：**固件对每个模块的电气接口做了哪些假定，这些假定有没有依据**。
 引脚级分配见 [`GPIO_MAP.md`](GPIO_MAP.md)，资源占用见 [`RESOURCE_MAP.md`](RESOURCE_MAP.md)，
-接线图见 `diag_photo/wiring_v1.5.0.pdf`，配电图见 `diag_photo/power_distribution_v1.5.0.pdf`。
+接线图见 `diag_photo/wiring_v1.5.1.pdf`，配电图见 `diag_photo/power_distribution_v1.5.1.pdf`。
 
-证据级别沿用 V3.0：**【手册】**原厂资料｜**【仓库】**已确认工程记录｜**【实测】**负责人万用表回执｜
+证据级别沿用 V3.2：**【手册】**原厂资料｜**【仓库】**已确认工程记录｜**【实测】**负责人万用表回执｜
 **【工程】**工程惯例，无器件资料逐字支撑。
 
 ## 1. 模块清单
@@ -24,8 +24,8 @@
 | ULN 驱动 | ULN2003A | IN1/IN2 ← PE1/PE0；COM ← 13 V | 单路 500 mA 覆盖 140 mA 线圈 | 【手册】 | 未带载 |
 | 急停 | LA38 2NC | NC1 切 13 V 线圈；NC2 → PE2 | 闭合=健康；内部上拉，断开=触发 | 【实测】+【工程】 | 已实测通断 |
 | 再使能 | ZA2EE101 NO | → PE3 | 闭合=按下；内部上拉 | 【实测】 | 已实测通断 |
-| 分压 | 100k+10k 1% ×3 | PC4 / PA4 / PA6 | 11 倍，3.3 V 基准 | 【实测】M16 | 未两点标定 |
-| 姿态 | 板载 BMI088 | SPI2：PB13/PC1/PC2_C，CS PC0/PC3 | 芯片自检（WHO_AM_I）通过才报有效 | 【手册】+【仓库】厂商 BSP | 已实现驱动，未实测 |
+| 分压 | 100k+10k 1%（PC4 板载） | PC4 | 11 倍，3.3 V 基准 | 【实测】M16 | 未两点标定；PA4/PA6 不接（V3.2 C01） |
+| 姿态 | 板载 BMI088 | SPI2：PB13/PC1/PC2_C，CS PC0/PC3 | V1.5.1 按厂商序列初始化（两次哑读→软复位→80 ms→两次读 ID，写后回读）；WHO_AM_I 通过才报有效 | 【手册】+【仓库】厂商 BSP | 已修正，待实测 |
 | 调试 | ST-Link V2 | SWD：PA13/PA14 | 只用 SWD，PB4（NJTRST）释放给编码器 | 【手册】 | 已实测 |
 
 ## 2. 逻辑电平与接口参数
@@ -42,11 +42,11 @@
 
 ## 3. 固件与硬件的边界
 
-**固件负责**（V3.0 §7.1）：帧编解码、PWM 与方向、舵机脉宽、三路 ADC 采样与标定系数、
+**固件负责**（V3.2 §7.1）：帧编解码、PWM 与方向、舵机脉宽、两路 ADC 采样（PC4/PA5）与标定系数、
 故障锁存与状态机、LCD 刷新、BLE 连接管理、USART1 协议服务。
 
-**固件不负责**（V3.0 §7.2）：物理切断路径、共地母排、PA4/PA6 分压网络焊接、继电器极性、
-端子线型、保险安培数。
+**固件不负责**（V3.2 §7.2）：物理切断路径、共地母排、继电器触点侧接线、端子线型、保险安培数。
+PA4/PA6 已确认只在摄像头座（V3.2 C01），没有 K1/K2 回读通道可接。
 
 **固件不做假定**（V3.0 §7.3）：
 
@@ -66,7 +66,8 @@
 | BMI088 IMU | **已接入**。SPI2：SCK=PB13、MOSI=PC1、MISO=PC2_C，CS：加速度 PC0、陀螺 PC3；引脚取自厂商 BSP，不是猜测。初始化用 WHO_AM_I（ACC 0x1E / GYRO 0x0F）判定是否贴装，不通过则整条链路报 `absent`。只输出原始计数，不做姿态解算。 | `MSG_IMU(0x0E)` + LCD 首页 `IMU` 行；实物贴装与轴向安装待现场确认 |
 | W25Q64（OCTOSPI） | 占 PA1/PB0/PA3，厂商资料标注板载 | 固件禁用这三个引脚，参数持久化改用内部 Flash 扇区 7 |
 | 板载蜂鸣器 / 用户按键 | PB15 / PA15 | 本工程不驱动（无使用场景），引脚保持默认 |
-| 电流采样 | 无器件 | `CHEN_FEATURE_CURRENT_SENSOR=0`，状态帧 `current_src=absent` |
+| 电流采样 | 无器件 | `CHEN_FEATURE_CURRENT_SENSOR=0`，状态帧 `current_src=absent`，HMI 显示 N/A |
+| 继电器回读 | 无通道（V3.2 C01：PA4/PA6 只在摄像头座） | `CHEN_FEATURE_RELAY_FEEDBACK=0`；STATUS 40/42 发送 `0xFFFF`；HMI 显示 N/A；无 K1/K2 标定参数 |
 | 舵机位置反馈 | LD-220MG 无位置线 | `CHEN_FEATURE_SERVO_FEEDBACK=0`，只显示指令角度 |
 
 ## 5. 常量对照
@@ -76,8 +77,8 @@
 | `BOARD_MOTOR_PWM_PERIOD_TICKS` | 1000（20 kHz） | TIM5，240 MHz/12/1000 |
 | `BOARD_SERVO_*` | 500 / 1500 / 2500 µs，50 Hz | LD-220MG 手册 + 机械限位待标定 |
 | `BOARD_ENCODER_COUNTS_PER_REV` | 4680 = 13×90×4 | 电机手册；车上一圈待核对 |
-| `BOARD_VBAT_*` / `BOARD_K1_*` / `BOARD_K2_*` | 11 倍，8864 mV/count×1000 | 分压实测；两点标定后由参数覆盖 |
-| `BOARD_K1_ON_MV` / `BOARD_K2_ON_MV` | 2500 / 6000 mV | 工程判据（带回差） |
+| `BOARD_VBAT_*` | 11 倍，8864 mV/count×1000（仅 PC4） | 分压实测；两点标定后由参数覆盖 |
+| `BOARD_ADC_RANKS` | 2（PC4 → PA5） | V3.2 C01：PA4/PA6 不可用 |
 | `BOARD_STALL_PWM_PERMILLE` / `_MS` | 700‰ / 2000 ms | 工程判据（V3.0 §9.1 建议 ≤2 s） |
 | `BOARD_VBAT_OVERVOLT_MV` | 17500 mV | 未标定误差折中；标定后收紧到 16800 |
 | `BOARD_RELAY_GAP_MS` | 100 ms | V3.0 §6.6 |
@@ -86,4 +87,5 @@
 ## 6. 仍需硬件确认
 
 见 [`HARDWARE_TODO.md`](HARDWARE_TODO.md)。与本文件直接相关的三条：
-FUSE1–4 实际安培数（B-03）、ULN COM 取电点、PA4/PA6 分压焊接与标定。
+FUSE1–4 实际安培数（B-03）、ULN COM 取电点、PC4 两点标定。PA4/PA6 回读已被 V3.2 取消，
+若将来确实需要继电器反馈，必须改硬件。

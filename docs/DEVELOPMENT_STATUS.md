@@ -53,3 +53,22 @@
 | `051d1b1` | 参数记录静态对齐缓冲，去掉多余看门狗持有 |
 | `00828ce` | 文档补充构建依赖位置 |
 | 本轮后续提交 | HARDWARE_INTERFACE / DEVELOPMENT_STATUS、SIM 契约测试、安卓协议向量测试 |
+
+
+## 6. V1.5.1 轮（2026-12-14）
+
+基线：V1.5.0 @ `bfddb31`。本轮不基于临时台架工程 V1.5.0ES。
+
+| 阶段 | 内容 | 证据 |
+|---:|---|---|
+| 0 | 读实机截图、定位报错：0x20 = ESTOP（PE2 断开）；K1/K2 = PA4/PA6 悬空假读数；IMU 初始化顺序错误；RST 0x12 = 烧录复位 | 本文 §2、`CURRENT_STATE.md` §2 |
+| 1 | V3.2 C01：删除 PA4/PA6 回读，ADC 2 级，`RELAY_FEEDBACK=0`，STATUS 40/42 = `0xFFFF`，参数表 26→22 项、记录版本 1→2 | `features.h`、`board_config.h`、`board.c`、`snapshot.c`、`params.*`、HMI |
+| 2 | IMU 初始化按厂商序列重写（两次哑读→软复位→80 ms→两次读 ID，写后回读；带宽补必置位；SPI2 内核时钟显式选择） | `Firmware/BSP/imu.c` |
+| 3 | PC 成为 remote owner；按 owner 链路监督；STOP/DISARM 出队闩锁、任意来源；HMI N/A 与“系统异常”填充 | `safety.*`、`debug_service.*`、`app.c`、`hmi.c` |
+| 4 | PC 上位机：有线遥控面板（ARM/DISARM/STOP/方向/速度/舵机/PING）、ACK/NAK 日志、写锁、断开/关窗自动 STOP | `pc_host/gui.py`、`serial_link.py`、`protocol.py` |
+| 5 | 安卓：1.5.1 / versionCode 8；0xFFFF 显示“未装配”；去 UTF-8 BOM | `AndroidManifest.xml`、`MainActivity.java`、`BleLink.java` |
+| 6 | 测试与产物：Keil 0/0、ARM 三配置、主机 16 组、PC 14 项、Java 5 向量；hex/apk/图纸重新生成 | `TEST_REPORT.md` |
+| 7 | 文档与版本统一：全部到 1.5.1，旧版本产物移除 | `docs/`、`README.md` |
+
+**本轮仍然没有做**：烧录、带载、实机遥控、30 min 连续、急停/再使能实物复核。见
+`TEST_REPORT.md` §5（H1–H14）。

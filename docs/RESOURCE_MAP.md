@@ -1,4 +1,4 @@
-# 外设与资源占用 V1.5.0
+# 外设与资源占用 V1.5.1
 
 时钟：HSE 24 MHz → PLL1 480 MHz SYSCLK，AHB 240 MHz，APB1/2/3/4 = 120 MHz（定时器 240 MHz）。
 HAL 时基为 TIM6（1 ms）。
@@ -29,7 +29,7 @@ HAL 时基为 TIM6（1 ms）。
 | 外设 | 引脚 | 用途 | 参数 |
 |---|---|---|---|
 | SPI1 | PB3(SCK) PD7(MOSI) PE15(CS) PD10(DC) | ST7789V2 LCD | 主机，8 bit |
-| SPI2 | PB13(SCK) PC1(MOSI) PC2_C(MISO)，CS：PC0(ACCEL) / PC3(GYRO) | BMI088 | 主机，模式 3，120 MHz/16 = 7.5 MHz |
+| SPI2 | PB13(SCK) PC1(MOSI) PC2_C(MISO)，CS：PC0(ACCEL) / PC3(GYRO) | BMI088 | 主机，模式 3；V1.5.1 显式选 PLL1 Q（80 MHz）/16 = 5 MHz |
 
 PC2_C 在模拟开关之后，`board_imu_init()` 会清除 `SYSCFG_PMCR_PC2SO` 把它切到数字功能。
 IMU 每次传输 10 ms 超时，WHO_AM_I 不匹配即判定未贴装（不影响启动）。
@@ -39,10 +39,10 @@ IMU 每次传输 10 ms 超时，WHO_AM_I 不匹配即判定未贴装（不影响
 | 项 | 值 |
 |---|---|
 | 实例 | ADC1，12 bit，异步时钟 PLL2（分频 8） |
-| 序列 | 固定 4 级：INP4(PC4) → INP18(PA4) → INP3(PA6) → INP19(PA5) |
+| 序列 | 固定 2 级：INP4(PC4) → INP19(PA5)；PA4/PA6 未配置（V3.2 C01） |
 | 触发 | 软件触发，每 5 ms 由 control 任务全扫一次 |
 | 采样时间 | 32.5 周期 |
-| 轮询超时 | 每级 2 ms（有界，不会死等） |
+| 轮询超时 | 每级 1 ms（有界，不会死等） |
 
 通道号必须经 `__LL_ADC_DECIMAL_NB_TO_CHANNEL()` 转换——直接传十进制会被解码成通道 0。
 
@@ -69,11 +69,11 @@ IMU 每次传输 10 ms 超时，WHO_AM_I 不匹配即判定未贴装（不影响
 
 | 项 | 值 |
 |---|---|
-| Code | 63,116 B |
-| RO-data | 11,180 B |
-| RW-data | 200 B |
-| ZI-data | 25,168 B |
-| 占用率（896 KB 可用） | ≈ 7.9 % |
+| Code | 63,360 B |
+| RO-data | 10,896 B |
+| RW-data | 164 B |
+| ZI-data | 25,140 B |
+| 占用率（896 KB 可用） | ≈ 6.9 %（Code） |
 
 ## 栈与堆
 

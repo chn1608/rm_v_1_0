@@ -1,161 +1,119 @@
-# 现行工程状态 · V1.5.0
+# 现行工程状态 · V1.5.1
 
-更新：2026-12-06　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
-配套：[`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md)（模块接口与假定）、[`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md)（阶段与决策记录）。
+更新：2026-12-14　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
+基线：V1.5.0（`bfddb31`）。配套：[`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md)、
+[`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md)、[`TEST_REPORT.md`](TEST_REPORT.md)。
 
 ## 1. 一句话状态
 
-软件侧 V1.5.0 已完成：固件（RUN/BENCH/SIM 三配置）0 错 0 警告编译通过，主机 15 组单元测试与
-PC 端 13 项协议用例通过，安卓 APK 构建通过；V3.0 已定版的硬件功能锁全部解除并落到实际驱动。
-**尚未完成的都是必须上实物才能做的验证**（见第 8 节），软件不会替它们下结论。
+在 V1.5.0 基础上完成 **V1.5.1**：修正 V3.2 勘误（PA4/PA6 不能做继电器回读）、按厂商序列重做 BMI088
+初始化、把 PC 串口升级为与蓝牙同级的**有线遥控**（ARM/DISARM/STOP/MOTION/SERVO/PING），
+并保留原有 BLE 遥控的全部功能。软件与文档已就绪；实物项仍需负责人验证（第 7 节）。
 
 | 项目 | 版本 | 产物 |
 |---|---|---|
-| 固件 | 1.5.0（`CHEN_FW_VERSION_*`） | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` |
-| Keil 工程 | Define `CHEN_FW_VERSION_STR="1.5.0"`，`CHEN_PROFILE=3`（RUN） | `MDK-ARM/chen_bot_v_1_0.uvprojx` |
-| LCD | `V1.5.0` | `HMI_VERSION = CHEN_FW_VERSION_CODE` |
-| 安卓 | versionName `1.5.0` / versionCode `7` / targetSdk 35 | `android/chen_bot_v1.5.0.apk` |
-| PC 上位机 | `1.5.0` | `pc_host/gui.py`、`pc_host/monitor.py` |
-| 接线图 | `V1.5.0` | `diag_photo/wiring_v1.5.0.pdf/.png` |
-| 配电图 | `V1.5.0` | `diag_photo/power_distribution_v1.5.0.pdf/.png` |
+| 固件 | 1.5.1（`CHEN_FW_VERSION_*`） | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.1.hex` |
+| Keil 工程 | Define `CHEN_FW_VERSION_STR="1.5.1"`，`CHEN_PROFILE=3`（RUN） | `MDK-ARM/chen_bot_v_1_0.uvprojx` |
+| LCD | `V1.5.1` | `HMI_VERSION = CHEN_FW_VERSION_CODE` |
+| 安卓 | versionName `1.5.1` / versionCode `8` / targetSdk 35 | `android/chen_bot_v1.5.1.apk` |
+| PC 上位机 | `1.5.1`（监测 + 有线遥控） | `pc_host/gui.py`、`pc_host/monitor.py` |
+| 接线图 | `V1.5.1` | `diag_photo/wiring_v1.5.1.pdf/.png` |
+| 配电图 | `V1.5.1` | `diag_photo/power_distribution_v1.5.1.pdf/.png` |
 
-## 2. 本轮（V1.5.0）实际改动
+## 2. 报错分析（依据 2026-12-14 实机截图）
 
-### 2.1 解除硬件功能锁（V1.5.0 §5）
+| 现象 | 判定 | 处置 |
+|---|---|---|
+| 故障码 `0x00000020` | bit5 = `FAULT_ESTOP`。RUN 配置下 PE2 经急停 NC2 接 GND，**闭合=健康**；断开即锁存 ESTOP | **不是固件缺陷**。检查急停 NC2 接线与按钮状态；旋出后按 PE3 再使能。台架未装急停时用 BENCH 构建，或把真实急停接好 |
+| `K1 后电压 11.5V`、`K2 后电压 6.2V`、`继电器反馈 已闭合` | **悬空引脚假读数**：V3.2 C01 已确认 PA4/PA6 只在 24Pin 摄像头座上（DCMI_HSYNC / DCMI_PIXCLK），没有接到 K1/K2 后级 | V1.5.1 删除回读通道：`RELAY_FEEDBACK=0`，ADC 降为 2 级（PC4 + PA5），STATUS 40/42 = `0xFFFF`，HMI 显示 N/A，参数表删去 4 个 K1/K2 标定项 |
+| `IMU 异常` | V1.5.0 在加速计还处于 I2C 上电态时就写软复位（缺两次哑读），复位后等待也偏短；陀螺带宽缺必置位 | V1.5.1 按厂商序列：先读两次 chip id → 软复位 → 等 80 ms → 再读两次 → 写后回读校验；`GYRO_BANDWIDTH=0x82`、`GYRO_RANGE=±1000 dps`、`GYRO_LPM1=普通模式` |
+| `RST 0x00000012` | 0x02（复位引脚）+ 0x10（软件复位）：烧录/调试复位后的正常记录；`FAULT` 位（0x40）未置 | 无需处理 |
+| `电流反馈 未知`、`系统异常 未知` | 电流无硬件（诚实 absent）；`HMI_SYSTEM_ERROR` 从未被填充 | 电流行显示 N/A；系统异常行填入故障字；设置页删除 4 个从未实现的参数占位行 |
+| `蓝牙连接 未连接` | 手机未连接 BLE | 正常 |
 
-| 开关 | V1.4.2 | V1.5.0 | 依据与落地方式 |
-|---|---|---|---|
-| `CHEN_FEATURE_ACTUATION` | 0 | **1** | TB6612 + LD-220MG 已在 V3.0 定版；输出仍受 ARM/再使能/互锁/电压约束 |
-| `CHEN_FEATURE_ENCODER` | 0 | **1** | TIM3(PB4/PB5)、TIM4(PB6/PB7) 编码器模式，4680 计数/圈，实测 rpm 入状态帧 |
-| `CHEN_FEATURE_ESTOP_INPUT` | 0 | **1** | PE2 的 2NC 干接点，闭合=健康；RUN 配置下为必需条件 |
-| `CHEN_FEATURE_RELAY_FEEDBACK` | 0 | **1** | 无辅助触点，用 PA4/PA6 两个采样通道推断 K1/K2 是否闭合（带回差） |
-| `CHEN_FEATURE_PARAM_NVM` | 0 | **1** | Flash 扇区 7 追加式记录，CRC + 范围双重校验 |
-| `CHEN_FEATURE_IMU` | 未实现 | **1** | BMI088（SPI2 PB13/PC1/PC2_C，CS PC0/PC3），WHO_AM_I 自检通过才报有效 |
-| `CHEN_FEATURE_CURRENT_SENSOR` | 0 | 0 | **硬件不存在**：TB6612 载板无分流/INA，保持 0 并如实报"未安装" |
-| `CHEN_FEATURE_SERVO_FEEDBACK` | 0 | 0 | **硬件不存在**：LD-220MG 无位置线，只显示指令角度 |
-| IWDG | 未启用 | **启用** | 500 ms，仅在 5 个任务全部健康时喂狗 |
+**没有做的事**：没有短接 PE2、没有伪造回读、没有放宽急停/再使能/超时/链路监督。0x20 仍然会在
+急停链断开时出现——这是安全设计。
 
-"解除功能锁"只改变**编译进什么**，不改变**什么时候允许输出**：SIM 仍禁止真实输出，
-BENCH/RUN 仍需自检通过 + 物理再使能 + ARM 会话 + 动力就绪。
+## 3. 本轮实际改动（V1.5.1）
 
-### 2.2 修复了一个会让人误判"功能已解锁"的编译期缺陷
+### 3.1 V3.2 勘误落地
+- `CHEN_FEATURE_RELAY_FEEDBACK = 0`；`BOARD_ADC_RANKS = 2`（PC4 母线、PA5 五向键）。
+- 删除 `PARAM_K1/K2_*` 四个参数；参数记录版本 **1 → 2**（旧记录被拒绝，回落默认值）。
+- STATUS 偏移 40/42 固定发送 **`0xFFFF` 未装配哨兵**；flags bit6/7 不再表示继电器闭合。
+- HMI 故障页：K1/K2 行删除，继电器反馈显示 N/A，新增 IMU 行；`系统异常` 填故障字。
+- PC/安卓解码器把 `0xFFFF` 显示为“未装配”。
 
-V1.4.2 的 `features.h` 在 `profile.h` 之前被包含时，`CHEN_PROFILE` 尚未定义，
-`#if CHEN_PROFILE == CHEN_SIM` 恒真，于是 `CHEN_REAL_OUTPUTS` 在**每个**翻译单元里都变成 0——
-`safety_arm()` 被编译成"永远返回 false"。也就是说即使把 ACTUATION 改成 1，也无法 ARM。
-V1.5.0 让 `features.h` 自己包含 `profile.h`，并在单元测试里断言 feature 位图确实包含
-ACTUATION/ENCODER/ESTOP/RELAY/NVM/IWDG。
+### 3.2 IMU 初始化
+- 加速计：两次哑读选 SPI → 软复位 → 80 ms → 两次读 ID（期望 `0x1E`）。
+- 每个配置寄存器写后回读校验；陀螺软复位后读 ID（期望 `0x0F`），带宽寄存器补必置位 `0x80`。
+- SPI2 内核时钟显式选 PLL1 Q（与厂商 BSP 一致），不再依赖复位默认。
 
-### 2.3 安全状态机（V3.0 §6.7 分级降级）
+### 3.3 有线串口遥控（V1.5.1 主要功能）
+- **权限**：`OWNER_PC` 可 ARM/DISARM/STOP/MOTION/SERVO；仍需要物理再使能（PE3），仍受
+  200 ms 运动超时、300 ms 舵机超时、电压窗口与 500 ms/10 s 断链监督约束。
+- **链路监督按 owner 区分**：BLE 会话看 BLE 链路，PC 会话看 PC 链路；另一条链路的帧不能
+  让当前会话“续命”。
+- **STOP/DISARM 不排队**：通信任务收到后直接置 `stop_latch` 并立即回 ACK，控制任务在下一个
+  5 ms 周期最优先处理；任意端口、任意 owner 都可停机。
+- **PC 上位机**（`pc_host/gui.py`）：新增“有线串口遥控”面板——ARM/DISARM/STOP/PING、
+  方向键（按住 100 ms 重发，松开回 0）、速度滑条、舵机滑条（松开发送）与中位按钮；
+  ACK/NAK 原因码日志、故障只记录变化不刷屏；断开/关窗时先发 STOP。
+- **BLE 功能保留**：安卓端仍可扫描、连接、ARM/DISARM/STOP/MOTION/SERVO/PING、看遥测；
+  `versionName 1.5.1`、`versionCode 8`，`STATUS 0xFFFF` 显示“未装配”。
 
-- 上电即无动力；**物理再使能（PE3）**是唯一解除硬故障与授权 ARM 的途径，且一次性有效（60 s 内）。
-- 命令超时（200 ms）/堵转/编码器无反馈 = **软故障**：清运动权限、保留动力，重新 ARM 即可，无需再按按钮。
-- 断链两段：**500 ms** 无有效帧 → PWM 归零、K1/K2 保持；**10 s** 仍未恢复 → 硬故障、断开 K1 再 K2、锁存。
-- 急停（PE2 断开）最高优先级，硬件已切断，软件锁存并上报；旋出后必须重新再使能。
-- 舵机 300 ms 独立有效期：超时保持最后脉宽，不触发底盘故障，也不刷新底盘心跳。
-- 复位后不恢复运动：看门狗/异常复位记录在 RTC 备份寄存器，并在启动时锁存 `FAULT_WATCHDOG`。
-
-### 2.4 单一所有者与任务模型（V1.5.0 §7.2）
-
-- 只有 **control 任务**能改安全状态、执行器输出和共享快照。
-- comm 任务只处理**只读**命令（STATUS/HEALTH/VERSION/FAULTS/PARAM_GET），
-  需要改状态的命令（ARM/DISARM/STOP/MOTION/SERVO/PARAM_SET/PARAM_SAVE）经请求环交给 control 任务。
-- LCD 的本地操作走同一个请求环，因此按键与 BLE 帧遵守同一套权限模型。
-- 请求环与应答环都是 SPSC + 临界区，不会重复消费或丢索引。
-
-### 2.5 可靠性与异常处理
-
-- **IWDG 500 ms**，控制任务在 5 个任务心跳全部在窗口内时才喂狗；喂狗点唯一。
-- **DWT 周期计数器**测真实执行时间，最坏循环时间写入状态帧与健康帧。
-- **HardFault/BusFault/MemManage/UsageFault/NMI/栈溢出** → 立即断开输出 → 记录原因 → 复位；
-  连续 3 次异常则停在安全态不再重启（避免输出级反复上电）。
-- 全部阻塞点有超时：ADC 每次转换 2 ms 轮询、UART 无阻塞发送、闪存等待有界。
-- 参数保存不再擦除扇区：128 字节记录追加写入，约 1 ms，不触发看门狗；扇区满时在**启动阶段**整理。
-
-### 2.6 协议扩展（帧格式不变）
-
-- 帧版本仍为 `0x10`，帧结构未改（V1.5.0 §9.3：协议版本独立管理）。
-- **STATUS 载荷 36 → 48 字节（layout 2）**：新增左右 rpm、K1/K2 采样、满占空计时、flags2、健康位图。
-  三端解码器都接受 36 与 48 两种长度，回滚到旧固件不会让工具失明。
-- **VERSION 应答 9 → 12 字节**：新增 24 位功能位图，主机可验证"镜像里到底有什么"。
-- 新增 `PARAM_SAVE (0x0D)`；NAK 新增原因码 `7 = reenable`（需要现场再使能）。
-- FAULTS 应答 8 → 12 字节：故障字、ARM 次数、跳闸次数。
-
-## 3. 交付物与哈希
-
-| 文件 | 大小 | SHA-256 |
-|---|---:|---|
-| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.0.hex` | 209,588 B | `A224DEE4ED3E51333196759F4A414C30C6DCD3BF44BE1E8A80A83D912C9D48AD` |
-| `android/chen_bot_v1.5.0.apk` | 29,075 B | `9AD06CCA0E8495E708DDCEE2CE12AB41C2E186D2E6572DDA94DBF7386B07A0A1` |
-
-APK 签名：`CN=chen_bot debug`（本地调试密钥，非发布密钥），证书 SHA-256
-`4a22a956c9bd746090ddb2d437730129f3559037d55112f138cd5fc1e9989c3a`。
+### 3.4 顺带修正
+- 安卓 `BleLink.java` 去掉 UTF-8 BOM（此前 `javac -encoding UTF-8` 会报非法字符）。
+- PC `SerialLink.write` 加锁（状态线程与遥控按钮同时写串口）。
+- HMI 的 `FMT_ABSENT` 新增 N/A 渲染。
 
 ## 4. 构建与测试结果（本次实际执行）
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx` | **0 Error / 0 Warning**，Code 63116 / RO 11180 / RW 200 / ZI 25168 |
-| ARM 三配置 | `python Tools\build.py arm --profile all` | SIM/BENCH/RUN 全部链接通过，无警告 |
-| 主机单元测试 | `python Tools\build.py host` | 15 组用例 + **SIM 契约检查**通过 |
-| PC 协议用例 | `python -m unittest test_protocol test_vectors` | 13 项通过 |
-| 安卓构建 | `powershell -File android\build.ps1` | 通过，`aapt2` 报告 versionCode 7 / versionName 1.5.0 |
-| 安卓协议向量 | `javac` + `java com.chenbot.remote.ProtocolVectorTest` | 5 条共享向量通过（与 C/Python 同源） |
-| 清理后复现 | 删除历史工程后再跑以上 4 项 | 全部通过（无失效引用） |
+| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error / 0 Warning**；Code 63,360 / RO 10,896 / RW 164 / ZI 25,140 |
+| ARM 三配置 | `python Tools\build.py arm --profile all` | SIM/BENCH/RUN 全部通过，无警告 |
+| 主机单元测试 | `python Tools\build.py host` | 16 组用例 + SIM 契约通过 |
+| PC 协议用例 | `python -m unittest test_protocol test_vectors` | 14 项通过（含 0xFFFF 哨兵） |
+| 安卓构建 | `powershell -File android\build.ps1` | 通过；`aapt2`：versionCode 8 / versionName 1.5.1 |
+| 安卓协议向量 | 桌面 JVM 跑 `vectors.txt` | 5 条通过 |
 
-主机侧分两个可执行文件：BENCH 行为测试与 **SIM 契约测试**（`-DCHEN_PROFILE=1`，断言无法 ARM、无法输出、运动指令被拒）。固件镜像的单元测试覆盖：帧编解码/CRC/残帧、参数范围与耦合、参数记录编解码与篡改拒绝、
-安全状态机（ARM 前置、序列号、超时软故障、两段断链、急停、再使能）、底盘斜坡与换向、
-堵转守卫、舵机脉冲映射、PID、速度环退化、按键窗口与消抖、48 字节状态编码、协议权限矩阵。
+## 5. 交付物与哈希
 
-## 5. 三端一致性
+| 文件 | 大小 | SHA-256 |
+|---|---:|---|
+| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.1.hex` | 209,384 B | `CEAEDB0A4EF8223A1BF2ACEC0863F08E2EA79F31C5C5C8C3D5AD1D442AAB7CC3` |
+| `android/chen_bot_v1.5.1.apk` | 29,075 B | `84791CD8FAEDD1133BD6EC257F16B58FC62C8A18AFF6FB43B49B6EDC4511FCCC` |
+| `diag_photo/wiring_v1.5.1.png` | 443,580 B | `FFABF9105BA33E63959ED58BFE5FE4E9F2BBCB9F47CF0AEDE480E4F083BCF0FE` |
+| `diag_photo/power_distribution_v1.5.1.png` | 303,872 B | `A2D3F11583077EA0DD7FDB64215C9844F6F4422BFD0DB4D12CA773596255A79B` |
 
-| 项 | 固件 | 安卓 | PC |
-|---|---|---|---|
-| 帧格式 / CRC | `A5 5A`+`0x10`+…+CRC16-CCITT-FALSE | 同 | 同 |
-| 状态载荷 | 48 B（layout 2），兼容 36 B | 兼容两种 | 兼容两种 |
-| 版本应答 | 12 B（含功能位图） | 显示版本/配置/功能 | 显示版本/配置/功能 |
-| 命令集 | 0x01–0x0D | 使用 0x02/0x05–0x09/0x0B | 0x02/0x03/0x04/0x0A/0x0B/0x0C/0x0D |
-| 权限 | PC 只读 + 运行时参数；BLE 可 ARM/运动/舵机；本地可维护参数 | 未就绪时控件禁用 | 仅监测与受限调试 |
+## 6. 运行配置与操作纪律
 
-## 6. 硬件接口与 V3.0 对齐
+| 配置 | 用途 | 真实输出 | 急停输入 | PC 遥控 |
+|---|---|---|---|---|
+| SIM | 主机算法验证 | 禁止（编译期） | 不监控 | 不可（无输出） |
+| BENCH | 台架调试（急停常常未接） | 允许（需 ARM） | 不监控，显示“未知” | 允许 |
+| RUN | 整车（交付 hex） | 允许（需 ARM） | **强制**：PE2 未闭合 → 锁存 ESTOP | 允许 |
 
-引脚、复用、定时器与采样通道见 [`GPIO_MAP.md`](GPIO_MAP.md)；资源占用见 [`RESOURCE_MAP.md`](RESOURCE_MAP.md)；
-接线图见 `diag_photo/wiring_v1.5.0.pdf`。本轮**没有改动任何已确认的物理接线**，
-只把软件对齐到 V3.0 定版表：编码器 PB4/PB5、PB6/PB7；K1 后 PA4；K2 后 PA6；TIM2 保持不复用。
+- 上电顺序：舵机 1500 µs → 人工按 PE3 再使能 → K2 → 100 ms → K1 → STBY。
+- **ARM 前三件事**：急停链闭合（PE2 低）、按过 PE3（60 s 内）、链路有新鲜帧。
+- PC 遥控与 BLE 遥控互斥：同一时刻一个 owner；用 STOP/DISARM 结束后另一个端口才能 ARM。
+- 台架没有急停时：用 BENCH 构建（LCD 急停显示“未知”，不会伪装成正常）；或者把真实
+  急停 NC2 接好。**不要短接 PE2 当验收**。
 
-## 7. 运行配置与操作纪律
+## 7. 尚未完成的实物验证（需要负责人执行）
 
-| 配置 | 用途 | 真实输出 | 急停输入 |
-|---|---|---|---|
-| SIM | 主机/台架算法验证 | **禁止**（`CHEN_REAL_OUTPUTS=0`） | 不监控 |
-| BENCH | 单模块台架调试 | 允许（需 ARM） | 监控但不强制（台上通常未接线） |
-| RUN | 整车（交付 hex） | 允许（需 ARM） | **强制**：PE2 未闭合则自锁 `FAULT_ESTOP` |
+1. 烧录 `chen_bot_v1.5.1.hex`：LCD 显示 `V1.5.1`，`0x0B` 返回 1.5.1/RUN，`0x0D` 等仍可用。
+2. 急停：按下失电并显示触发；旋出后按 PE3 才能再 ARM（0x20 清除）。
+3. PC 有线遥控：GUI 连接 COM，PE3 后再 ARM；方向键、舵机、STOP 生效；ACK/NAK 正确。
+4. PC 断链：拔 USB-UART 后 500 ms 停运动、10 s 断电锁存，日志不刷屏。
+5. BLE 与原安卓功能回归：扫描/连接/ARM/方向/舵机/STOP 全通。
+6. IMU：LCD 与 PC 显示正常，原始计数随姿态变化。
+7. 电压：PC4 读数与万用表比对（RUN 的欠压/过压门槛仍按 17.5 V 过压放宽，见 OPEN_QUESTIONS）。
+8. 30 min 连续运行、堵转温升、编码器方向/比例、舵机限位。
 
-上电顺序（固件强制）：舵机先给 1500 µs → 人工再使能 → K2 → 100 ms → K1 → STBY；
-断电：K1 → 100 ms → K2。台架上若未接急停，请把 **PE2 短接到 GND** 模拟"急停未按下"，
-否则 RUN 固件会正确地停在 `ESTOP` 并拒绝 ARM——这是设计行为，不是故障。
+## 8. 规则
 
-只用 ST-Link 供电（没有电池）时，母线采样为 0 V，RUN 会按欠压锁存 `FAULT_POWER`；台架请接电池
-或改用 BENCH 构建（`python Tools\build.py arm --profile BENCH`）。
-过压门槛暂为 **17.5 V** 而不是 V3.0 的 16.8 V：分压与基准未做两点标定前误差可达数个百分点，
-16.8 V 满电电池可能被读成 17.4 V，按 16.8 V 切断会在满电时误断。标定完成后应在
-`board_config.h` 收紧到 16.8 V（见 `HARDWARE_TODO.md`）。
-
-## 8. 尚未完成的实物验证（需要负责人执行）
-
-1. 烧录 `chen_bot_v1.5.0.hex`，确认 LCD 显示 `V1.5.0`，VERSION 应答 1.5.0、配置 RUN、功能位图含 IWDG。
-2. 急停：按下后电机与舵机失电、主控仍在、状态帧 `急停=触发`；旋出后必须按 PE3 才能再 ARM。
-3. 再使能：未按 PE3 时 ARM 返回 `NAK 7`；按下后 ARM 成功，`动力` 闭合，转速有反馈。
-4. 断链：断开 BLE 500 ms 内 PWM 归零且继电器保持；10 s 后 K1/K2 断开并锁存 `FAULT_LINK`。
-5. 堵转：满占空比持续 2 s 后输出归零并报 `stall`（`stall_ms` 可观察）。
-6. 电压：PA4/PA6 两点标定后误差 <2%；过压 >16.8 V 持续 50 ms 触发断电。
-7. 30 min 连续运行：无复位、无热关断；`RST` 行应显示 `正常`（0）。
-8. BLE/安卓：扫描、连接、状态栏六态、控件门控、遥控与舵机实际动作。
-
-每项通过后请在 `docs/TEST_REPORT.md` 的"实物验证"表里勾选并记录日期——**AI 不会替这些项打勾**。
-
-## 9. 规则
-
-- **AI 不烧录、不带载、不执行实测**；所有实物结论由负责人给出。
-- 不加入探针/测试固件；主机测试与协议向量属于构建资产，与被烧录镜像无关。
-- 版本号、文件名、文档版本必须与 `version.h` 一致；改名时同时改交付文件与文档引用。
+- **AI 不烧录、不带载、不执行实测**；实物结论由负责人给出。
+- 不能测量的物理量报 `absent` / `N/A`，不编造读数；例如 K1/K2 无回读、电流无硬件。
+- 版本号、文件名、文档版本必须与 `version.h` 一致。
+- 每个改动有提交说明与可复现的构建/测试证据。

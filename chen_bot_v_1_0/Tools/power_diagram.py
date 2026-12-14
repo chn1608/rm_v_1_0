@@ -1,7 +1,7 @@
-"""chen_bot_v_1_0 power distribution diagram V1.5.0 (V3.0 §3.1 power tree).
+"""chen_bot_v_1_0 power distribution diagram V1.5.1 (V3.2 §3.1 power tree).
 
 Battery -> main fuse -> four-way fuse block -> four branches, plus the star
-ground bus (TB-2512). Outputs diag_photo/power_distribution_v1.5.0.png/.pdf.
+ground bus (TB-2512). Outputs diag_photo/power_distribution_v1.5.1.png/.pdf.
 """
 from pathlib import Path
 
@@ -43,9 +43,9 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 22), "chen_bot_v_1_0 配电图 V1.5.0（4S → 15A 主保险 → P41-201A 四路分线盒）",
+    d.text((40, 22), "chen_bot_v_1_0 配电图 V1.5.1（4S → 15A 主保险 → P41-201A 四路分线盒）",
            font=F_T, fill=TEXT)
-    d.text((44, 66), "版本 V1.5.0 ｜ 2026-12-06 ｜ 依据 V3.0 §3.1 电源树 ｜ 红=正极　黑=负极（TB-2512 单点接地）",
+    d.text((44, 66), "版本 V1.5.1 ｜ 2026-12-14 ｜ 依据 V3.2 §3.1 电源树 ｜ 红=正极　黑=负极（TB-2512 单点接地）",
            font=F_S, fill=(90, 90, 90))
 
     # 电池与主保险
@@ -79,7 +79,7 @@ def main():
     box(d, 1620, 230, 520, 90, "急停 NC1 → K1/K2 线圈（13V）",
         ["线圈约 140mA/只；急停只切线圈，不切主回路"], GREEN)
     box(d, 1620, 350, 520, 90, "K1 后 5V → TB6612 VM",
-        ["PA4 采样；VM 严禁接 4S（绝对最大 15V）"], GREEN)
+        ["K1/K2 无回读（V3.2 C01）；VM 严禁接 4S（绝对最大 15V）"], GREEN)
     box(d, 1620, 470, 520, 90, "MC02 主控 + LCD + 各 3.3V",
         ["板载 3.3V LDO；SWD 3.3V 仅参考"], GREEN)
     for y in (155, 275, 395, 515):
@@ -121,7 +121,7 @@ def main():
     for i, note in enumerate([
         "FUSE1–4 实物安培数待拆读（B-03）；软件过流阈值独立设定，不引用保险值。",
         "ULN COM 取电点建议在急停之前（LM2596S 输出侧），否则急停瞬间线圈储能无续流路径。",
-        "PA4 / PA6 分压网络与两点标定由硬件负责焊接与实测（软件按参数下发系数）。",
+        "PA4/PA6 仅在摄像头座：K1/K2 无回读，U4/XT30 已接入，PC4 只测母线（11 倍）。",
     ]):
         d.text((1116, 1074 + i * 27), note, font=F_L, fill=TEXT)
 
@@ -135,8 +135,8 @@ def main():
            font=F_L, fill=TEXT)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "power_distribution_v1.5.0.png"
-    pdf = OUT / "power_distribution_v1.5.0.pdf"
+    png = OUT / "power_distribution_v1.5.1.png"
+    pdf = OUT / "power_distribution_v1.5.1.pdf"
     img.save(png)
     img.save(pdf, "PDF", resolution=150.0)
     print(png)

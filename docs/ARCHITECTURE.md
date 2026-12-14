@@ -1,4 +1,4 @@
-# 软件架构 V1.5.0
+# 软件架构 V1.5.1
 
 ## 1. 分层
 
@@ -42,6 +42,8 @@ HMI         hmi.c/hmi_font.h 页面、局部刷新、文本目录
 
 **唯一所有者**：只有 control 任务写 `Safety`、执行器输出与 `Snapshot`。
 comm 与 hmi 只能投递请求（`CHEN_REQUEST_RING`，SPSC + 临界区），control 逐条应用并回填应答环。
+例外：STOP/DISARM 不进请求环，comm 直接置 `stop_latch` 并立即应答，control 在周期最早处处理；
+任意端口、任意 owner 都可停机。
 
 数据流：
 
@@ -59,7 +61,7 @@ BOOT → SELF_TEST → STANDBY ⇄ {LOCAL_ACTIVE, REMOTE_ACTIVE}
 ```
 
 - ARM 前置：状态 STANDBY、硬故障为 0、互锁有效、急停未触发、
-  RUN 配置下母线有效且在窗口内、**再使能确认未过期**、远程还需 BLE 帧新鲜。
+  RUN 配置下母线有效且在窗口内、**再使能确认未过期**、远程（BLE 或 PC）还需各自链路有新鲜帧。
 - 每次 ARM 递增 `session`，软故障位清零，再使能确认被消费。
 - `want_power` = 已 ARM 或仍有受监督的远程会话（`link_watch`）：短断链不掉电，10 s 才断。
 - 急停、互锁、电压越界、设备失败、看门狗复位都是硬故障 → 断电 + 需再使能。
@@ -76,7 +78,8 @@ ARM → want_power → board_power_set(true)
 
 ## 5. 参数与持久化
 
-- 26 个参数，分运行/安全/标定三类；安全与标定类必须停机且具备维护权限才能改。
+- 22 个参数，分运行/安全/标定三类；安全与标定类必须停机且具备维护权限才能改。
+- 参数记录版本 2；V1.5.0 的版本 1 记录（含 K1/K2 标定项）会被拒绝并回落默认值。
 - ADC 采用"毫伏/计数 ×1000"的整数增益 + 偏移，两点标定后 `Reading.source` 从
   `uncalibrated` 变为 `measured`。
 - Flash 扇区 7（`0x080E0000`）按 128 字节记录追加，最多 1024 条；启动时扫描最后一条有效记录，

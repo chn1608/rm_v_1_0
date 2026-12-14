@@ -1,4 +1,4 @@
-# 固件工程 chen_bot_v_1_0（V1.5.0）
+# 固件工程 chen_bot_v_1_0（V1.5.1）
 
 STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 工程、主机单元测试与
 图纸生成脚本都在这里；工程文档统一放在仓库根目录的 [`../docs`](../docs)。
@@ -8,7 +8,7 @@ STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 
 | 内容 | 路径 |
 |---|---|
 | Keil 工程 | `MDK-ARM/chen_bot_v_1_0.uvprojx`（ST-Link V2 / 1 MB @ 0x08000000） |
-| 正式镜像 | `MDK-ARM/chen_bot_v1.5.0.hex` |
+| 正式镜像 | `MDK-ARM/chen_bot_v1.5.1.hex` |
 | 版本唯一来源 | `Firmware/Config/version.h` |
 | 引脚与常量 | `Firmware/Config/board_config.h` |
 | 功能开关 | `Firmware/Config/features.h` |
@@ -30,7 +30,7 @@ python Tools\build.py arm --profile all
 python Tools\build.py host
 ```
 
-Keil Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.0"`。
+Keil Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.1"`。
 
 ## 目录
 
@@ -45,7 +45,7 @@ Firmware/
   Device/             devices.h + Real/ + Mock/ + keys
   BSP/                board / uart_link / lcd / timebase / layout.sct
   HMI/                页面渲染与字体（text.json → hmi_text.h）
-Tests/test_core.c     主机单元测试（15 组）
+Tests/test_core.c     主机单元测试（16 组）
 Tools/                build.py / keil_project.py / 图纸脚本 / 模板
 MDK-ARM/              Keil 工程与正式 hex
 ```

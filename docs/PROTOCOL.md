@@ -1,6 +1,6 @@
-# 通信协议 V1.5.0（三端共用）
+# 通信协议 V1.5.1（三端共用）
 
-帧格式自 V1.0 起未变；V1.5.0 只扩展了载荷。协议版本（帧内 `0x10`）与产品版本（1.5.0）
+帧格式自 V1.0 起未变；V1.5.0 扩展过载荷，V1.5.1 不改帧结构。协议版本（帧内 `0x10`）与产品版本（1.5.1）
 独立管理：产品升级不得无意义地改帧结构。
 
 ## 1. 帧格式
@@ -30,18 +30,19 @@
 | PARAM_GET | 0x03 | u8 id | 0x83，21 B | ✔ | ✔ | ✔ |
 | PARAM_SET | 0x04 | u8 id + i32 值 | ACK / NAK | 运行时类 | 维护类 | 维护类 |
 | STOP | 0x05 | — | ACK | ✔ | ✔ | ✔ |
-| ARM | 0x06 | — | ACK（detail=session） | ✘ | ✔（需再使能） | ✔（中心键） |
-| DISARM | 0x07 | — | ACK | ✘ | ✔ | ✔ |
-| MOTION | 0x08 | i16 左 + i16 右（‰） | 0x88，4 B | ✘ | ✔ | ✔（±300‰ 点动） |
-| SERVO | 0x09 | u16 µs | ACK（detail=µs） | ✘ | ✔ | ✔（±20 µs 步进） |
+| ARM | 0x06 | — | ACK（detail=session） | ✔（需再使能） | ✔（需再使能） | ✔（中心键） |
+| DISARM | 0x07 | — | ACK | ✔ | ✔ | ✔ |
+| MOTION | 0x08 | i16 左 + i16 右（‰） | 0x88，4 B | ✔ | ✔ | ✔（±300‰ 点动） |
+| SERVO | 0x09 | u16 µs | ACK（detail=µs） | ✔ | ✔ | ✔（±20 µs 步进） |
 | HEALTH | 0x0A | — | 0x8A，20 B | ✔ | ✔ | — |
 | VERSION | 0x0B | — | 0x8B，12 B | ✔ | ✔ | — |
 | FAULTS | 0x0C | — | 0x8C，12 B | ✔ | ✔ | — |
 | PARAM_SAVE | 0x0D | — | ACK（detail=revision） | ✔（停机时） | ✔（停机时） | — |
 | IMU | 0x0E | — | 0x8E，16 B（原始计数） | ✔ | ✔ | — |
 
-**权限硬约束**：PC 永远不能 ARM/MOTION/SERVO；`ARM_REQUIRE_LOCAL=1` 时远程 ARM 必须先有
-物理再使能确认（见 §7）。PC 对 `PARAM_RUNTIME` 之外的参数只能读。
+**权限（V1.5.1）**：PC 与 BLE 同为 remote owner，可 ARM/DISARM/MOTION/SERVO/STOP；
+`ARM_REQUIRE_LOCAL=1` 时远程 ARM 必须先有物理再使能确认（见 §7），PC 会话受 PC 链路监督。
+PC 对 `PARAM_RUNTIME` 之外的参数仍只能读。**STOP/DISARM 任意来源、不排队、立即生效。**
 
 ## 3. STATUS 应答（0x82，48 字节，layout 2）
 
@@ -68,8 +69,8 @@
 | 35 | u8 | 电流数据源 |
 | 36 | i16 | **左轮实测转速 rpm**（layout 2 新增） |
 | 38 | i16 | **右轮实测转速 rpm** |
-| 40 | u16 | **K1 后电压 mV**（PA4） |
-| 42 | u16 | **K2 后电压 mV**（PA6） |
+| 40 | u16 | **K1 后电压 mV**；V3.2 C01 起恒 `0xFFFF`（未装配） |
+| 42 | u16 | **K2 后电压 mV**；V3.2 C01 起恒 `0xFFFF`（未装配） |
 | 44 | u16 | **满占空比累计 ms**（堵转守卫） |
 | 46 | u8 | **flags2**（见下） |
 | 47 | u8 | **任务健康位图** |
@@ -84,8 +85,8 @@
 | 3 | 动力（K1/K2）已闭合 |
 | 4 | BLE 链路有效（500 ms 内有有效帧） |
 | 5 | PC 链路有效 |
-| 6 | K1 触点后电压已建立 |
-| 7 | K2 触点后电压已建立 |
+| 6 | K1 触点后电压已建立（V1.5.1 起恒 0：无通道） |
+| 7 | K2 触点后电压已建立（V1.5.1 起恒 0：无通道） |
 
 `flags2`（偏移 46，layout 2 才有）：
 
@@ -124,12 +125,12 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 
 `features` 位定义（与 `features.h` 的 `CHEN_FEATURE_BITS` 一一对应）：
 
-| 位 | 功能 | V1.5.0 |
+| 位 | 功能 | V1.5.1 |
 |---:|---|---|
 | 0 | 动力输出（ACTUATION） | 1 |
 | 1 | 编码器测速 | 1 |
 | 2 | 急停输入 | 1 |
-| 3 | 继电器反馈（PA4/PA6） | 1 |
+| 3 | 继电器反馈（PA4/PA6） | **0**（V3.2 C01：通道不存在） |
 | 4 | 参数持久化 | 1 |
 | 5 | 独立看门狗 | 1 |
 | 6 | 电流采样 | 0（无硬件） |
@@ -138,6 +139,7 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 | 9 | PC UART | 1 |
 | 10 | LCD | 1 |
 | 11 | 五向键 | 1 |
+| 12 | IMU（BMI088） | 1 |
 
 数据源枚举（STATUS 偏移 34/35）：0 invalid / 1 measured / 2 command / 3 estimated /
 4 simulated / 5 absent / 6 uncalibrated / 7 stale。**未标定的 ADC 读数报 6**，不会冒充实测值。
@@ -159,7 +161,7 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 | 10 | overrun | 软 | 控制循环超过 20 ms |
 | 11 | stall | 软 | 满占空比持续 2 s |
 | 12 | encoder | 软 | 已驱动但 1 s 无计数 |
-| 13 | relay | 硬 | 采样与指令不一致 |
+| 13 | relay | — | 保留位；V1.5.1 无回读通道，不产生 |
 | 14 | nvm | 硬 | 参数写入失败 |
 
 **硬故障**：断电、清权限、必须物理再使能。**软故障**：清运动权限、保留动力，重新 ARM 即清除。
@@ -170,8 +172,9 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 |---|---|---|
 | MOTION 有效期 | 200 ms | 软故障 `timeout`，PWM 归零，需重新 ARM |
 | SERVO 有效期 | 300 ms | 保持最后脉宽，`servo_valid=false`，不影响底盘 |
-| 断链降级 | 500 ms 无有效帧 | PWM 归零，K1/K2 **保持**，允许重连 |
+| 断链降级 | 500 ms 无有效帧（按当前 owner 的链路） | PWM 归零，K1/K2 **保持**，允许重连 |
 | 断链丢失 | 10 s | 硬故障 `link`，K1 断 → 100 ms → K2 断 |
+| PC 链路 | 同上两段 | V1.5.1：PC 会话看 USART1 帧；拔线即按 500 ms/10 s 降级 |
 | 再使能窗口 | 60 s | 过期作废，需重新按键 |
 | 心跳/STATUS 请求 | — | **不延长**运动有效期 |
 
@@ -197,7 +200,7 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 | code | 名称 | 含义 |
 |---:|---|---|
 | 0 | OK | 成功，detail 随命令而异 |
-| 1 | DENIED | 权限不足（如 PC 请求运动） |
+| 1 | DENIED | 权限不足 |
 | 2 | RANGE | 参数越界或耦合非法 |
 | 3 | UNKNOWN | 未知命令/未知参数 |
 | 4 | LENGTH | 载荷长度错误 |
@@ -235,6 +238,14 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 - 配对码 `000000`；链路匹配默认关闭；数据加密默认关闭。
 - 判联只用 **LINK（PD14，低=已连接）**；STA（PD15）极性未逐字确认，仅作诊断上报。
 - 配置模式会阻断连接：串口发 `+++a` 进入 AT，`AT+ENTM` 返回透传。
+
+## 11.1 有线遥控（V1.5.1）
+
+- PC（USART1）与 BLE（UART7）拥有相同的遥控命令集；同一时刻只有一个 owner。
+- 换端前先发 STOP/DISARM；否则另一端的 ARM/MOTION 会返回 `NAK 1/5`。
+- PC 端 MOTION 需在 200 ms 内刷新（上位机按住方向键时每 100 ms 重发）；松开发 `(0,0)`。
+- 断开串口或关闭上位机窗口时，上位机先发 STOP；固件另有 500 ms/10 s 链路监督兜底。
+- STOP/DISARM 不进请求环：comm 任务置 `stop_latch` 并立即回 ACK，control 在下一个 5 ms 周期优先处理。
 
 ## 12. 协议测试向量
 

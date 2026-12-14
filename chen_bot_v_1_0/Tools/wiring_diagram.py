@@ -1,7 +1,7 @@
-"""chen_bot_v_1_0 wiring diagram V1.5.0 (UART PC link, BLE remote, V3.0 pins).
+"""chen_bot_v_1_0 wiring diagram V1.5.1 (wired PC remote, BLE remote, V3.2 pins).
 
 Green = confirmed, yellow = pending, red = risk. All signals are MCU pin names.
-Outputs go to ../diag_photo/wiring_v1.5.0.png and .pdf.
+Outputs go to ../diag_photo/wiring_v1.5.1.png and .pdf.
 """
 from pathlib import Path
 
@@ -53,9 +53,9 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.5.0（UART 上位机 · BLE 遥控 · K1/K2 分切 · 急停优先）",
+    d.text((40, 20), "chen_bot_v_1_0 接线图 V1.5.1（有线串口遥控 · BLE 遥控 · K1/K2 分切 · 急停优先）",
            font=F_T, fill=TEXT)
-    d.text((44, 64), "版本 V1.5.0 ｜ 2026-12-06 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
+    d.text((44, 64), "版本 V1.5.1 ｜ 2026-12-14 ｜ 红=电源　蓝=信号　|　引脚一律用 MCU 引脚名　|　绿=已确认　黄=待确认　红=风险",
            font=F_S, fill=(90, 90, 90))
     lx = 44
     for text, color in (("绿框：已确认", GREEN), ("黄框：待确认", YELLOW), ("红框：风险", RED)):
@@ -92,7 +92,7 @@ def main():
          "SWD：PA13 / PA14（只用 SWD，PB4 释放给编码器）",
          "上位机串口：USART1 TX=PA9 / RX=PA10（115200 8N1）",
          "蓝牙：UART7 TX=PE8 / RX=PE7；LINK=PD14 STA=PD15",
-         "ADC：PC4 母线 / PA4 K1 后 / PA6 K2 后",
+         "ADC：PC4 母线 / PA5 五向键（2 路；PA4/PA6 不接，V3.2 C01）",
          "电机 PWM：PA0(TIM5_CH1) / PA2(TIM5_CH3)",
          "AIN1/AIN2：PE13 / PE14　BIN1/BIN2：PC12 / PC11",
          "STBY：PC10　K1：PE1　K2：PE0",
@@ -106,7 +106,7 @@ def main():
     # 右侧：上位机 UART + 外设
     box(d, 1640, 150, 560, 130, "PC + USB-UART 桥",
         ["3.3V TTL，GH1.25 或 2.54 排针", "桥的 VCC 不接（主控自供电）",
-         "上位机 V1.5.0（Python + pyserial）"], GREEN)
+         "上位机 V1.5.1（Python + pyserial，含有线遥控）"], GREEN)
     line(d, [(1420, 215), (1640, 215)], SIGNAL)
     label(d, 1440, 186, "USART1", SIGNAL)
 
@@ -154,14 +154,14 @@ def main():
     box(d, 1520, 1040, 680, 120, "风险 2：编码器电平",
         ["5V 上拉接 3.3V GPIO（FT 引脚）", "已实测可容忍；仍建议保留串阻"], YELLOW)
     box(d, 1520, 1180, 680, 150, "待确认",
-        ["PA4/PA6 分压网络焊接与两点标定", "STA 极性、BLE 模块版次",
+        ["急停 NC2 / 再使能 PE3 实物接线确认", "STA 极性、BLE 模块版次",
          "轮径 65mm 未实测（只报 rpm，不报 m/s）"], YELLOW)
 
     # 表
     top = 1500
     d.rounded_rectangle([40, top, W - 40, H - 24], radius=10, outline=(70, 70, 70), width=2,
                         fill=(252, 252, 252))
-    d.text((60, top + 8), "V1.5.0 关键连接表", font=F_B, fill=TEXT)
+    d.text((60, top + 8), "V1.5.1 关键连接表", font=F_B, fill=TEXT)
     rows = [
         (GREEN, "上位机", "PA9(TX)→桥 RX　PA10(RX)←桥 TX　GND—GND；115200 8N1，3.3V TTL"),
         (GREEN, "蓝牙", "TXD→PE7　RXD→PE8　LINK→PD14　STA→PD15（与 PC 串口独立）"),
@@ -169,9 +169,9 @@ def main():
         (GREEN, "编码器", "E1A/E1B→PB4/PB5(TIM3)　E2A/E2B→PB6/PB7(TIM4)；4680 计数/圈"),
         (GREEN, "安全", "K2(PE0)→100ms→K1(PE1)→STBY；急停 NC2→PE2；再使能 PE3"),
         (GREEN, "舵机", "信号←PE9　电源←UBEC 7.4V（经 K2）"),
-        (GREEN, "电压", "PC4 母线(11 倍)　PA4 K1 后　PA6 K2 后"),
+        (GREEN, "电压", "PC4 母线(11 倍)；PA4/PA6 不接（仅摄像头座，无 K1/K2 回读）"),
         (GREEN, "保留", "TIM2 不复用（未来 CAN 电机节拍）；PA1/PB0/PA3 为 W25Q64，禁用"),
-        (YELLOW, "待标定", "PA4/PA6 两点标定；轮径；PID 增益（速度环默认关闭）"),
+        (YELLOW, "待标定", "轮径；PID 增益（速度环默认关闭）；PC4 两点标定"),
     ]
     y = top + 40
     for color, tag, text in rows:
@@ -181,11 +181,11 @@ def main():
         y += 29
 
     d.rounded_rectangle([W - 300, 150, W - 40, 212], radius=10, outline=GREEN, width=3)
-    d.text((W - 288, 162), "V1.5.0  现行版", font=F_B, fill=GREEN)
+    d.text((W - 288, 162), "V1.5.1  现行版", font=F_B, fill=GREEN)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "wiring_v1.5.0.png"
-    pdf = OUT / "wiring_v1.5.0.pdf"
+    png = OUT / "wiring_v1.5.1.png"
+    pdf = OUT / "wiring_v1.5.1.pdf"
     img.save(png)
     img.save(pdf, "PDF", resolution=150.0)
     print(png)
