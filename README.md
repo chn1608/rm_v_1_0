@@ -4,6 +4,8 @@ STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵�
 固件、安卓遥控、PC 上位机、接线与配电资料、测试报告。
 
 - **当前版本：V1.5.3**（固件 `1.5.3`、APK `1.5.3`、上位机 `1.5.3`）
+- **2026-12-14 实物里程碑**：V1.5.3 PC 有线舵机角度控制已由负责人实测成功（仅舵机指令响应子项；证据与边界见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) §5.1）。
+- **成功基线**：`v1.5.3-servo-pass-20261214`（`ead9f73`）；M1 维护在 `maintenance/v1.5.3m1`，不移动成功基线。
 - **现状入口：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)**（唯一现行状态文档，冲突时以它为准）
 - **硬件依据：[`硬件方案 V3.0`](机甲杯电控_硬件选型与架构方案_软件同学最终交付版V3.0.md)**（V3.2 勘误优先）
 - **工程规范：[`V_1.2.md`](V_1.2.md)**
@@ -75,5 +77,6 @@ python -m unittest test_protocol test_vectors -v
 ## 未闭合项
 
 见 [`docs/HARDWARE_TODO.md`](docs/HARDWARE_TODO.md) 与 [`docs/OPEN_QUESTIONS.md`](docs/OPEN_QUESTIONS.md)：
-PC 有线遥控实测、PE2 只显示/PE3 清硬故障实测、待机 ARM 与会话保持、IMU 读数、电压两点标定、
-堵转温升、30 min 连续运行等。这些都需要实物，不影响软件构建与静态验证。
+PC 有线遥控的**舵机角度控制子项已实测**（2026-12-14，见 TEST_REPORT §5.1）；PC 方向/STOP/断链、
+PE2 只显示/PE3 清硬故障实测、待机 ARM 与会话保持、底盘电机与编码器、IMU 读数、电压两点标定、
+堵转温升、BLE 真机遥控、30 min 连续运行等仍待验。这些都需要实物，不影响软件构建与静态验证。
