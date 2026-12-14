@@ -1,4 +1,4 @@
-"""chen_bot_v_1_0 上位机 V1.5.3（UART 版，含有线遥控）。
+"""chen_bot_v_1_0 上位机 V1.5.3M1（UART 版，含有线遥控；V1.5.3 维护版）。
 
 链路：PC ↔ USB-UART 桥（任意 3.3 V USB-TTL）↔ MCU USART1（PA9/PA10，115200 8N1）。
 V1.5.1 起，本软件既做监测，也是与蓝牙同级的**有线遥控**操作端：
@@ -7,6 +7,8 @@ ARM / DISARM / STOP / 方向 / 舵机 / PING 走同一套帧协议。
 V1.5.2 起：配合固件放宽急停/再使能门限；ARM 后自动以 100 ms 周期发送
 MOTION(0,0) 保持会话；ACK/NAK 带命令名。
 V1.5.3：NAK 前缀修正；配合固件 (0,0) 清除 200 ms 死手，空闲不再 timeout。
+V1.5.3M1：仅 PC 上位机维护：舵机指令角度按度显示；接收/刷新路径优化；
+固件仍是已验证的 V1.5.3（不重烧录 APK，不伪造固件版本）。
 
 tkinter 实现，无需额外安装（仅需 pyserial）。
     python gui.py
@@ -32,7 +34,8 @@ from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
                       decode_status, decode_version, decode_ack)
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
-WINDOW_TITLE = "chen_bot V1.5.3 上位机"
+PC_VERSION = "V1.5.3M1"
+WINDOW_TITLE = "chen_bot V1.5.3M1 上位机"
 ERROR_ALREADY_EXISTS = 183
 
 FONT = ("Microsoft YaHei UI", 10)
@@ -55,6 +58,21 @@ REASON_TEXT = {"ok": "成功", "denied": "拒绝", "range": "参数越界",
                "unknown": "未知命令", "length": "长度错误",
                "not-armed": "尚未 ARM（先点 ARM）", "state": "当前状态不允许",
                "reenable": "需要按 PE3 清除故障"}
+
+
+def format_angle_deg(mdeg):
+    """Format the command angle (millidegrees) for the PC display.
+
+    The wire field and the protocol/CSV ``servo_mdeg`` stay in millidegrees.
+    Only this display helper converts to degrees: 23400 -> +23.4 deg,
+    -17100 -> -17.1 deg, 0 -> 0.0 deg, missing -> --.
+    """
+    if mdeg is None:
+        return "--"
+    text = "%.1f" % (float(mdeg) / 1000.0)
+    if text in ("0.0", "-0.0"):
+        return "0.0°"
+    return ("+" if mdeg > 0 else "") + text + "°"
 
 
 def claim_single_instance():
@@ -162,8 +180,8 @@ class DataWorker(threading.Thread):
 class App(ttk.Frame):
     FIELDS = [
         ("uptime_s", "运行时间", " s"),
-        ("servo_us", "舵机脉冲", " us"),
-        ("servo_mdeg", "舵机角度", " m°"),
+        ("servo_us", "舵机输出脉宽 (µs，软件计算)", ""),
+        ("servo_mdeg", "舵机指令角度 (°)", ""),
         ("left_out", "左轮输出", "‰"),
         ("right_out", "右轮输出", "‰"),
         ("rpm_left", "左轮转速", " rpm"),
@@ -303,7 +321,7 @@ class App(ttk.Frame):
                  variable=self.speed_var, length=200, showvalue=True).pack(side="left", padx=6)
         servo_row = ttk.Frame(controls)
         servo_row.pack(fill="x", pady=(4, 0))
-        self.servo_label = tk.StringVar(value="舵机 %d us" % 1500)
+        self.servo_label = tk.StringVar(value="目标脉宽 %d µs（松开发送）" % 1500)
         ttk.Label(servo_row, textvariable=self.servo_label, font=FONT_SMALL).pack(side="left")
         self.servo_scale = tk.Scale(servo_row, from_=SERVO_MIN_US, to=SERVO_MAX_US,
                                     resolution=10, orient="horizontal", length=260,
@@ -333,7 +351,8 @@ class App(ttk.Frame):
         foot = ttk.Frame(self)
         foot.grid(row=5, column=0, sticky="ew", pady=(8, 0))
         ttk.Button(foot, text="清空事件", command=self._clear_log).pack(side="left")
-        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 V1.5.3 · 有线遥控",
+        ttk.Label(foot, text="链路：USART1 PA9/PA10 · 115200 8N1 · 协议 0x10 · 上位机 %s · 有线遥控"
+                  % PC_VERSION,
                   font=FONT_SMALL, foreground="#666666").pack(side="right")
 
     # ------------------------------------------------------------- actions
@@ -518,7 +537,12 @@ class App(ttk.Frame):
         self.owner_var.set(OWNER_TEXT.get(raw_owner, raw_owner))
         for key, _label, unit in self.FIELDS:
             value = row.get(key)
-            if value is None:
+            if key == "servo_mdeg":
+                # Display-only conversion; protocol/CSV servo_mdeg stays mdeg.
+                self.vars[key].set(format_angle_deg(value))
+            elif key == "servo_us":
+                self.vars[key].set("--" if value is None else "%s µs" % value)
+            elif value is None:
                 # V3.2 C01: K1/K2 sense channels do not exist; 0xFFFF sentinel.
                 self.vars[key].set("未装配" if key in ("k1_mv", "k2_mv") else "--")
             elif key.endswith("_mv"):
@@ -726,7 +750,7 @@ class App(ttk.Frame):
             self._send_motion()
 
     def _servo_moving(self, value: str) -> None:
-        self.servo_label.set("舵机 %s us" % value)
+        self.servo_label.set("目标脉宽 %s µs（松开发送）" % value)
 
     def _servo_release(self, _event) -> None:
         pulse = int(self.servo_scale.get())
@@ -734,6 +758,7 @@ class App(ttk.Frame):
 
     def _servo_center(self) -> None:
         self.servo_scale.set(1500)
+        self._servo_moving("1500")
         self._write(MSG_SERVO, struct.pack("<H", 1500), label="SERVO")
 
     def _on_close(self) -> None:
