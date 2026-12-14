@@ -1,119 +1,143 @@
-# 现行工程状态 · V1.5.1
+# 现行工程状态 · V1.5.2
 
 更新：2026-12-14　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
-基线：V1.5.0（`bfddb31`）。配套：[`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md)、
-[`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md)、[`TEST_REPORT.md`](TEST_REPORT.md)。
+基线：V1.5.1（`e0fdbaa`）。配套：[`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md)、
+[`PROTOCOL.md`](PROTOCOL.md)、[`TEST_REPORT.md`](TEST_REPORT.md)、[`DEBUG_GUIDE.md`](DEBUG_GUIDE.md)。
 
 ## 1. 一句话状态
 
-在 V1.5.0 基础上完成 **V1.5.1**：修正 V3.2 勘误（PA4/PA6 不能做继电器回读）、按厂商序列重做 BMI088
-初始化、把 PC 串口升级为与蓝牙同级的**有线遥控**（ARM/DISARM/STOP/MOTION/SERVO/PING），
-并保留原有 BLE 遥控的全部功能。软件与文档已就绪；实物项仍需负责人验证（第 7 节）。
+V1.5.2 是**台架放宽版**：保留 V1.5.1 的全部功能（V3.2 C01、BMI088 修正、PC 有线遥控、
+BLE 全部功能），并按台架需求解除急停的软件联锁：
+
+- **PE2 急停输入仍采样、仍显示，但不再锁存 `FAULT_ESTOP`、不再阻止 ARM。**
+- **PE3 再使能不再是 ARM 的前提**；它只用于清除已经锁存的硬故障（链路丢失、电源、
+  互锁、看门狗等）。
+- **ARM 后 200 ms 运动超时的计时从第一次 MOTION 开始**，所以点了 ARM 还没动不会立刻
+  掉回待机；PC 上位机在 ARM 后每 100 ms 发送 `MOTION(0,0)` 保持会话。
+- 接线、引脚不变；急停、再使能的物理接线保持原样。若急停 NC1 仍串在 13 V 线圈回路里，
+  按下急停仍会**硬件**切断 K1/K2 线圈，软件不参与。
+
+> 本版按台架实验需求放宽；如果要上实车，必须重新恢复/评估急停与再使能策略。
+
+## 2. 版本与交付物
 
 | 项目 | 版本 | 产物 |
 |---|---|---|
-| 固件 | 1.5.1（`CHEN_FW_VERSION_*`） | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.1.hex` |
-| Keil 工程 | Define `CHEN_FW_VERSION_STR="1.5.1"`，`CHEN_PROFILE=3`（RUN） | `MDK-ARM/chen_bot_v_1_0.uvprojx` |
-| LCD | `V1.5.1` | `HMI_VERSION = CHEN_FW_VERSION_CODE` |
-| 安卓 | versionName `1.5.1` / versionCode `8` / targetSdk 35 | `android/chen_bot_v1.5.1.apk` |
-| PC 上位机 | `1.5.1`（监测 + 有线遥控） | `pc_host/gui.py`、`pc_host/monitor.py` |
-| 接线图 | `V1.5.1` | `diag_photo/wiring_v1.5.1.pdf/.png` |
-| 配电图 | `V1.5.1` | `diag_photo/power_distribution_v1.5.1.pdf/.png` |
+| 固件 | 1.5.2（`CHEN_FW_VERSION_*`） | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.2.hex` |
+| Keil 工程 | Define `CHEN_FW_VERSION_STR="1.5.2"`，`CHEN_PROFILE=3`（RUN） | `chen_bot_v_1_0/MDK-ARM/chen_bot_v_1_0.uvprojx` |
+| LCD | `V1.5.2` | `HMI_VERSION = CHEN_FW_VERSION_CODE` |
+| 安卓 | versionName `1.5.2` / versionCode `9` / targetSdk 35 | `android/chen_bot_v1.5.2.apk` |
+| PC 上位机 | `1.5.2`（监测 + 有线遥控 + 会话保持） | `pc_host/gui.py`、`pc_host/monitor.py` |
+| 接线图 | `V1.5.2` | `diag_photo/wiring_v1.5.2.pdf/.png` |
+| 配电图 | `V1.5.2` | `diag_photo/power_distribution_v1.5.2.pdf/.png` |
 
-## 2. 报错分析（依据 2026-12-14 实机截图）
+## 3. 报错码与“看不懂的状态词”（对截图）
 
-| 现象 | 判定 | 处置 |
+LCD 实拍显示：`急停 未触发`、`故障码 正常`、`IMU 正常`、`系统状态 待机`、
+`控制模式 无控制权`、`动力使能 已关闭`。这说明**急停已经解除、没有故障，只是还没有 ARM**。
+
+| 上位机字样 | 含义 | V1.5.2 处理 |
 |---|---|---|
-| 故障码 `0x00000020` | bit5 = `FAULT_ESTOP`。RUN 配置下 PE2 经急停 NC2 接 GND，**闭合=健康**；断开即锁存 ESTOP | **不是固件缺陷**。检查急停 NC2 接线与按钮状态；旋出后按 PE3 再使能。台架未装急停时用 BENCH 构建，或把真实急停接好 |
-| `K1 后电压 11.5V`、`K2 后电压 6.2V`、`继电器反馈 已闭合` | **悬空引脚假读数**：V3.2 C01 已确认 PA4/PA6 只在 24Pin 摄像头座上（DCMI_HSYNC / DCMI_PIXCLK），没有接到 K1/K2 后级 | V1.5.1 删除回读通道：`RELAY_FEEDBACK=0`，ADC 降为 2 级（PC4 + PA5），STATUS 40/42 = `0xFFFF`，HMI 显示 N/A，参数表删去 4 个 K1/K2 标定项 |
-| `IMU 异常` | V1.5.0 在加速计还处于 I2C 上电态时就写软复位（缺两次哑读），复位后等待也偏短；陀螺带宽缺必置位 | V1.5.1 按厂商序列：先读两次 chip id → 软复位 → 等 80 ms → 再读两次 → 写后回读校验；`GYRO_BANDWIDTH=0x82`、`GYRO_RANGE=±1000 dps`、`GYRO_LPM1=普通模式` |
-| `RST 0x00000012` | 0x02（复位引脚）+ 0x10（软件复位）：烧录/调试复位后的正常记录；`FAULT` 位（0x40）未置 | 无需处理 |
-| `电流反馈 未知`、`系统异常 未知` | 电流无硬件（诚实 absent）；`HMI_SYSTEM_ERROR` 从未被填充 | 电流行显示 N/A；系统异常行填入故障字；设置页删除 4 个从未实现的参数占位行 |
-| `蓝牙连接 未连接` | 手机未连接 BLE | 正常 |
+| `NAK：reenable (code 7)` | 固件版本 ≤1.5.1 时：ARM 需要先按 PE3 再使能（未按/已过期/已使用） | 1.5.2 从待机 ARM 不再需要 PE3；只有硬故障锁存时才返回 7，按 PE3 清除即可 |
+| `NAK：not-armed (code 5)` | 没有有效的 ARM 会话，MOTION/SERVO 被拒 | 1.5.2 在 ARM 后不会因“还没发 MOTION”而在 200 ms 超时；PC 上位机自动保持会话。若仍见到 5，说明会话已因 STOP/断链/硬故障结束 |
+| `ACK：命令已执行`（无命令名） | 1.5.1 的上位机没有记录是哪个命令的 ACK | 1.5.2 改为 `ACK ARM` / `ACK STOP` / `ACK PING` 等；NAK 也带命令名 |
+| `再使能已确认（60 s 内有效）` | 1.5.1 中 PE3 按过一次，ARM 需在 60 s 内完成 | 1.5.2 不需要按 PE3 就能 ARM；此提示不再显示 |
+| `系统状态 standby` / `控制权 none` | 未 ARM 的待机状态，当前没有控制端拥有权限 | 1.5.2 显示为 `待机` / `无控制权`；ARM 成功后控制权变为 `PC` 或 `蓝牙` |
+| `动力断开` | 没有 ARM 会话，K1/K2 处于断开；不是急停故障 | 1.5.2 显示“动力未接通（未 ARM）”；ARM 成功后变为“动力已接通” |
+| `急停正常` | PE2 急停触点闭合（未触发）；不是报错 | 1.5.2 显示为“急停正常（仅显示）”，不再要求它参与 ARM |
+| LCD `急停 未触发` / `故障码 正常` | 急停和故障码都正常 | 继续保持：V1.5.2 不再因急停产生 `FAULT_ESTOP` |
 
-**没有做的事**：没有短接 PE2、没有伪造回读、没有放宽急停/再使能/超时/链路监督。0x20 仍然会在
-急停链断开时出现——这是安全设计。
+**`没有控制权` 的意思**：`owner = none`，即当前没有本地/蓝牙/PC 控制端拥有 ARM 会话。
+点 ARM 成功后，`owner` 变为 `pc` 或 `ble`，状态变为 `remote`，动力接通，才可发 MOTION。
 
-## 3. 本轮实际改动（V1.5.1）
+**为什么之前点 ARM 后还是待机**：1.5.1 在 ARM 时就把 200 ms 运动超时计时器打开；
+如果之后 200 ms 内没有 MOTION 帧，就会软故障退到待机，后续 MOTION 变成 `NAK 5`。
+V1.5.2 改为“第一次 MOTION 才开始计时”，并且 PC 上位机只要 ARM 成功就每 100 ms 发
+`MOTION(0,0)`，所以可以慢慢按方向键，不会掉会话。
 
-### 3.1 V3.2 勘误落地
-- `CHEN_FEATURE_RELAY_FEEDBACK = 0`；`BOARD_ADC_RANKS = 2`（PC4 母线、PA5 五向键）。
-- 删除 `PARAM_K1/K2_*` 四个参数；参数记录版本 **1 → 2**（旧记录被拒绝，回落默认值）。
-- STATUS 偏移 40/42 固定发送 **`0xFFFF` 未装配哨兵**；flags bit6/7 不再表示继电器闭合。
-- HMI 故障页：K1/K2 行删除，继电器反馈显示 N/A，新增 IMU 行；`系统异常` 填故障字。
-- PC/安卓解码器把 `0xFFFF` 显示为“未装配”。
+## 4. V1.5.2 改动
 
-### 3.2 IMU 初始化
-- 加速计：两次哑读选 SPI → 软复位 → 80 ms → 两次读 ID（期望 `0x1E`）。
-- 每个配置寄存器写后回读校验；陀螺软复位后读 ID（期望 `0x0F`），带宽寄存器补必置位 `0x80`。
-- SPI2 内核时钟显式选 PLL1 Q（与厂商 BSP 一致），不再依赖复位默认。
+### 固件
 
-### 3.3 有线串口遥控（V1.5.1 主要功能）
-- **权限**：`OWNER_PC` 可 ARM/DISARM/STOP/MOTION/SERVO；仍需要物理再使能（PE3），仍受
-  200 ms 运动超时、300 ms 舵机超时、电压窗口与 500 ms/10 s 断链监督约束。
-- **链路监督按 owner 区分**：BLE 会话看 BLE 链路，PC 会话看 PC 链路；另一条链路的帧不能
-  让当前会话“续命”。
-- **STOP/DISARM 不排队**：通信任务收到后直接置 `stop_latch` 并立即回 ACK，控制任务在下一个
-  5 ms 周期最优先处理；任意端口、任意 owner 都可停机。
-- **PC 上位机**（`pc_host/gui.py`）：新增“有线串口遥控”面板——ARM/DISARM/STOP/PING、
-  方向键（按住 100 ms 重发，松开回 0）、速度滑条、舵机滑条（松开发送）与中位按钮；
-  ACK/NAK 原因码日志、故障只记录变化不刷屏；断开/关窗时先发 STOP。
-- **BLE 功能保留**：安卓端仍可扫描、连接、ARM/DISARM/STOP/MOTION/SERVO/PING、看遥测；
-  `versionName 1.5.1`、`versionCode 8`，`STATUS 0xFFFF` 显示“未装配”。
+- `safety_step()`：删除急停锁存分支；`in.estop` 仅用于 LCD/STATUS 显示。
+- `safety_arm()`：删除 PE2 急停检查和 PE3 再使能门限。
+- `Safety` 增加 `motion_timeout_armed`：第一次 MOTION 才启动 200 ms 超时，下一次 ARM 清零。
+- `app.c`：PE3 仍可清除硬故障（调用 `safety_reenable(..., true, ...)`）；e-stop 不再参与。
+- `debug_service.c`：ARM 失败时区分“硬故障锁存（NAK 7）”与“链路/电压/权限等（拒绝或状态错误）”。
+- 版本 1.5.2；接线、参数表、协议帧、STATUS/VERSION 布局都不变。
 
-### 3.4 顺带修正
-- 安卓 `BleLink.java` 去掉 UTF-8 BOM（此前 `javac -encoding UTF-8` 会报非法字符）。
-- PC `SerialLink.write` 加锁（状态线程与遥控按钮同时写串口）。
-- HMI 的 `FMT_ABSENT` 新增 N/A 渲染。
+### PC 上位机
 
-## 4. 构建与测试结果（本次实际执行）
+- ARM 成功即启动 100 ms 会话保持；方向键松开后继续发 `MOTION(0,0)`，直到 STOP/DISARM/
+  断链/硬故障。
+- ACK/NAK 带命令名（`ACK ARM`、`NAK ARM`、`ACK STOP` 等）。
+- 状态、控制权显示中文化：`待机`/`远程`、`无控制权`/`PC` 等；提示语按固件版本切换。
+- 1.5.2 固件下隐藏“再使能已确认”，急停显示“仅显示/不拦截”。
+
+### 安卓
+
+- versionCode 9 / versionName 1.5.2。
+- 1.5.2 固件下急停行显示“仅显示/不拦截”，不再显示“可再使能”。
+- BLE 原有扫描/连接/ARM/方向/舵机/STOP 全部保留。
+
+## 5. 仍然保留的保护
+
+| 保护 | 状态 |
+|---|---|
+| 上电无动力（K1/K2 断开、STBY 低、PWM 0） | 保留 |
+| ARM 会话、控制权互斥、session 递增 | 保留 |
+| MOTION 200 ms 死手（从第一次 MOTION 起算） | 保留 |
+| SERVO 300 ms 超时、保持脉宽 | 保留 |
+| 500 ms / 10 s 两段断链监督（按 owner 链路） | 保留 |
+| 电压窗口（PC4 母线） | 保留 |
+| 堵转限时、编码器监视、IWDG | 保留 |
+| 硬故障锁存与 PE3 清除 | 保留 |
+| 急停 PE2 软件联锁 | **V1.5.2 取消（仍显示）** |
+| PE3 作为 ARM 前置条件 | **V1.5.2 取消（仅硬故障清除）** |
+
+## 6. 构建与测试结果（本次实际执行）
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error / 0 Warning**；Code 63,360 / RO 10,896 / RW 164 / ZI 25,140 |
-| ARM 三配置 | `python Tools\build.py arm --profile all` | SIM/BENCH/RUN 全部通过，无警告 |
-| 主机单元测试 | `python Tools\build.py host` | 16 组用例 + SIM 契约通过 |
-| PC 协议用例 | `python -m unittest test_protocol test_vectors` | 14 项通过（含 0xFFFF 哨兵） |
-| 安卓构建 | `powershell -File android\build.ps1` | 通过；`aapt2`：versionCode 8 / versionName 1.5.1 |
-| 安卓协议向量 | 桌面 JVM 跑 `vectors.txt` | 5 条通过 |
+| Keil 全量重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0` | **0 Error / 0 Warning**，Code 63,292 / RO 10,896 / RW 164 / ZI 25,140 |
+| ARM SIM / BENCH / RUN | `python Tools\build.py arm --profile all` | 通过，无警告 |
+| 主机单元测试 + SIM | `python Tools\build.py host` | 17 组 + SIM 契约通过（新增 ARM 无需 PE3、急停不锁存、待机 ARM 不超时、硬故障 NAK 7 回归） |
+| PC 协议用例 | `python -m unittest test_protocol test_vectors` | 14 项通过（ACK 带序列号） |
+| 安卓构建 | `powershell -File android\build.ps1` | 通过；`aapt2`：`com.chenbot.remote` versionCode 9 / versionName 1.5.2 |
+| 安卓向量 | 桌面 JVM 跑 `pc_host\vectors.txt` | 5 条通过 |
+| PC GUI 冒烟 | Tk 窗口 + 模拟链路 | 状态/控制权中文显示、ARM 后 100 ms 保持、STOP 后停止保持，通过 |
 
-## 5. 交付物与哈希
+## 7. 交付产物校验
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.1.hex` | 209,384 B | `CEAEDB0A4EF8223A1BF2ACEC0863F08E2EA79F31C5C5C8C3D5AD1D442AAB7CC3` |
-| `android/chen_bot_v1.5.1.apk` | 29,075 B | `84791CD8FAEDD1133BD6EC257F16B58FC62C8A18AFF6FB43B49B6EDC4511FCCC` |
-| `diag_photo/wiring_v1.5.1.png` | 443,580 B | `FFABF9105BA33E63959ED58BFE5FE4E9F2BBCB9F47CF0AEDE480E4F083BCF0FE` |
-| `diag_photo/power_distribution_v1.5.1.png` | 303,872 B | `A2D3F11583077EA0DD7FDB64215C9844F6F4422BFD0DB4D12CA773596255A79B` |
+| `chen_bot_v1_0/MDK-ARM/chen_bot_v1.5.2.hex` | 209,183 B | `714BDDBB69B2F7672FD5A12215DC23B0AF49CA2D87C9133709D74629840E5C1B` |
+| `android/chen_bot_v1.5.2.apk` | 29,075 B | `3774DEED651642CE9F76EA7CA87430D9D30BAC0CCAE0B0BB0050EC9F7993BEDF` |
+| `diag_photo/wiring_v1.5.2.png` | 451,853 B | `6730F3197B2AD6E45EC3DBE08EC862668F6332C51ED3EBD761A62F4F28EECEAE` |
+| `diag_photo/power_distribution_v1.5.2.png` | 304,064 B | `055FDC021E6012A2F22D96AF57D973BCE7CCFA19C09A60B4BA1BFC2CE5ED3C72` |
 
-## 6. 运行配置与操作纪律
+## 8. 使用方式（当前接线不变）
 
-| 配置 | 用途 | 真实输出 | 急停输入 | PC 遥控 |
-|---|---|---|---|---|
-| SIM | 主机算法验证 | 禁止（编译期） | 不监控 | 不可（无输出） |
-| BENCH | 台架调试（急停常常未接） | 允许（需 ARM） | 不监控，显示“未知” | 允许 |
-| RUN | 整车（交付 hex） | 允许（需 ARM） | **强制**：PE2 未闭合 → 锁存 ESTOP | 允许 |
+1. ST-Link 烧 `chen_bot_v1_0/MDK-ARM/chen_bot_v1.5.2.hex`；LCD 软件版本应为 `V1.5.2`。
+2. 串口仍为 PA9/PA10、115200 8N1、3.3 V TTL，桥 VCC 不接。
+3. **直接点 ARM** 即可；不需要按 PE3，也不需要把 PE2 短到 GND。你的现有急停/再使能接线可以保留。
+4. ARM 成功后控制权显示 `PC`，状态 `远程`，动力接通；按住方向键驾驶，松开后上位机保持会话。
+5. 按 STOP/DISARM 或在窗口关闭时退出；断链仍按 500 ms/10 s 两段处理。
+6. 如果遇到硬故障锁存（状态 `故障`），排除原因后按车上绿色 PE3 清除，再 ARM。
+7. 急停触点状态仍会显示在 LCD/上位机；它不再拦截 ARM。若急停 NC1 串在 13 V 线圈中，按下急停仍会硬件释放继电器。
 
-- 上电顺序：舵机 1500 µs → 人工按 PE3 再使能 → K2 → 100 ms → K1 → STBY。
-- **ARM 前三件事**：急停链闭合（PE2 低）、按过 PE3（60 s 内）、链路有新鲜帧。
-- PC 遥控与 BLE 遥控互斥：同一时刻一个 owner；用 STOP/DISARM 结束后另一个端口才能 ARM。
-- 台架没有急停时：用 BENCH 构建（LCD 急停显示“未知”，不会伪装成正常）；或者把真实
-  急停 NC2 接好。**不要短接 PE2 当验收**。
+## 9. 尚未验证（需要负责人上电）
 
-## 7. 尚未完成的实物验证（需要负责人执行）
+1. 烧录后 VERSION 应答 = 1/5/2、功能位 bit3（relay）= 0。
+2. PE2 断开时 LCD/上位机只显示急停触发，ARM 仍成功（V1.5.2 的核心验收项）。
+3. PE3 不按也能 ARM；硬故障锁存后按 PE3 能清除。
+4. ARM 后等待超过 200 ms 再按方向仍可控制；松开方向后 PC 会话保持。
+5. PC 拔线：500 ms 停运动、10 s 断电锁存；BLE 急停/断链回归。
+6. IMU 读数、电压窗口、堵转、编码器、30 min 连续运行。
+7. 急停 NC1 硬件切断仍按现有接线工作（软件不参与）。
 
-1. 烧录 `chen_bot_v1.5.1.hex`：LCD 显示 `V1.5.1`，`0x0B` 返回 1.5.1/RUN，`0x0D` 等仍可用。
-2. 急停：按下失电并显示触发；旋出后按 PE3 才能再 ARM（0x20 清除）。
-3. PC 有线遥控：GUI 连接 COM，PE3 后再 ARM；方向键、舵机、STOP 生效；ACK/NAK 正确。
-4. PC 断链：拔 USB-UART 后 500 ms 停运动、10 s 断电锁存，日志不刷屏。
-5. BLE 与原安卓功能回归：扫描/连接/ARM/方向/舵机/STOP 全通。
-6. IMU：LCD 与 PC 显示正常，原始计数随姿态变化。
-7. 电压：PC4 读数与万用表比对（RUN 的欠压/过压门槛仍按 17.5 V 过压放宽，见 OPEN_QUESTIONS）。
-8. 30 min 连续运行、堵转温升、编码器方向/比例、舵机限位。
+## 10. 规则
 
-## 8. 规则
-
-- **AI 不烧录、不带载、不执行实测**；实物结论由负责人给出。
-- 不能测量的物理量报 `absent` / `N/A`，不编造读数；例如 K1/K2 无回读、电流无硬件。
-- 版本号、文件名、文档版本必须与 `version.h` 一致。
-- 每个改动有提交说明与可复现的构建/测试证据。
+- AI 不烧录、不带载、不伪造测试结果；实物验证由负责人完成。
+- V1.5.2 的急停/再使能放宽只针对台架；上实车前重新评估。
+- 版本号统一：固件 1.5.2、APK 1.5.2/9、上位机/文档/文件名 1.5.2。

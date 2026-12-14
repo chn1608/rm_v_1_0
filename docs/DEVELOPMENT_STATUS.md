@@ -1,4 +1,4 @@
-# 开发状态 V1.5.0
+# 开发状态 V1.5.2
 
 本文记录 V1.5.0 这一轮按 V1.5.MD §14 的九个阶段各自做了什么、证据在哪、还剩什么。
 **当前状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准**，本文只补充"怎么走到这一步"。
@@ -40,7 +40,7 @@
 
 ## 4. 剩余工作
 
-全部剩余项都依赖实物，已列在 [`TEST_REPORT.md`](TEST_REPORT.md) §5（H1–H10）与
+全部剩余项都依赖实物，已列在 [`TEST_REPORT.md`](TEST_REPORT.md) §5（H1–H15）与
 [`HARDWARE_TODO.md`](HARDWARE_TODO.md)。软件侧没有已知未完成项；
 若实物验证发现问题，按 `docs/DEBUG_GUIDE.md` §5 的故障判读表定位。
 
@@ -72,3 +72,19 @@
 
 **本轮仍然没有做**：烧录、带载、实机遥控、30 min 连续、急停/再使能实物复核。见
 `TEST_REPORT.md` §5（H1–H14）。
+
+## 7. V1.5.2 轮（2026-12-14）
+
+基线：V1.5.1 @ `e0fdbaa`。按台架需求放宽急停/再使能门限。
+
+| 阶段 | 内容 | 证据 |
+|---:|---|---|
+| 0 | 读上位机与 LCD 截图：LCD 急停未触发/故障码正常/待机；NAK 7=当时 PE3 未确认，NAK 5=没有有效 ARM 会话；“无控制权”= owner none | `CURRENT_STATE.md` §3 |
+| 1 | 固件：PE2 仅显示、不再锁存 ESTOP/不阻止 ARM；ARM 不再要求 PE3；200 ms 运动超时从第一次 MOTION 起算；PE3 只清硬故障；ARM 失败原因码区分 | `safety.*`、`app.c`、`debug_service.c` |
+| 2 | PC 上位机：ARM 后 100 ms 保持会话；ACK/NAK 带命令名；状态/控制权中文化；V1.5.2 提示 | `pc_host/gui.py`、`protocol.py` |
+| 3 | 安卓：1.5.2 / versionCode 9；V1.5.2 状态显示“仅显示/不拦截” | `AndroidManifest.xml`、`MainActivity.java`、`build.ps1` |
+| 4 | 测试与产物：Keil 0/0、ARM 三配置、主机 17 组 + SIM、PC 14 项、Java 5 向量；hex/apk/图纸 | `TEST_REPORT.md` |
+| 5 | 文档与版本统一：全部到 1.5.2，旧 1.5.1 产物移除 | `docs/`、`README.md` |
+
+**本轮仍然没有做**：烧录、带载、实机遥控、30 min 连续、PE2/PE3 实物确认。见
+`TEST_REPORT.md` §5（H1–H15）。

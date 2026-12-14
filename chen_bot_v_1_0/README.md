@@ -1,4 +1,4 @@
-# 固件工程 chen_bot_v_1_0（V1.5.1）
+# 固件工程 chen_bot_v_1_0（V1.5.2）
 
 STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 工程、主机单元测试与
 图纸生成脚本都在这里；工程文档统一放在仓库根目录的 [`../docs`](../docs)。
@@ -8,7 +8,7 @@ STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 
 | 内容 | 路径 |
 |---|---|
 | Keil 工程 | `MDK-ARM/chen_bot_v_1_0.uvprojx`（ST-Link V2 / 1 MB @ 0x08000000） |
-| 正式镜像 | `MDK-ARM/chen_bot_v1.5.1.hex` |
+| 正式镜像 | `MDK-ARM/chen_bot_v1.5.2.hex` |
 | 版本唯一来源 | `Firmware/Config/version.h` |
 | 引脚与常量 | `Firmware/Config/board_config.h` |
 | 功能开关 | `Firmware/Config/features.h` |
@@ -30,7 +30,7 @@ python Tools\build.py arm --profile all
 python Tools\build.py host
 ```
 
-Keil Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.1"`。
+Keil Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.2"`。
 
 ## 目录
 
@@ -45,7 +45,7 @@ Firmware/
   Device/             devices.h + Real/ + Mock/ + keys
   BSP/                board / uart_link / lcd / timebase / layout.sct
   HMI/                页面渲染与字体（text.json → hmi_text.h）
-Tests/test_core.c     主机单元测试（16 组）
+Tests/test_core.c     主机单元测试（17 组）
 Tools/                build.py / keil_project.py / 图纸脚本 / 模板
 MDK-ARM/              Keil 工程与正式 hex
 ```
@@ -55,16 +55,18 @@ MDK-ARM/              Keil 工程与正式 hex
 | 配置 | 真实输出 | 急停输入 | 用途 |
 |---|---|---|---|
 | SIM | 禁止 | 不监控 | 主机/算法验证 |
-| BENCH | 允许（需 ARM） | 监控但不强制 | 台架调试 |
-| RUN | 允许（需 ARM） | **强制** | 整车交付 |
+| BENCH | 允许（需 ARM） | 不监控 | 台架调试 |
+| RUN | 允许（需 ARM） | 显示但不拦截（V1.5.2） | 交付 |
 
-RUN 固件在未接急停时会锁存 `FAULT_ESTOP` 并拒绝 ARM——台架调试请把 PE2 短接到 GND。
+V1.5.2：RUN 固件不再因未接急停而锁存 `FAULT_ESTOP`；PE2 仍采样并显示，但不拦截 ARM。
+按台架需求不再要求 PE3 才能 ARM；PE3 只用于清除硬故障。**上实车前必须重新评估并恢复联锁。**
 
 ## 安全约定
 
 - 上电无动力，K1/K2 断开、STBY 低、PWM 0。
-- 物理再使能（PE3）是唯一解除硬故障与授权 ARM 的途径，一次性、60 s 有效。
-- 200 ms 运动超时、300 ms 舵机超时、500 ms/10 s 两段断链降级。
+- V1.5.2：ARM 不再要求 PE3；PE3 用于清除硬故障（一次性、60 s 窗口仅诊断）。
+- 200 ms 运动超时（从本会话第一次 MOTION 起算）、300 ms 舵机超时、500 ms/10 s 两段断链降级。
+- 台架放宽：PE2 急停仅显示；上实车前必须恢复联锁。
 - 看门狗 500 ms，只在 5 个任务全部健康时喂狗；复位后不恢复运动。
 
 **AI 不烧录、不带载、不伪造测试结果。**

@@ -1,4 +1,4 @@
-# 外设与资源占用 V1.5.1
+# 外设与资源占用 V1.5.2
 
 时钟：HSE 24 MHz → PLL1 480 MHz SYSCLK，AHB 240 MHz，APB1/2/3/4 = 120 MHz（定时器 240 MHz）。
 HAL 时基为 TIM6（1 ms）。

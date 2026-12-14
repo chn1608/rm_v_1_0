@@ -1,4 +1,4 @@
-# 构建、烧录与调试指南 V1.5.1
+# 构建、烧录与调试指南 V1.5.2
 
 > **AI 不烧录、不带载、不做实测。** 本文只给可复现的步骤；所有实物操作由负责人执行。
 
@@ -26,9 +26,9 @@
 D:\keil5\UV4\UV4.exe -r chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx -j0 -o build.log
 ```
 
-产物 `build\keil\chen_bot_v_1_0\chen_bot_v_1_0.hex`，复制成 `MDK-ARM\chen_bot_v1.5.1.hex` 即为交付文件。
+产物 `build\keil\chen_bot_v_1_0\chen_bot_v_1_0.hex`，复制成 `MDK-ARM\chen_bot_v1.5.2.hex` 即为交付文件。
 
-工程 Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.1"`。
+工程 Define：`STM32H723xx, USE_HAL_DRIVER, HSE_VALUE=24000000UL, CHEN_PROFILE=3, CHEN_FW_VERSION_STR="1.5.2"`。
 Scatter `Firmware/BSP/layout.sct` 把代码限制在扇区 0–6，扇区 7 留给参数。
 
 ### 1.2 三配置构建（可选，用于回归）
@@ -56,20 +56,20 @@ java -cp build\javatest com.chenbot.remote.ProtocolVectorTest pc_host\vectors.tx
 cd chen_bot_v_1_0
 python Tools\keil_project.py        # 从 Tools/template 生成 uvprojx
 python Tools\set_stlink_debugger.py # 强制 ST-Link V2
-python Tools\wiring_diagram.py      # diag_photo/wiring_v1.5.1.*
-python Tools\power_diagram.py       # diag_photo/power_distribution_v1.5.1.*
+python Tools\wiring_diagram.py      # diag_photo/wiring_v1.5.2.*
+python Tools\power_diagram.py       # diag_photo/power_distribution_v1.5.2.*
 ```
 
 ## 2. 烧录（负责人执行）
 
 1. ST-Link V2 接 SWD：`P1.2=GND`、`P1.3=SWCLK`、`P1.4=SWDIO`；3.3 V 脚仅作参考，不要供电。
 2. Keil → Options → Debug 已配置为 ST-LINKIII-KEIL_SWO，Flash 算法 `STM32H72x-73x_1024`。
-3. Download（F8）烧 `chen_bot_v1.5.1.hex`。
-4. 复位后 LCD 应显示 `V1.5.1`；若显示其他版本说明烧的是旧镜像。
+3. Download（F8）烧 `chen_bot_v1.5.2.hex`。
+4. 复位后 LCD 应显示 `V1.5.2`；若显示其他版本说明烧的是旧镜像。
 
-**切勿**在未接急停的台架上直接跑 RUN 并尝试 ARM：RUN 会因 PE2 未闭合锁存 `FAULT_ESTOP`
-（故障码 `0x00000020`）。台架没有急停时请改用 BENCH 构建（`python Tools\build.py arm --profile BENCH`，
-LCD 急停显示“未知”，不会伪装成正常），或者把真实急停 NC2 接到 PE2–GND；**不要短接 PE2 当验收**。
+**V1.5.2 台架策略**：PE2 急停输入仍被采样并显示（LCD/STATUS），但**不再锁存 `FAULT_ESTOP`，
+也不再阻止 ARM**；PE3 不再是 ARM 的前置条件，只用于清除硬故障。未装急停的台架可以直接烧 RUN 版使用；
+如急停 NC1 仍串在 13 V 线圈回路里，按下它仍会硬件释放 K1/K2。上实车前需要重新评估并恢复联锁。
 
 ## 3. 参数表（22 项，`Config/params.c`）
 
@@ -131,8 +131,10 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| LCD `急停 触发`，故障码 `0x20`，ARM 被拒 | PE2 未闭合（急停未接 / 按钮按下 / NC2 接成 NO） | 接好急停 NC2（PE2↔GND，未按下闭合）后按 PE3；台架无急停用 BENCH 构建 |
-| ARM 返回 `NAK 7` | 未按再使能，或超过 60 s | 按车上绿色按钮后立即 ARM |
+| LCD `急停 触发`，但状态仍为待机、ARM 成功 | V1.5.2 急停仅显示、不拦截（正常现象） | 可继续 ARM；若还要报警可检查急停接线；不再需要短接 PE2 |
+| 仍看到故障码 `0x20` 或 LCD 状态 `急停` | 烧的是 ≤V1.5.1 旧固件，或固件被替换 | 确认 VERSION 应答为 1.5.2；重新烧 `chen_bot_v1.5.2.hex` |
+| ARM 返回 `NAK 7`（reenable） | V1.5.2 只在硬故障锁存时返回：链路 10 s 丢失、电源/互锁硬故障等 | 排除硬故障后按 PE3 清除，再 ARM；普通 ARM 不再需要 PE3 |
+| 上位机 `NAK not-armed (5)` | 当前没有有效 ARM 会话：未 ARM、已 STOP、断链或硬故障 | 先 ARM；V1.5.2 点 ARM 后不再因 200 ms 内没发 MOTION 掉线；PC 上位机会自动保持会话 |
 | `故障 0x0004`（link） | 断链 10 s，已断电 | 重连后按 PE3 再 ARM |
 | `故障 0x0008`（timeout） | 200 ms 没有新 MOTION 帧 | 一般重新 ARM 即可（软故障） |
 | `故障 0x0800`（stall） | 满占空比持续 2 s | 检查是否卡住/堵转，降低指令 |
@@ -144,13 +146,14 @@ PA4/PA6 不能做继电器回读，没有可标定的通道。参数记录版本
 ## 5.1 PC 有线串口遥控
 
 1. USB-UART 桥：桥 RX ← PA9(TX)，桥 TX → PA10(RX)，GND 共地；**桥 VCC 不接**；115200 8N1。
-2. `pc_host\gui.py` 选 COM 口连接；连接后顶部显示固件版本与功能位图。
-3. 急停链闭合，在车上按一次 **PE3**（绿色再使能，60 s 内有效），点 **ARM**；NAK 会显示原因码
-   （`reenable` 表示还没按再使能或已超时）。
-4. 方向键按住每 100 ms 发一次 MOTION，松开即发 (0,0)；速度滑条改变幅值；舵机滑条松开发 SERVO，
-   “中位”按钮回 1500 µs。
+2. `pc_host\gui.py`（V1.5.2）选 COM 口连接；连接后顶部显示固件版本与功能位图。
+3. **直接点 ARM**：V1.5.2 不需要按 PE3，也不要求急停链闭合。若状态是 `故障`，先排除硬故障再按 PE3 清除。
+   上位机状态 `无控制权` 表示还没有 ARM 会话；ARM 成功后控制权变为 `PC`。
+4. ARM 成功后上位机每 100 ms 自动发 `MOTION(0,0)` 保持会话；方向键按住时发方向，松开后继续发 (0,0)，
+   会话不会因松开方向而掉线。速度滑条改变幅值；舵机滑条松开发 SERVO，“中位”回 1500 µs。
 5. STOP 立即停止并断电；断开串口或关闭窗口时会自动发 STOP。
 6. PC 与手机 BLE 同一时刻只有一个 owner：换端前先 STOP/DISARM。
+7. V1.5.2 的 ACK/NAK 会带命令名，例如 `ACK ARM`、`NAK MOTION`；不再只有笼统的“命令已执行”。
 
 ## 6. 调试纪律
 

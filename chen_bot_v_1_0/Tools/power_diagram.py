@@ -1,7 +1,7 @@
-"""chen_bot_v_1_0 power distribution diagram V1.5.1 (V3.2 §3.1 power tree).
+"""chen_bot_v_1_0 power distribution diagram V1.5.2 (V3.2 §3.1 power tree).
 
 Battery -> main fuse -> four-way fuse block -> four branches, plus the star
-ground bus (TB-2512). Outputs diag_photo/power_distribution_v1.5.1.png/.pdf.
+ground bus (TB-2512). Outputs diag_photo/power_distribution_v1.5.2.png/.pdf.
 """
 from pathlib import Path
 
@@ -43,9 +43,9 @@ def main():
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img)
 
-    d.text((40, 22), "chen_bot_v_1_0 配电图 V1.5.1（4S → 15A 主保险 → P41-201A 四路分线盒）",
+    d.text((40, 22), "chen_bot_v_1_0 配电图 V1.5.2（4S → 15A 主保险 → P41-201A 四路分线盒）",
            font=F_T, fill=TEXT)
-    d.text((44, 66), "版本 V1.5.1 ｜ 2026-12-14 ｜ 依据 V3.2 §3.1 电源树 ｜ 红=正极　黑=负极（TB-2512 单点接地）",
+    d.text((44, 66), "版本 V1.5.2 ｜ 2026-12-14 ｜ 依据 V3.2 §3.1 电源树 ｜ 红=正极　黑=负极（TB-2512 单点接地）",
            font=F_S, fill=(90, 90, 90))
 
     # 电池与主保险
@@ -128,15 +128,15 @@ def main():
     d.text((60, 1240), "功率路径：电池 41.6W 折算 ≈2.5A（16.8V 侧），计入效率与容差按 3.0A 设计；"
                        "唯一紧张点是 5V 支路（峰值 ≈2.9A / 4A），软件已实现满占空比限时与占空比预算。",
            font=F_L, fill=TEXT)
-    d.text((60, 1272), "分切顺序：上电 ① 舵机 1500µs → ② 人工再使能 → ③ K2 → ④ 100ms → ⑤ K1 → ⑥ STBY；"
+    d.text((60, 1272), "分切顺序：上电 ① 舵机 1500µs → ② ARM（V1.5.2 无需 PE3）→ ③ K2 → ④ 100ms → ⑤ K1 → ⑥ STBY；"
                        "断电 ① K1 → ② 100ms → ③ K2。",
            font=F_L, fill=TEXT)
-    d.text((60, 1304), "急停按下：NC1 断 13V → K1/K2 释放（电机与舵机同时失电）；主控走 U4 常电，继续记录并上报故障。",
+    d.text((60, 1304), "急停按下：硬件 NC1 断 13V → K1/K2 释放；主控走 U4 常电，V1.5.2 软件仅显示急停、不锁存故障。",
            font=F_L, fill=TEXT)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "power_distribution_v1.5.1.png"
-    pdf = OUT / "power_distribution_v1.5.1.pdf"
+    png = OUT / "power_distribution_v1.5.2.png"
+    pdf = OUT / "power_distribution_v1.5.2.pdf"
     img.save(png)
     img.save(pdf, "PDF", resolution=150.0)
     print(png)
