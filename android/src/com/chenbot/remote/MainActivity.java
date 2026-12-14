@@ -5,17 +5,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -32,7 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * chen_bot_v_1_0 remote, V1.5.3.
+ * chen_bot_v_1_0 remote, V1.5.3 / V1.5.3M1a Android maintenance.
  *
  * Connection status bar: colour + text for the current BLE stage, the peer
  * address, TX/RX/error counters and the firmware identity reported by the
@@ -44,7 +42,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private static final int REQUEST_PERMISSIONS = 1;
     private static final int SPEED_PERMILLE = 300;
-    private static final String APP_VERSION = "V1.5.3M1";
+    private static final String APP_VERSION = "V1.5.3M1a";
 
     /* Firmware V1.5.3 supervises a BLE owner by the last valid application
      * frame inside link_timeout_ms (default 500 ms).  A 500 ms status poll was
@@ -94,12 +92,20 @@ public class MainActivity extends Activity implements BleLink.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        configureEdgeToEdge();
+        /* Keep the known-good platform theme from the original app and hide
+         * only the legacy title strip; this avoids a theme resource change in
+        * the M1a crash-recovery build. */
+        try {
+            requestWindowFeature(Window.FEATURE_NO_TITLE);
+        } catch (Throwable error) {
+            Log.w("chenbot", "legacy title feature not applied", error);
+        }
         parser = new Protocol.Parser();
         link = new BleLink(this, this);
         ScrollView content = buildUi();
         setContentView(content);
         applySystemBarInsets(content);
+        configureEdgeToEdge();
         ensurePermissions();
         renderState(BleLink.STATE_IDLE, "未连接");
         log("安卓 App " + APP_VERSION + "（BLE 保持会话 + 边到边适配）");
@@ -289,39 +295,40 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     /**
-     * Android 15 (targetSdk 35) enforces edge-to-edge.  Explicitly opt in on
-     * API 30+ and pad the scrolling content by the real system-bar / cutout
-     * insets; otherwise the top of the page is hidden under the status bar.
-     * Older releases keep the platform's normal fit-below-status-bar layout.
-     * The manifest removes the legacy ActionBar/title strip.
+     * Android 15 (targetSdk 35) enforces edge-to-edge; older releases keep the
+     * platform fit-below-status-bar layout.  Use only APIs available at
+     * minSdk 23 here: M1 (code 11) referenced API 29/30 classes and a field
+     * device exited immediately on launch, so M1a removes those references.
      */
     private void configureEdgeToEdge() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT < 35) {
             return;
         }
-        Window window = getWindow();
-        window.setDecorFitsSystemWindows(false);
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
-        WindowInsetsController controller = window.getInsetsController();
-        if (controller != null) {
-            int appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            controller.setSystemBarsAppearance(appearance, appearance);
+        try {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        } catch (Throwable error) {
+            Log.w("chenbot", "system bar appearance not applied", error);
         }
     }
 
     private void applySystemBarInsets(ScrollView scroll) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT < 35) {
             return;
         }
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return insets;
-        });
-        scroll.requestApplyInsets();
+        try {
+            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+                view.setPadding(insets.getSystemWindowInsetLeft(),
+                        insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),
+                        insets.getSystemWindowInsetBottom());
+                return insets;
+            });
+            scroll.requestApplyInsets();
+        } catch (Throwable error) {
+            Log.w("chenbot", "system bar insets not applied", error);
+        }
     }
 
     private LinearLayout.LayoutParams weight(int w) {

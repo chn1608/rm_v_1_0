@@ -1,8 +1,8 @@
 ﻿# Build the Android maintenance APK without Gradle.
 #
-# V1.5.3M1: BLE link keepalive/owner hints + edge-to-edge UI inset fix.
+# V1.5.3M1a: BLE link keepalive/owner hints + compatible top-inset UI fix.
 # The verified V1.5.3 APK (versionCode 10) is kept untouched as
-# chen_bot_v1.5.3.apk; this script builds chen_bot_v1.5.3m1.apk (code 11).
+# chen_bot_v1.5.3.apk; this script builds chen_bot_v1.5.3m1a.apk (code 12).
 #
 # Uses only the Android SDK command line tools:
 #   aapt2 link -> javac -> d8 -> zip merge -> zipalign -> apksigner
@@ -10,9 +10,9 @@
 
 param(
     [string]$Sdk = "C:\Android\sdk",
-    [string]$Out = "chen_bot_v1.5.3m1.apk",
-    [int]$VersionCode = 11,
-    [string]$VersionName = "1.5.3M1"
+    [string]$Out = "chen_bot_v1.5.3m1a.apk",
+    [int]$VersionCode = 12,
+    [string]$VersionName = "1.5.3M1a"
 )
 
 $ErrorActionPreference = "Continue"
