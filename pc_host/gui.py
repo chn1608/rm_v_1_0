@@ -28,7 +28,7 @@ import tkinter as tk
 from ctypes import wintypes
 from tkinter import messagebox, ttk
 
-from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
+from protocol import (Decoder, Frame, STATUS, STATUS_REPLY, MSG_VERSION, VERSION_REPLY,
                       MSG_HEALTH, HEALTH_REPLY, MSG_PING, MSG_STOP, MSG_ARM,
                       MSG_DISARM, MSG_MOTION, MSG_SERVO, ACK, NAK,
                       decode_status, decode_version, decode_ack)
@@ -36,6 +36,7 @@ from protocol import (Decoder, Frame, STATUS, MSG_VERSION, VERSION_REPLY,
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
 PC_VERSION = "V1.5.3M1"
 WINDOW_TITLE = "chen_bot V1.5.3M1 上位机"
+LEGACY_WINDOW_TITLE = "chen_bot V1.5.3 上位机"
 ERROR_ALREADY_EXISTS = 183
 
 FONT = ("Microsoft YaHei UI", 10)
@@ -43,8 +44,20 @@ FONT_BIG = ("Microsoft YaHei UI", 20, "bold")
 FONT_MID = ("Microsoft YaHei UI", 11, "bold")
 FONT_SMALL = ("Microsoft YaHei UI", 9)
 
-REFRESH_MS = 100
-POLL_INTERVAL = 0.1
+REFRESH_MS = 30           # numeric UI update cadence (30-50 ms target)
+CHART_MS = 100            # chart sampling/redraw remains low-rate
+EVENT_BUDGET_S = 0.008    # bound event handling per Tk tick
+MAX_EVENTS_PER_TICK = 256
+EVENT_QUEUE_MAX = 2048
+READ_CAPACITY = 512       # read currently available bytes; no driver change
+ACTIVE_TIMEOUT_S = 1.5    # active telemetry silence before bounded fallback
+FALLBACK_INTERVAL_S = 0.2 # bound STATUS query interval only in fallback
+INITIAL_QUERY_DELAY_S = 0.2
+HEALTH_FIRST_S = 1.0
+HEALTH_INTERVAL_S = 2.0
+VERSION_RETRY_S = 2.0
+QUERY_MATCH_WINDOW_S = 5.0
+POLL_INTERVAL = 0.1       # demo-mode update only
 HISTORY = 120
 BAUD_RATES = ("115200", "230400", "460800", "921600")
 REMOTE_SPEED = 300        # default permille, same as the Android app
@@ -85,6 +98,10 @@ def claim_single_instance():
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        if not hwnd:
+            # A pre-M1 tool may still be running; focus that window instead of
+            # exiting silently when the mutex already exists.
+            hwnd = user32.FindWindowW(None, LEGACY_WINDOW_TITLE)
         if hwnd:
             user32.ShowWindow(hwnd, 9)
             user32.SetForegroundWindow(hwnd)
@@ -92,73 +109,293 @@ def claim_single_instance():
     return handle
 
 
-class DataWorker(threading.Thread):
-    """后台线程：请求状态帧、解析、投递到队列。"""
+class SequenceSource:
+    """Thread-safe 16-bit sequence source shared by commands and queries.
 
-    def __init__(self, link, out: queue.Queue, demo: bool = False) -> None:
+    Zero is skipped.  V1.5.3 active telemetry frames are sent with sequence 0,
+    while fallback STATUS replies echo our non-zero query sequence; skipping
+    zero keeps the two classes distinguishable without changing the wire format.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._value = 0
+
+    def next(self) -> int:
+        with self._lock:
+            self._value = (self._value + 1) & 0xFFFF
+            if self._value == 0:
+                self._value = 1
+            return self._value
+
+
+class LatestStatus:
+    """Latest decoded status snapshot shared by the reader and the UI thread."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._row = None
+        self._rx = None
+        self._serial = 0
+
+    def clear(self) -> None:
+        with self._lock:
+            self._row = None
+            self._rx = None
+            self._serial += 1
+
+    def update(self, row: dict, rx: float) -> None:
+        with self._lock:
+            self._row = row
+            self._rx = rx
+            self._serial += 1
+
+    def snapshot(self):
+        with self._lock:
+            return self._row, self._rx, self._serial
+
+
+class StatusEvents:
+    """Turn status rows into transition events without losing transitions.
+
+    The worker sees every decoded status frame, so telemetry coalescing in the
+    UI cannot lose fault, authority, link or BLE changes.
+    """
+
+    def __init__(self) -> None:
+        self._faults = None
+        self._state = None
+        self._owner = None
+        self._estop = None
+        self._degraded = None
+        self._lost = None
+        self._ble = None
+
+    def observe(self, row: dict) -> list:
+        events = []
+        faults = int(row.get("faults") or 0)
+        state = str(row.get("state", ""))
+        owner = str(row.get("owner", ""))
+        estop = bool(row.get("estop"))
+        degraded = bool(row.get("link_degraded"))
+        lost = bool(row.get("link_lost"))
+        ble = bool(row.get("ble_link"))
+
+        if self._faults is None:
+            if faults:
+                events.append({"kind": "fault", "faults": faults,
+                               "names": list(row.get("fault_names") or []),
+                               "previous": 0})
+        elif faults != self._faults:
+            events.append({"kind": "fault", "faults": faults,
+                           "names": list(row.get("fault_names") or []),
+                           "previous": self._faults})
+
+        if self._state is not None and (state != self._state or owner != self._owner):
+            events.append({"kind": "state", "state": state, "owner": owner,
+                           "previous_state": self._state,
+                           "previous_owner": self._owner})
+        if self._estop is not None and estop != self._estop:
+            events.append({"kind": "estop", "active": estop,
+                           "previous": self._estop})
+        if (self._degraded is not None
+                and (degraded != self._degraded or lost != self._lost)):
+            events.append({"kind": "link", "degraded": degraded, "lost": lost,
+                           "previous_degraded": self._degraded,
+                           "previous_lost": self._lost})
+        if ble != self._ble:
+            events.append({"kind": "ble", "connected": ble,
+                           "previous": self._ble})
+
+        self._faults = faults
+        self._state = state
+        self._owner = owner
+        self._estop = estop
+        self._degraded = degraded
+        self._lost = lost
+        self._ble = ble
+        return events
+
+
+class DataWorker(threading.Thread):
+    """Continuous receive worker for the V1.5.3M1 PC host.
+
+    - reads every available byte and feeds one Decoder with real monotonic ms;
+    - parses every frame in each chunk (no early break after STATUS);
+    - uses the MCU's active STATUS stream and only sends bounded, low-rate
+      STATUS queries when no active stream has appeared (initial 200 ms) or an
+      active stream has been silent for 1.5 s;
+    - publishes only the latest snapshot to the UI and queues command, version,
+      health and transition events separately.
+    """
+
+    def __init__(self, link, out: queue.Queue, latest=None, sequences=None,
+                 demo: bool = False) -> None:
         super().__init__(daemon=True)
         self._link = link
         self._out = out
         self._demo = demo
         self._stop = threading.Event()
-        self._sequence = 0
-        self._tick = 0
+        self._latest = latest if latest is not None else LatestStatus()
+        self._sequences = sequences if sequences is not None else SequenceSource()
+        self._events = StatusEvents()
+        self._started_at = 0.0
+        self._last_status_rx = 0.0
+        self._last_active_rx = 0.0
+        self._last_status_query = 0.0
+        self._seen_active = False
+        self._in_fallback = False
+        self._pending_queries = {}
+        self._recent_queries = {}
+        self._version_received = False
+        self._version_attempts = 0
+        self._warn_last = {}
+        self.dropped_events = 0
         self._t0 = time.monotonic()
 
+    # -- lifecycle --------------------------------------------------------
     def stop(self) -> None:
         self._stop.set()
 
+    def _emit(self, kind, payload=None) -> None:
+        try:
+            self._out.put_nowait((kind, payload))
+        except queue.Full:
+            self.dropped_events += 1
+
+    def _warn(self, key: str, message: str, interval: float = 1.0) -> None:
+        now = time.monotonic()
+        last = self._warn_last.get(key)
+        if last is None or now - last >= interval:
+            self._warn_last[key] = now
+            self._emit("warn", message)
+
+    # -- fallback query policy -------------------------------------------
+    def _expire_queries(self, now: float) -> None:
+        cutoff = now - QUERY_MATCH_WINDOW_S
+        for seq, sent in list(self._pending_queries.items()):
+            if sent < cutoff:
+                self._pending_queries.pop(seq, None)
+                self._recent_queries[seq] = sent
+        for seq, sent in list(self._recent_queries.items()):
+            if sent < cutoff:
+                self._recent_queries.pop(seq, None)
+
+    def _send_status_query(self, now: float) -> None:
+        seq = self._sequences.next()
+        self._pending_queries[seq] = now
+        self._last_status_query = now
+        self._link.write(Frame(STATUS, seq).encode())
+
+    def _maybe_requests(self, now: float) -> None:
+        self._expire_queries(now)
+        if self._seen_active:
+            if now - self._last_active_rx >= ACTIVE_TIMEOUT_S:
+                if not self._in_fallback:
+                    self._in_fallback = True
+                    self._emit("warn", "主动遥测超时，切换 STATUS 查询回退")
+                if now - self._last_status_query >= FALLBACK_INTERVAL_S:
+                    self._send_status_query(now)
+        else:
+            if self._last_status_rx == 0.0:
+                due = (now - self._started_at >= INITIAL_QUERY_DELAY_S
+                       and now - self._last_status_query >= FALLBACK_INTERVAL_S)
+            else:
+                due = now - self._last_status_query >= FALLBACK_INTERVAL_S
+            if due:
+                self._send_status_query(now)
+
+    def _check_silence(self, now: float) -> None:
+        if self._last_status_rx == 0.0:
+            silent = now - self._started_at
+        else:
+            silent = now - self._last_status_rx
+        if silent >= 2.0:
+            self._warn("no_status",
+                       "已超过 2 s 未收到状态帧；仍在回退查询", 2.0)
+
+    # -- frame handling ---------------------------------------------------
+    def _handle_frame(self, frame) -> None:
+        kind = frame.kind
+        if kind == HEALTH_REPLY and len(frame.payload) >= 16:
+            self._emit("blepin", frame.payload[15])
+        elif kind == VERSION_REPLY and len(frame.payload) >= 9:
+            try:
+                info = decode_version(frame)
+            except Exception as exc:                       # noqa: BLE001
+                self._warn("decode_version", "VERSION 帧解码失败：%s" % exc)
+                return
+            self._version_received = True
+            self._emit("version", info)
+        elif kind in (ACK, NAK):
+            try:
+                info = decode_ack(frame)
+            except Exception as exc:                       # noqa: BLE001
+                self._warn("decode_ack", "ACK/NAK 帧解码失败：%s" % exc)
+                return
+            self._emit("ack", info)
+        elif kind == STATUS_REPLY:
+            try:
+                row = decode_status(frame)
+            except Exception as exc:                       # noqa: BLE001
+                self._warn("decode_status", "STATUS 帧解码失败：%s" % exc)
+                return
+            now = time.monotonic()
+            seq = frame.sequence
+            query_reply = seq in self._pending_queries or seq in self._recent_queries
+            if seq in self._pending_queries:
+                sent = self._pending_queries.pop(seq)
+                self._recent_queries[seq] = sent
+            self._last_status_rx = now
+            if not query_reply:
+                self._last_active_rx = now
+                if not self._seen_active:
+                    self._seen_active = True
+                if self._in_fallback:
+                    self._in_fallback = False
+                    self._emit("warn", "主动遥测已恢复")
+            self._latest.update(row, now)
+            for ev in self._events.observe(row):
+                self._emit("status_event", ev)
+
+    # -- main loop --------------------------------------------------------
     def run(self) -> None:
         decoder = Decoder()
-        version_asked = False
-        last_ble = None
-        while not self._stop.is_set():
-            try:
-                if self._demo:
-                    self._out.put(("row", self._demo_row()))
-                    time.sleep(POLL_INTERVAL)
+        if self._demo:
+            while not self._stop.is_set():
+                self._latest.update(self._demo_row(), time.monotonic())
+                time.sleep(POLL_INTERVAL)
+            return
+
+        self._started_at = time.monotonic()
+        next_version = self._started_at
+        next_health = self._started_at + HEALTH_FIRST_S
+        try:
+            while not self._stop.is_set():
+                now = time.monotonic()
+                if (not self._version_received and self._version_attempts < 3
+                        and now >= next_version):
+                    self._link.write(Frame(MSG_VERSION, self._sequences.next()).encode())
+                    self._version_attempts += 1
+                    next_version = now + VERSION_RETRY_S
+                if now >= next_health:
+                    self._link.write(Frame(MSG_HEALTH, self._sequences.next()).encode())
+                    next_health = now + HEALTH_INTERVAL_S
+                self._maybe_requests(now)
+
+                chunk = self._link.read(READ_CAPACITY)
+                if not chunk:
+                    self._check_silence(time.monotonic())
+                    # A transport that returns immediately empty must not spin.
+                    time.sleep(0.001)
                     continue
-
-                if not version_asked:
-                    self._link.write(Frame(MSG_VERSION, 1).encode())
-                    version_asked = True
-                self._tick += 1
-                if self._tick % 20 == 0:
-                    self._link.write(Frame(MSG_HEALTH, 2).encode())
-
-                sequence = self._sequence & 0xFFFF
-                self._sequence += 1
-                self._link.write(Frame(STATUS, sequence).encode())
-
-                got = False
-                deadline = time.monotonic() + 0.5
-                while time.monotonic() < deadline and not self._stop.is_set():
-                    chunk = self._link.read(73)
-                    if not chunk:
-                        continue
-                    for frame in decoder.feed(chunk, 0):
-                        if frame.kind == HEALTH_REPLY and len(frame.payload) >= 16:
-                            self._out.put(("blepin", frame.payload[15]))
-                        elif frame.kind == VERSION_REPLY and len(frame.payload) >= 9:
-                            self._out.put(("version", decode_version(frame)))
-                        elif frame.kind in (ACK, NAK):
-                            self._out.put(("ack", decode_ack(frame)))
-                        elif frame.kind == 0x82:
-                            row = decode_status(frame)
-                            self._out.put(("row", row))
-                            if row.get("ble_link") != last_ble:
-                                last_ble = row.get("ble_link")
-                                self._out.put(("ble", "蓝牙已连接" if last_ble else "蓝牙未连接"))
-                            got = True
-                            break
-                    if got:
-                        break
-                if not got:
-                    self._out.put(("warn", "本轮没有收到状态帧"))
-            except Exception as exc:                       # noqa: BLE001
-                self._out.put(("error", str(exc)))
-                return
-            time.sleep(max(0.0, POLL_INTERVAL))
+                now_ms = int(time.monotonic() * 1000)
+                for frame in decoder.feed(chunk, now_ms):
+                    self._handle_frame(frame)
+                self._check_silence(time.monotonic())
+        except Exception as exc:                           # noqa: BLE001
+            self._emit("error", str(exc))
+            return
 
     def _demo_row(self) -> dict:
         t = time.monotonic() - self._t0
@@ -201,20 +438,22 @@ class App(ttk.Frame):
         self.demo = demo
         self.link = None
         self.worker = None
-        self.queue: queue.Queue = queue.Queue()
+        self.queue: queue.Queue = queue.Queue(maxsize=EVENT_QUEUE_MAX)
+        self.latest = LatestStatus()
+        self._sequences = SequenceSource()
+        self._applied_serial = 0
+        self._last_chart_at = 0.0
         self.history: list[float] = []
         self.vars: dict[str, tk.StringVar] = {}
         self._connecting = False
         self.fw_tuple = None
         self.profile = None
-        self._seq = 0
         self._motion = None
         self._motion_after = None
         self._labels: dict[int, str] = {}
         self._pc_armed = False
         self._armed_since = 0.0
         self._stop_at = 0.0
-        self._last_faults = 0
         self._build()
         self.master.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(REFRESH_MS, self._drain)
@@ -251,7 +490,8 @@ class App(ttk.Frame):
         ttk.Label(bar, textvariable=self.ble_var, font=FONT).pack(side="left", padx=6)
         self.fw_version = tk.StringVar(value="")
         ttk.Label(bar, textvariable=self.fw_version, font=FONT).pack(side="left", padx=8)
-        ttk.Label(bar, text="请求周期 100 ms", font=FONT).pack(side="right")
+        ttk.Label(bar, text="数值刷新 %d ms · 曲线 %d ms" % (REFRESH_MS, CHART_MS),
+                  font=FONT).pack(side="right")
 
         big = ttk.Frame(self)
         big.grid(row=1, column=0, sticky="ew", pady=(10, 4))
@@ -402,9 +642,13 @@ class App(ttk.Frame):
         self.link = link
         self._pc_armed = False
         self._motion = None
+        self._stop_at = 0.0
         self._cancel_keepalive()
         self._labels.clear()
-        self._last_faults = 0
+        self._clear_events()
+        self.latest.clear()
+        self._applied_serial = 0
+        self._last_chart_at = 0.0
         self.connect_btn.configure(text="断开", state="normal")
         self._start_worker()
         self.status_var.set("已连接 %s" % port)
@@ -412,6 +656,10 @@ class App(ttk.Frame):
         self._log("已连接 %s @ %s" % (port, self.baud_var.get()))
 
     def _start_demo(self) -> None:
+        self._clear_events()
+        self.latest.clear()
+        self._applied_serial = 0
+        self._last_chart_at = 0.0
         self._start_worker()
         self.connect_btn.configure(text="断开")
         self.status_var.set("演示模式")
@@ -419,8 +667,16 @@ class App(ttk.Frame):
         self._log("演示模式：数据为本地生成")
 
     def _start_worker(self) -> None:
-        self.worker = DataWorker(self.link, self.queue, demo=self.demo)
+        self.worker = DataWorker(self.link, self.queue, self.latest,
+                                 self._sequences, demo=self.demo)
         self.worker.start()
+
+    def _clear_events(self) -> None:
+        while True:
+            try:
+                self.queue.get_nowait()
+            except queue.Empty:
+                break
 
     def _disconnect(self) -> None:
         self._connecting = False
@@ -452,11 +708,10 @@ class App(ttk.Frame):
         self.fw_tuple = None
         self.profile = None
         self._labels.clear()
-        while True:
-            try:
-                self.queue.get_nowait()
-            except queue.Empty:
-                break
+        self._clear_events()
+        self.latest.clear()
+        self._applied_serial = 0
+        self._last_chart_at = 0.0
         self.connect_btn.configure(text="连接", state="normal")
         self.status_var.set("未连接")
         self.status_label.configure(foreground="#b03030")
@@ -473,60 +728,116 @@ class App(ttk.Frame):
 
     # -------------------------------------------------------------- update
     def _drain(self) -> None:
-        try:
-            while True:
+        deadline = time.monotonic() + EVENT_BUDGET_S
+        processed = 0
+        disconnected = False
+        while processed < MAX_EVENTS_PER_TICK and time.monotonic() < deadline:
+            try:
                 kind, payload = self.queue.get_nowait()
-                if kind == "row":
-                    self._apply(payload)
-                elif kind == "warn":
-                    self._log(payload)
-                elif kind == "version":
-                    self.fw_tuple = (payload["major"], payload["minor"], payload["patch"])
-                    self.profile = payload["profile"]
-                    self.fw_version.set("固件 %s · %s · 协议 0x%02X · 功能 %s"
-                                        % (payload["version"], payload["profile"],
-                                           payload["protocol"],
-                                           ",".join(payload["feature_names"]) or "-"))
-                    self._log("固件 %s · %s · 协议 0x%02X"
-                              % (payload["version"], payload["profile"],
-                                 payload["protocol"]))
-                elif kind == "ack":
-                    seq = payload.get("sequence")
-                    label = self._labels.pop(seq, "") if seq is not None else ""
-                    kind_word = "ACK" if payload["ok"] else "NAK"
-                    prefix = (kind_word + " " + label) if label else kind_word
-                    if payload["ok"]:
-                        if label == "ARM":
-                            self._stop_at = 0.0
-                            self._log("ACK ARM：已进入远程控制（控制权 PC）")
-                            self._begin_pc_session()
-                        else:
-                            self._log("%s：命令已执行" % prefix)
-                    else:
-                        reason = REASON_TEXT.get(payload["reason"], payload["reason"])
-                        if payload["reason"] == "reenable" and not self._fw_relaxed():
-                            reason = "需要先按 PE3 再使能"
-                        self._log("%s：%s（code %d）" % (prefix, reason, payload["code"]))
-                elif kind == "ble":
-                    self._log(payload)
-                elif kind == "blepin":
-                    link = "LINK低(连接)" if payload & 0x01 else "LINK高(断开)"
-                    sta = "STA低" if payload & 0x02 else "STA高"
-                    self.ble_var.set("蓝牙 %s %s" % (link, sta))
-                elif kind == "opened":
-                    self._on_opened(*payload)
-                elif kind == "open_failed":
-                    self._connecting = False
-                    self.connect_btn.configure(text="连接", state="normal")
-                    self.status_var.set("未连接")
-                    self.status_label.configure(foreground="#b03030")
-                    self._log("打开串口失败：" + str(payload))
-                else:
-                    self._log("错误：" + str(payload))
-                    self._disconnect()
-        except queue.Empty:
-            pass
+            except queue.Empty:
+                break
+            processed += 1
+            try:
+                alive = self._handle_event(kind, payload)
+            except Exception as exc:                       # noqa: BLE001
+                self._log("事件处理异常：%s" % exc)
+                alive = True
+            if not alive:
+                disconnected = True
+                break
+        if not disconnected:
+            row, _rx, serial = self.latest.snapshot()
+            if row is not None and serial != self._applied_serial:
+                self._applied_serial = serial
+                try:
+                    self._apply(row)
+                except Exception as exc:                   # noqa: BLE001
+                    self._log("状态更新异常：%s" % exc)
         self.after(REFRESH_MS, self._drain)
+
+    def _handle_event(self, kind: str, payload) -> bool:
+        if kind == "warn":
+            self._log(payload)
+        elif kind == "version":
+            self.fw_tuple = (payload["major"], payload["minor"], payload["patch"])
+            self.profile = payload["profile"]
+            self.fw_version.set("固件 %s · %s · 协议 0x%02X · 功能 %s"
+                                % (payload["version"], payload["profile"],
+                                   payload["protocol"],
+                                   ",".join(payload["feature_names"]) or "-"))
+            self._log("固件 %s · %s · 协议 0x%02X"
+                      % (payload["version"], payload["profile"],
+                         payload["protocol"]))
+        elif kind == "ack":
+            seq = payload.get("sequence")
+            label = self._labels.pop(seq, "") if seq is not None else ""
+            kind_word = "ACK" if payload["ok"] else "NAK"
+            prefix = (kind_word + " " + label) if label else kind_word
+            if payload["ok"]:
+                if label == "ARM":
+                    self._stop_at = 0.0
+                    self._log("ACK ARM：已进入远程控制（控制权 PC）")
+                    self._begin_pc_session()
+                else:
+                    self._log("%s：命令已执行" % prefix)
+            else:
+                reason = REASON_TEXT.get(payload["reason"], payload["reason"])
+                if payload["reason"] == "reenable" and not self._fw_relaxed():
+                    reason = "需要先按 PE3 再使能"
+                self._log("%s：%s（code %d）" % (prefix, reason, payload["code"]))
+        elif kind == "status_event":
+            self._handle_status_event(payload)
+        elif kind == "blepin":
+            link = "LINK低(连接)" if payload & 0x01 else "LINK高(断开)"
+            sta = "STA低" if payload & 0x02 else "STA高"
+            self.ble_var.set("蓝牙 %s %s" % (link, sta))
+        elif kind == "opened":
+            self._on_opened(*payload)
+        elif kind == "open_failed":
+            self._connecting = False
+            self.connect_btn.configure(text="连接", state="normal")
+            self.status_var.set("未连接")
+            self.status_label.configure(foreground="#b03030")
+            self._log("打开串口失败：" + str(payload))
+        elif kind == "error":
+            self._log("错误：" + str(payload))
+            self._disconnect()
+            return False
+        else:
+            self._log("未知事件：" + str(kind))
+        return True
+
+    def _handle_status_event(self, ev: dict) -> None:
+        kind = ev.get("kind")
+        if kind == "fault":
+            faults = int(ev.get("faults") or 0)
+            if faults:
+                self._log("故障 0x%08X (%s)" % (faults,
+                                                ",".join(ev.get("names") or ["?"])))
+            else:
+                self._log("故障已清除")
+        elif kind == "state":
+            self._log("状态：%s/%s → %s/%s" % (
+                STATE_TEXT.get(ev.get("previous_state"), ev.get("previous_state")),
+                OWNER_TEXT.get(ev.get("previous_owner"), ev.get("previous_owner")),
+                STATE_TEXT.get(ev.get("state"), ev.get("state")),
+                OWNER_TEXT.get(ev.get("owner"), ev.get("owner"))))
+        elif kind == "link":
+            if ev.get("lost") and not ev.get("previous_lost"):
+                self._log("链路丢失")
+            elif not ev.get("lost") and ev.get("previous_lost"):
+                self._log("链路已恢复")
+            if ev.get("degraded") and not ev.get("previous_degraded"):
+                self._log("链路降级")
+            elif not ev.get("degraded") and ev.get("previous_degraded"):
+                self._log("链路降级已恢复")
+        elif kind == "ble":
+            self._log("蓝牙已连接" if ev.get("connected") else "蓝牙未连接")
+        elif kind == "estop":
+            if ev.get("active"):
+                self._log("急停触发（仅显示）" if self._fw_relaxed() else "急停触发")
+            else:
+                self._log("急停恢复")
 
     def _apply(self, row: dict) -> None:
         mv = row.get("bus_mv")
@@ -549,22 +860,14 @@ class App(ttk.Frame):
                 self.vars[key].set("%.2f V" % (value / 1000.0))
             else:
                 self.vars[key].set("%s%s" % (value, unit))
-        if mv:
-            self.history.append(mv / 1000.0)
-            del self.history[:-HISTORY]
-            self._draw()
+        if mv is not None:
+            now = time.monotonic()
+            if now - self._last_chart_at >= CHART_MS / 1000.0:
+                self._last_chart_at = now
+                self.history.append(mv / 1000.0)
+                del self.history[:-HISTORY]
+                self._draw()
         relaxed = self._fw_relaxed()
-        faults = row.get("faults") or 0
-        if faults != self._last_faults:
-            self._last_faults = faults
-            if faults:
-                self._log("故障 0x%08X (%s)" % (faults,
-                                                ",".join(row.get("fault_names") or ["?"])))
-                if row.get("estop") and not relaxed:
-                    self._log("急停链断开：PE2 需经急停 NC2 接到 GND；"
-                              "旋出急停后按 PE3 再使能")
-            else:
-                self._log("故障已清除")
         if row.get("power_enabled"):
             power = "动力已接通"
         elif raw_state == "standby":
@@ -654,8 +957,7 @@ class App(ttk.Frame):
         return self.fw_tuple is not None and self.fw_tuple >= (1, 5, 2)
 
     def _next_sequence(self) -> int:
-        self._seq = (self._seq + 1) & 0xFFFF
-        return self._seq
+        return self._sequences.next()
 
     def _write(self, kind: int, payload: bytes = b"", label: str = "") -> None:
         if self.link is None:
