@@ -455,6 +455,9 @@ class App(ttk.Frame):
                                         % (payload["version"], payload["profile"],
                                            payload["protocol"],
                                            ",".join(payload["feature_names"]) or "-"))
+                    self._log("固件 %s · %s · 协议 0x%02X"
+                              % (payload["version"], payload["profile"],
+                                 payload["protocol"]))
                 elif kind == "ack":
                     seq = payload.get("sequence")
                     label = self._labels.pop(seq, "") if seq is not None else ""
@@ -564,6 +567,10 @@ class App(ttk.Frame):
                 hint = "待再使能：在车上按 PE3 后可 ARM"
             else:
                 hint = "控制权：%s" % row.get("owner", "--")
+        if self.fw_tuple is not None:
+            # The title is the PC tool version; make the vehicle firmware
+            # version visible right next to the ARM/DISARM buttons.
+            hint = "固件 %d.%d.%d · %s" % (self.fw_tuple + (hint,))
         self.remote_hint.set(hint)
 
         # Keep a PC-owned session alive after ARM. A prior STOP/DISARM wins for
