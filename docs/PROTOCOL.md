@@ -502,7 +502,7 @@ VERSION 应答（0x8B，12 字节，V1.5.4 未变）：`major, minor, patch, pro
 - **已验证（软件/构建）**：主机 BENCH + RUN 测试与 SIM 契约通过；Keil RUN 重建 0 Error / 0 Warning
   （Code=68220 RO=10928 RW=180 ZI=25540，HEX 已生成）；PC 72 项单元测试通过（原 40 + 新增 32，含 V1.5.4 PE3 提示回归）；
   Android 7 条共享向量 + `ProtocolV154Test` + `BleSessionPolicyTest` 通过，APK `chen_bot_v1.5.4.apk`
-  （37,267 B，SHA-256 `5E7C7591…F4F7DC`）已构建；
+（37,267 B，SHA-256 `5E7C7591…AF4F7DC`）已构建；
   `MOTOR_DIAG`/`BUILD_INFO` 布局与 36 B/48 B、12 B 兼容由三端测试覆盖。详见 [`TEST_REPORT.md`](TEST_REPORT.md) §10 与
   [`V1.5.4_MOTOR_AUDIT.md`](V1.5.4_MOTOR_AUDIT.md) §6。
 - **计算/设计值**：TIM3/TIM4 滤波 ≈4.27 µs；4680 counts/rev；过压有效值 17400 mV；`features=0x007F37`。
