@@ -1,4 +1,4 @@
-# 现行工程状态 · 舵机控制冻结基线 V1.5.3M1 / Android M1a（V1.5.4 电机专项开发中）
+# 现行工程状态 · V1.5.4 电机专项开发中（冻结舵机基线 V1.5.3M1 / Android M1a）
 
 更新：2026-12-15　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
 前序成功基线：`v1.5.3-servo-pass-20261214`（`ead9f7333b5044529f66ca8c3a083e256b4d44bf`，不移动）；
@@ -13,9 +13,9 @@
 - **冻结组合**：固件 `V1.5.3`（`version.h` / Keil define；HEX `A9B82E...6E3A08`）；PC `V1.5.3M1`
   （`pc_host/gui.py` 哈希 `388E54...3340B1A`）；Android `V1.5.3M1a`（code 12，APK 哈希 `B1C235...E1631C`）。
   原 Android 1.5.3/code 10 APK（`48EEDA...986681`）保留回退；M1 code 11 因启动闪退已撤回。
-- **冻结提交 / 标签**：`0949ca7`（分支 `maintenance/v1.5.3m1`，annotated tag 对象 `7c17c0e`，解引用 `0949ca7`）。
-  远程已同步：`main` 与 `maintenance/v1.5.3m1` 均为 `0949ca7`；`development/v1.2` 保持 `ead9f73`；旧 tag
-  `v1.5.3-servo-pass-20261214` 未移动。冻结记录文档提交在本 tag 之后，不改变成功源码/产物。
+- **冻结提交 / 标签**：源码 `0949ca7`（annotated tag `servo-release-20261215`，tag 对象 `7c17c0e`，解引用 `0949ca7`）；
+  冻结记录文档提交 `6511747` 在本 tag 之后，不改变成功源码/产物。远程 `main` 与 `maintenance/v1.5.3m1` 当前均指向
+  **`6511747`**；`development/v1.2` 保持 `ead9f73`；旧 tag `v1.5.3-servo-pass-20261214` 未移动。
 - **本地完整归档**：`rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`（4,425,899,653 B，SHA-256
   `FB2C584B6BB28567336303788641339E8372ECFA8E7CB3850565028776FFB123`；4206 文件，含 `.git`、`hard1/`、`build/`、
   原始 HEX/APK、`1.5.3back_up.zip` 与参考文件）。归档目录与 Git bundle 在负责人本机，不入公开仓库；绝对路径与解压验证见
@@ -27,7 +27,38 @@
 - **下一步**：从冻结基线创建 `motor/v1.5.4`；V1.5.4 为电机专项基础审查与更新版，之后按 V1.5.4.1、V1.5.4.2……迭代，
   不提前宣称迭代成功。
 
+## 0.1 V1.5.4 电机专项基础更新（2026-12-15，进行中，未合并）
+
+- **分支/版本**：`motor/v1.5.4`；固件 `1.5.4`；PC `V1.5.4`；Android `1.5.4` / code 13。
+  冻结基线 tag/源码/归档未移动；V1.5.4 尚未推送合并 `main`，也尚未完成现场/台架验证。
+- **已完成（代码/构建/主机测试层面）**：
+  - 安全：RUN/BENCH 恢复 PE2 急停联锁；上电/复位、硬故障、长断链/重连、急停释放后必须 PE3；普通 STOP/软故障可直接 ARM；
+    活动态 PE3 拒绝；当前周期电压 fail-closed；`motion_timeout` 参数接入；PE2/PE3/电压/活动态用例在 BENCH/RUN 主机测试通过。
+  - 控制链：请求带 session/epoch/rx_ms；STOP/故障/失权清队列并增 epoch；旧请求 NAK；每 tick 最多 8 条；
+    本地 STOP 任意 owner、out-of-band；本地按键不向 BLE 回复；故障/失权同周期禁止输出；ARM 清斜坡/PID；先 STBY 低后清零。
+  - 电机：按轮反馈堵转（200‰、200 ms 宽限、默认 2000 ms）＋共享高占空预算（700‰/10 s/5000 ms）；低占空监控；
+    编码器无效/零速可触发；`stall_ms` 上限 2000、`reversal_ticks` 下限 1；闭环默认关闭、反馈失效停机报错；
+    自由运行编码器计数、TIM3/4 CKD=DIV4 + 滤波 15（≈4.27 µs，按 RM 计算，待台架）；NVM load 回写/脏槽/满扇区启动压缩；
+    参数运行时/停机重配；`PARAM_SAVE` 不再预切动力。
+  - 诊断：`MOTOR_DIAG 0x0F→0x8F`（64B layout1）与 `BUILD_INFO 0x12→0x92`（16B layout1）；feature bit13/14（RUN 预期 `0x007F37`）；
+    STATUS 48B/36B 与 VERSION 12B 不变；PC/Android 已适配并保留旧固件兼容。
+  - 测试/构建：host BENCH+RUN+SIM 通过；ARM 三 profile 0 警告；Keil RUN 0 Error/0 Warning（Code=68220 RO=10928 RW=180 ZI=25540）；
+    PC 72 项通过；Android 构建/7 向量/ProtocolV154Test/BLE 策略通过；APK 与哈希见 `TEST_REPORT.md` §10。
+- **明确未完成/未验证**：
+  - 电机实物：K1/K2/VM/VCC/STBY、20 kHz 波形、方向、开环多档、堵转/断链/超时、编码器计数/RPM、闭环、温升/电流、30 min 全部未做；
+    V3.2 §10.4 G1–G5、§12.1 A-01–A-04 未关闭。
+  - 硬件阻断：PB5=CAN2_RX 与左编码器 E1B、PB4 与 LCD MISO、PB6/PB7 连接器、PC13–15 供电/BLE 供电、编码器输出类型均待无动力确认；
+    确认前不电机带载。
+  - 软件缺口：无 fake-BSP/FreeRTOS 的 APP 控制链集成测试；ADC/IMU 阻塞、MSP 栈高水位、IWDG/WFI 异常路径、伺服三参数/
+    `arm_require_local` 语义、NVM 故障注入等留待 V1.5.4.1；远端 STOP 仍“收到即 ACK、下一拍执行”。
+  - 现场：无独立手机/PC 日志/视频、无电机/台架证据、无评分结论；官方中期截止 2026-12-20 23:59。
+- **详细审计/决策/阻断**：见 [`V1.5.4_MOTOR_AUDIT.md`](V1.5.4_MOTOR_AUDIT.md)。
+
 ## 1. 一句话状态
+
+> **历史记录提示**：§1–§8 主要记录 V1.5.3M1/M1a 冻结时的状态与证据；V1.5.4 当前状态、策略与未验项以 §0.1 与
+> [`V1.5.4_MOTOR_AUDIT.md`](V1.5.4_MOTOR_AUDIT.md) 为准。下文“PE2 仅显示/无需 PE3”是 V1.5.3 台架策略，
+> **V1.5.4 已恢复 PE2 联锁与 PE3 再使能**，不得再当作现行安全设计。
 
 **V1.5.3M1 / Android M1a 是已冻结的舵机控制基线**（原为 PC 上位机 + Android 蓝牙/UI 的维护候选版）：在已通过舵机实物验证的 V1.5.3 成功基线上，
 PC 侧优化接收/显示延迟与度显示；Android 侧修复 BLE 会话被 500 ms 链路监督反复打断、控制权冲突无提示，以及顶部被系统/标题条遮挡。
@@ -48,7 +79,7 @@ PC 侧优化接收/显示延迟与度显示；Android 侧修复 BLE 会话被 50
 - 标签：`servo-release-20261215` 为正式冻结；`v1.5.3m1a-candidate` 为同提交候选；`v1.5.3m1-candidate2` 的
   Android code 11 启动闪退已撤回；更早 `v1.5.3m1-candidate` 为 PC-only 候选。正式 `v1.5.3m1` 标签未建立。
 
-> 本版仍属台架放宽版；上实车前必须重新恢复/评估急停与再使能策略。
+> V1.5.3M1 仍属台架放宽版；V1.5.4 已恢复急停/再使能策略，但尚未经实车验证。
 
 ## 1.1 已完成实物里程碑（2026-12-14）
 

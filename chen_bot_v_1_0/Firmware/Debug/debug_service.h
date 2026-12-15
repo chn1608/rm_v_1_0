@@ -24,7 +24,7 @@
  *
  *   source        status/health/version   param get   param set      arm/motion   servo
  *   OWNER_PC      yes                     yes         runtime only   yes          yes
- *   OWNER_BLE     yes                     yes         no             yes          yes
+ *   OWNER_BLE     yes                     yes         runtime only   yes          yes
  *   OWNER_LOCAL   yes                     yes         maintenance    yes          yes
  *
  * V1.5.1/V1.5.4: the PC link is a wired remote (same ARM/MOTION/SERVO/STOP

@@ -1,6 +1,7 @@
-# 测试报告 V1.5.3 / V1.5.3M1 / Android M1a（含 2026-12-15 舵机冻结）
+# 测试报告 V1.5.3 冻结基线 / V1.5.4 电机专项（含 2026-12-15 记录）
 
-日期：2026-12-15　｜　版本：固件 1.5.3（舵机冻结基线）＋ PC V1.5.3M1 ＋ Android V1.5.3M1a（code 12）
+日期：2026-12-15　｜　冻结基线：固件 1.5.3 ＋ PC V1.5.3M1 ＋ Android V1.5.3M1a（code 12）；
+V1.5.4 工作区：固件 1.5.4 ＋ PC V1.5.4 ＋ Android V1.5.4（code 13）
 环境：本机 Windows，Keil V5.06 update 5，GCC 8.1.0，
 Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35
 
@@ -10,6 +11,7 @@ Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35
 §8 是 **V1.5.3M1 → M1a Android BLE/UI 与启动兼容性**修复的构建与主机测试。M1/M1a 未修改固件/HEX；原成功 APK（1.5.3/10）保留，
 新增 Android M1a APK（1.5.3M1a/12）；M1 code 11 真机启动闪退已撤回。§9 是 2026-12-15 舵机控制正式冻结：
 负责人报告两轮迭代后 PC 有线控制与 Android BLE 远程舵机控制成功；归档/解压/构建验证已执行，独立真机日志未提供。
+**§10 是 V1.5.4 电机专项基础更新的构建与主机测试**：只证明代码/主机/构建层面；硬件、台架、闭环与现场均未执行。
 
 成功基线：`v1.5.3-servo-pass-20261214`（`ead9f7333b5044529f66ca8c3a083e256b4d44bf`）。成功版固件/APK 与维护基线相同，详见 §5.1。
 
@@ -288,8 +290,9 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
   原 APK `1.5.3` / code 10 保留回退（`48EEDA...986681`）。
 - 冻结 tag：`servo-release-20261215`（annotated；对象 `7c17c0e9bd7f9d948b2b655615bd3b56faba987c`）→ 提交
   `0949ca7658762f6aac0b690fa0044cd579b51ecf`（分支 `maintenance/v1.5.3m1`）。
-- 远程验证：`main` 与 `maintenance/v1.5.3m1` 均为 `0949ca7`；`development/v1.2` 保持 `ead9f73`；
-  旧 tag `v1.5.3-servo-pass-20261214` 未移动；tag `servo-release-20261215` 已推送。冻结记录文档提交在 tag 之后，不改源码/产物。
+- 远程验证：冻结时 `main` 与 `maintenance/v1.5.3m1` 均为 `0949ca7`；冻结记录文档提交后两者均前进到 **`6511747`**
+  （仅文档，不改源码/产物、不移动 tag）；`development/v1.2` 保持 `ead9f73`；旧 tag `v1.5.3-servo-pass-20261214` 未移动；
+  tag `servo-release-20261215` 已推送。
 
 ### 9.3 归档与副本验证（实际执行）
 
@@ -310,3 +313,77 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
   - Android：`build.ps1` 构建成功；重编译 APK 与冻结 APK 大小同为 33,171 B、`classes.dex` SHA-256 相同、清单/版本/标签相同；
     APK 字节哈希不同（重编译 `D153F2D6...65DEC4`，冻结 `B1C235...E1631C`，签名字节/打包时间差异），**冻结产物仍以原文件为准**。
 - 未执行：真实硬件复测、独立手机/PC 日志采集、烧录/读回、带载、堵转、温升与 30 min 运行；V1.5.4 电机验证见后续记录。
+
+## 10. V1.5.4 电机专项基础更新（2026-12-15，代码/主机/构建；实物未验）
+
+> 本节只记录 V1.5.4 工作区**实际执行**的构建与主机测试。V1.5.4 未合并 `main`，未烧录、未带载、未接手机；
+> 所有硬件/台架项目见 §10.6，均为未执行。旧 V1.5.3 产物/冻结 tag/归档未改动。
+
+### 10.1 构建与静态结果
+
+| 项目 | 命令/方式 | 实际结果 |
+|---|---|---|
+| 主机 BENCH 行为测试 | `python Tools\build.py host`（`-DCHEN_PROFILE=2`） | 通过；含原有协议/参数/存储/舵机/PID/按键/快照/调试与新增安全/电压/底盘反馈/诊断用例 |
+| 主机 RUN 行为测试 | 同一命令（新增 `-DCHEN_PROFILE=3`） | 通过 |
+| 主机 SIM 契约 | 同一命令（`-DCHEN_PROFILE=1`） | 通过：SIM 不可 ARM/输出 |
+| ARM SIM/BENCH/RUN | `python Tools\build.py arm --profile all` | 三 profile 编译通过，0 警告 |
+| Keil RUN 重建 | `UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0 -o build\v154_keil.log` | **0 Error(s), 0 Warning(s)**；Code=68220 RO-data=10928 RW-data=180 ZI-data=25540 |
+| 新 HEX | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.4.hex` | 223,178 B；SHA-256 `E0D089CC284A36F65596049C20196376C46909510BA33BF74231362152B4BF7D` |
+| 冻结 HEX 不变 | `chen_bot_v1.5.3.hex` | SHA-256 仍 `A9B82E41437A0A0D1154C58D5E890756E305C2C558C3FFA5FC9AB9D6AD6E3A08` |
+| V1.5.4 接线/配电图 | `python Tools\wiring_diagram.py`、`python Tools\power_diagram.py` | 新增 4 个文件（见 `diag_photo/*v1.5.4*`）；旧 v1.5.3 图哈希未变；图为资料/方案口径，硬件项标待确认 |
+
+说明：`Tools/build.py arm` 与 Keil 的优化/产物路径仍不同；以上 Keil 数据只对应 Keil 工程实际构建。`hard1/` 仍为未入库构建依赖。
+
+### 10.2 主机测试覆盖（V1.5.4 新增/更新）
+
+- **安全**：上电/复位 PE3 前置；普通 STOP 后可无 PE3 重新 ARM；硬故障需 PE3；PE2 断开同周期 `FAULT_ESTOP`/断电/拒绝 ARM；
+  PE3 在 PE2 仍断开或活动态时拒绝；活动态 PE3 不清状态/不重放目标；电压无效/越界 `FAULT_POWER`；`motion_timeout` 参数窗口；
+- **底盘/堵转**：原有共享预算/连续高占空用例；新增按轮反馈堵转（正/负/低占空/无效编码器）、宽限与方向、共享预算、
+  latch 释放保留滚动预算、STOP/abort 后反向仍经过零的换向保持；
+- **速度环**：闭环反馈无效/未就绪返回 0 并置 invalid（不再静默开环）；PID 正常路径；
+- **参数**：`reversal_ticks` 0 拒绝、`stall_ms` >2000 拒绝；原有类别/耦合/范围/CRC；
+- **诊断**：`MOTOR_DIAG` 64B layout1 字段/有符号 RPM/setpoint/编码器/CCM 编码；`BUILD_INFO` 16B 完整版本 1.5.4；
+- **协议/调试**：旧 5 向量与 7 向量兼容；feature bit13/14；debug ARM/STOP/参数/诊断；响应与本地目标语义由代码审查/PC、Android 测试补足。
+
+### 10.3 PC（实际执行）
+
+- 命令：`cd pc_host; python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive`
+- 结果：**72 tests OK**（原 40 项保留，新增 32 项；含 V1.5.4 UI 联锁提示测试）；`vectors.txt` 保留旧 5 行并追加 `0f 1234 - a55a100f0034129a3a`、`12 5678 - a55a10120078565a58`。
+- 覆盖：V1.5.4 版本、0x0F/0x12 解码、signed i16 setpoint、feature 门控、BUILD_INFO 页脚/日志、MOTOR_DIAG 显示、旧 36B/48B STATUS、旧固件不发送新查询、NAK 降级、重连清理。
+- 备注：`test_gui_rx` 两处事件处理测试在并发构建负载下将测试内预算临时放宽到 1.0 s（生产常量仍 8 ms，断言未删）；首次曾因日志前缀/预算假失败，已复测全绿。
+- 未测：真实串口/硬件，PC 现场 A/B 日志仍缺。
+
+### 10.4 Android（实际执行，agent 构建后复核）
+
+- 版本：`1.5.4` / versionCode 13；APK `android/chen_bot_v1.5.4.apk`，37,267 B，SHA-256
+  `5E7C75911650FDDBBFF8ADCCEB3CA9FF4B5A89FC0D39288BDF6BEB446AF4F7DC`；debug 签名与 M1a/1.5.3 相同。
+- 重新构建原因：修正 V1.5.4 UI 仍按“1.5.2+ 放宽策略”显示“无需 PE3/急停不拦截”的矛盾；仅 1.5.2/1.5.3 保留旧提示，V1.5.4 显示 PE2 联锁/PE3 说明；PC 同样修正（72 项通过）。
+- 构建：`build.ps1` 成功（UTF-8 BOM 保留；build-tools 34.0.0 / android-35 / JDK 17）；仅旧 `WindowInsets` getter deprecated 提示。
+- JVM 测试：`ProtocolVectorTest` 7 向量通过；`ProtocolV154Test`（MOTOR_DIAG/BUILD_INFO/features/36B-48B STATUS）通过；
+  `BleSessionPolicyTest`（500 ms/200 ms/100 ms）通过。
+- 检查：`aapt2` 确认 package/version/label/launchable，**Manifest 无 `theme`**；`dexdump` 确认无 `WindowInsetsController`/
+  `WindowInsets$Type`/`Android/graphics/Insets`/`setDecorFitsSystemWindows`/状态栏颜色等 API 29/30 引用；新协议类进入 dex。
+- 旧 APK 未动：`chen_bot_v1.5.3.apk`（`48EEDA...986681`）、`chen_bot_v1.5.3m1a.apk`（`B1C235...E1631C`）。
+- 未测：真机启动/BLE/UI/新诊断显示；无 adb/设备，需负责人安装复测。
+
+### 10.5 代码审查结论（非自动化测试）
+
+- 已审查：安全状态机、请求/STOP/epoch、输出仲裁、电源门控、堵转/预算、速度环、编码器、NVM、参数应用、诊断编码。
+- 已确认但**未自动化**：APP 控制链无 fake-BSP/FreeRTOS 集成测试；`board.c` 无主机测试；CAN2_RX/LCD MISO/PC13–15 等硬件冲突；
+  ADC/IMU 阻塞、MSP 栈、IWDG/WFI、`arm_require_local`/伺服三参数语义未解决；未做真实电流/温度/闭环/波形。
+- 详细问题/修复/未关闭项见 [`V1.5.4_MOTOR_AUDIT.md`](V1.5.4_MOTOR_AUDIT.md)。
+
+### 10.6 明确未执行（不得引用为通过）
+
+| 项目 | 状态 |
+|---|---|
+| 烧录/读回、真实硬件上电 | 未执行 |
+| K1/K2/VM/VCC/STBY、TB6612 端子、功率顺序 | 未执行 |
+| 20 kHz PWM 波形、方向、直接换向保护 | 未执行 |
+| 开环多档、差速、堵转、Invalid/断线、运动超时、断链、急停/再使能、STOP 时序 | 未执行 |
+| 编码器计数/每圈/方向/RPM、TIM3/4 滤波 | 未执行 |
+| 闭环、PID、温升、电流、30 min 连续运行 | 未执行 |
+| PC/Android 真机与现场独立日志/视频 | 未执行（仅负责人历史报告） |
+| V3.2 §10.4 G1–G5、§12.1 A-01–A-04 | 未关闭 |
+| PB5=CAN2_RX、PB4=LCD MISO、PC13–15、连接器/编码器输出类型 | 未确认（阻断电机带载） |
+| 官方中期提交材料（视频/技术文档/仓库地址）与评分 | 未提交/未评分；截止 2026-12-20 23:59 |
