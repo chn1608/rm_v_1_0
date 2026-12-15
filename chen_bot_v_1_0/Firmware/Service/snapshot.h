@@ -18,8 +18,13 @@ typedef struct {
     SafetyState state;
     Owner owner;
     uint32_t faults;
+    uint32_t motor_faults;
+    uint32_t first_fault;
+    uint32_t first_fault_ms;
+    uint32_t trip_count;
     uint32_t session;
     uint32_t arm_count;
+    uint32_t params_revision;
 
     /* Commands actually handed to the actuators. */
     bool motion_permitted;
@@ -55,6 +60,37 @@ typedef struct {
     bool encoder_ok;
     bool speed_loop;
     bool nvm_ok;
+    uint8_t nvm_load_status;   /* ParamLoadStatus */
+    bool nvm_calibration_ignored;
+    bool outputs_ready;
+    bool pwm_ready;
+    bool analog_ready;
+    bool power_wait;           /* bounded start-up measurement wait */
+    bool power_ok;             /* latest sample inside the configured window */
+    bool power_stable;
+    bool power_bad;
+    bool power_overvoltage;
+    bool power_undervoltage;
+    uint16_t vbat_min_mv;
+    uint16_t vbat_max_mv;
+    uint16_t vbat_effective_max_mv;
+    /* Bus ADC diagnostics; all values are command/readback, not scope proof. */
+    uint16_t adc_raw_bus;
+    uint16_t adc_raw_key;
+    uint16_t adc_timeout_count;
+    uint16_t adc_overrun_count;
+    uint16_t adc_start_error_count;
+    uint16_t adc_rank_error_count;
+    int32_t adc_gain_milli;
+    int32_t adc_offset_mv;
+    bool adc_ready;
+    bool adc_refresh_ok;
+    bool adc_calibrated;
+    int32_t battery_filtered_mv;
+    bool battery_filtered_valid;
+    uint32_t battery_age_ms;
+    uint8_t consecutive_valid;
+    uint8_t consecutive_invalid;
     uint16_t stall_ms;
     uint8_t link_stage;      /* LINK_OK / LINK_DEGRADED / LINK_LOST */
 
@@ -127,6 +163,8 @@ typedef struct {
 #define SNAPSHOT_MOTOR_DIAG_LAYOUT 1u
 #define SNAPSHOT_BUILD_INFO_BYTES 16u
 #define SNAPSHOT_BUILD_INFO_LAYOUT 1u
+#define SNAPSHOT_SYS_DIAG_BYTES 64u
+#define SNAPSHOT_SYS_DIAG_LAYOUT 1u
 
 /* Status flags, byte 3. */
 #define SNAP_FLAG_MOTION 0x01u
@@ -160,5 +198,6 @@ void snapshot_encode_status(const Snapshot *s, uint8_t out[SNAPSHOT_STATUS_BYTES
 void snapshot_encode_health(const Snapshot *s, uint8_t out[SNAPSHOT_HEALTH_BYTES]);
 void snapshot_encode_motor_diag(const Snapshot *s, uint8_t out[SNAPSHOT_MOTOR_DIAG_BYTES]);
 void snapshot_encode_build_info(uint8_t out[SNAPSHOT_BUILD_INFO_BYTES]);
+void snapshot_encode_sys_diag(const Snapshot *s, uint8_t out[SNAPSHOT_SYS_DIAG_BYTES]);
 
 #endif

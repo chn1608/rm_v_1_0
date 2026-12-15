@@ -21,6 +21,7 @@ static const struct {
     {FAULT_ENCODER, "encoder"},
     {FAULT_RELAY, "relay"},
     {FAULT_NVM, "nvm"},
+    {FAULT_MOTOR, "motor"},
 };
 
 const char *fault_name(uint32_t bit)

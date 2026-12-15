@@ -52,6 +52,7 @@ bool debug_is_inline(uint8_t type)
     case MSG_IMU:
     case MSG_MOTOR_DIAG:
     case MSG_BUILD_INFO:
+    case MSG_SYS_DIAG:
         return true;
     default:
         return false;
@@ -91,6 +92,18 @@ static void handle_build_info(const Frame *req, Frame *reply)
     reply->sequence = req->sequence;
     reply->length = (uint8_t)SNAPSHOT_BUILD_INFO_BYTES;
     snapshot_encode_build_info(reply->payload);
+}
+
+static void handle_sys_diag(DebugService *svc, const Frame *req, Frame *reply)
+{
+    memset(reply, 0, sizeof(*reply));
+    reply->type = MSG_SYS_DIAG_REPLY;
+    reply->sequence = req->sequence;
+    reply->length = (uint8_t)SNAPSHOT_SYS_DIAG_BYTES;
+    Snapshot copy;
+    if (svc->read_snapshot != NULL) svc->read_snapshot(&copy);
+    else copy = *svc->snapshot;
+    snapshot_encode_sys_diag(&copy, reply->payload);
 }
 
 static void handle_health(DebugService *svc, const Frame *req, Frame *reply)
@@ -201,6 +214,10 @@ void debug_inline(DebugService *svc, Owner source, const Frame *req, Frame *repl
         if (req->length != 0u) { debug_nak(reply, req->sequence, ACK_LENGTH); break; }
         handle_build_info(req, reply);
         break;
+    case MSG_SYS_DIAG:
+        if (req->length != 0u) { debug_nak(reply, req->sequence, ACK_LENGTH); break; }
+        handle_sys_diag(svc, req, reply);
+        break;
     default:
         debug_nak(reply, req->sequence, ACK_UNKNOWN);
         break;
@@ -287,23 +304,21 @@ static void handle_arm(DebugService *svc, Owner source, const Frame *req,
     if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     int32_t require_local = 1;
     (void)params_get(svc->params, PARAM_ARM_REQUIRE_LOCAL, &require_local);
-    /* LOCAL means a human is pressing the centre key. V1.5.4 keeps PC and BLE
-     * as remote owners (documented divergence from V3.2 §6.2) and requires the
-     * physical PE3 confirmation separately in safety_arm() for boot/fault/link
-     * recovery. PARAM_ARM_REQUIRE_LOCAL is retained as a legacy record and
-     * does not turn a remote arm into a local arm. */
+    /* LOCAL means a human is pressing the centre key. V1.5.4.2 keeps PC and BLE
+     * as remote owners (documented divergence from V3.2 §6.2). PE2 and bus
+     * voltage are live conditions; PE3 is only for latched hard faults.
+     * PARAM_ARM_REQUIRE_LOCAL is a retained legacy record. */
     const bool local_ack = source == OWNER_LOCAL || require_local == 0;
     if (!safety_arm(svc->safety, *in, source, local_ack, now)) {
-        /* V1.5.4: PE3 is required after boot/reset, hard faults, long link
-         * loss/recovery and estop release. A failed ARM from STANDBY for a
-         * bad link/voltage/permission still reports the state. */
+        /* Report the actual blocking class: latched hard fault -> PE3; live
+         * e-stop/voltage/startup/state -> state; otherwise denied. */
         uint8_t reason = (uint8_t)ACK_DENIED;
-        if (svc->safety->state == FAULT || svc->safety->state == ESTOP ||
-            svc->safety->reenable_required) {
+        if (svc->safety->state == FAULT && svc->safety->reenable_required) {
             reason = (uint8_t)ACK_REENABLE;
-        } else if (in->estop_monitored && in->estop) {
-            reason = (uint8_t)ACK_REENABLE;
-        } else if (svc->safety->state != STANDBY) {
+        } else if (svc->safety->state != STANDBY ||
+                   (in->estop_monitored && in->estop) ||
+                   !in->voltage_valid || !in->power_ok || !in->power_stable ||
+                   in->power_wait || !in->outputs_ready) {
             reason = (uint8_t)ACK_STATE;
         }
         debug_nak(reply, req->sequence, reason);

@@ -22,8 +22,9 @@ GROUPS = [
     ("Application/User/HMI", ["Firmware/HMI/hmi.c"], 1),
     ("Application/User/Control", [
         "Firmware/Control/chassis.c",
-        "Firmware/Control/pid.c",
-        "Firmware/Control/safety.c",
+"Firmware/Control/pid.c",
+"Firmware/Control/power_monitor.c",
+"Firmware/Control/safety.c",
         "Firmware/Control/servo_ctrl.c",
         "Firmware/Control/speed_loop.c",
     ], 1),
@@ -67,7 +68,7 @@ INCLUDES = [
 ]
 
 DEFINES = ("STM32H723xx,USE_HAL_DRIVER,HSE_VALUE=24000000UL,CHEN_PROFILE=3,"
-        "CHEN_FW_VERSION_STR=\"1.5.4\"")
+           "CHEN_FW_VERSION_STR=\"1.5.4.2\"")
 
 MODULES = ["HAL_UART_MODULE_ENABLED", "HAL_ADC_MODULE_ENABLED", "HAL_SPI_MODULE_ENABLED",
            "HAL_TIM_MODULE_ENABLED", "HAL_DMA_MODULE_ENABLED", "HAL_GPIO_MODULE_ENABLED",

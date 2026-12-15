@@ -10,6 +10,7 @@
 #define RECORD_HEAD 16u
 #define RECORD_CRC_OFFSET (PARAM_STORE_BYTES - 8u)
 #define RECORD_TAIL (PARAM_STORE_BYTES - 4u)
+#define PARAM_STORE_LEGACY_VERSION 2u
 
 static uint32_t fnv1a(const uint8_t *data, unsigned length)
 {
@@ -62,21 +63,85 @@ bool param_store_parse(const uint8_t in[PARAM_STORE_BYTES], Params *params)
     memcpy(candidate.value, in + RECORD_HEAD, sizeof(candidate.value));
     candidate.revision = get_u32(in + 12);
     candidate.crc = params_block_crc(&candidate);
-    /* Range checking is what turns a "valid record" into a "usable record":
-     * a flash image written by a different firmware version can pass the CRC
-     * and still hold values this build must not accept. */
+    /* CRC proves integrity only; range checking prevents an image from another
+     * firmware/layout from becoming live. Calibration trust is handled in app. */
     if (!params_self_check(&candidate)) return false;
     *params = candidate;
     return true;
+}
+
+/* ------------------------------------------------------------------- scan */
+
+bool param_store_scan(const uint8_t *image, uint32_t slots, Params *params,
+                      uint8_t *status, uint32_t *next_slot)
+{
+    if (image == NULL || params == NULL || slots == 0u) {
+        if (status != NULL) *status = (uint8_t)PARAM_LOAD_NO_FLASH;
+        if (next_slot != NULL) *next_slot = 0u;
+        return false;
+    }
+
+    Params best;
+    memset(&best, 0, sizeof(best));
+    bool found = false;
+    uint32_t legacy = 0u;
+    uint32_t invalid = 0u;
+    uint32_t first_empty = slots;
+    bool have_empty = false;
+
+    for (uint32_t slot = 0u; slot < slots; ++slot) {
+        const uint8_t *p = image + (uint32_t)slot * PARAM_STORE_BYTES;
+        if (p[0] == 0xFFu) {
+            if (!have_empty) {
+                have_empty = true;
+                first_empty = slot;
+            }
+            continue;
+        }
+        Params candidate;
+        if (param_store_parse(p, &candidate)) {
+            best = candidate;
+            found = true;
+        } else if (get_u32(p + 0) == PARAM_STORE_MAGIC &&
+                   get_u32(p + 4) == PARAM_STORE_LEGACY_VERSION) {
+            ++legacy;
+        } else {
+            ++invalid;
+        }
+    }
+
+    const uint32_t next = have_empty ? first_empty : slots;
+    if (next_slot != NULL) *next_slot = next;
+
+    if (found) {
+        *params = best;
+        if (status != NULL) {
+            *status = (uint8_t)((next >= slots) ? PARAM_LOAD_FULL : PARAM_LOAD_OK);
+        }
+        return true;
+    }
+    if (legacy != 0u) {
+        if (status != NULL) {
+            *status = (uint8_t)((next >= slots) ? PARAM_LOAD_LEGACY_FULL : PARAM_LOAD_LEGACY);
+        }
+        return false;
+    }
+    if (status != NULL) {
+        *status = (uint8_t)((invalid != 0u) ? ((next >= slots) ? PARAM_LOAD_FULL : PARAM_LOAD_INVALID)
+                                           : PARAM_LOAD_BLANK);
+    }
+    return false;
 }
 
 /* ------------------------------------------------------------------- flash */
 
 static bool store_ok;
 static uint32_t save_count;
+static uint8_t load_status = (uint8_t)PARAM_LOAD_NO_FLASH;
 
 bool param_store_ok(void) { return store_ok; }
 uint32_t param_store_saves(void) { return save_count; }
+uint8_t param_store_load_status(void) { return load_status; }
 
 #if defined(STM32H723xx) && CHEN_FEATURE_PARAM_NVM
 
@@ -86,7 +151,6 @@ static __attribute__((aligned(32))) uint8_t save_record[PARAM_STORE_BYTES];
 static bool record_valid_at(uint32_t slot, Params *out)
 {
     const uint8_t *flash = (const uint8_t *)(PARAM_STORE_BASE + slot * PARAM_STORE_BYTES);
-    /* Erased flash starts with 0xFF; skip the CRC work for empty slots. */
     if (flash[0] == 0xFFu) return false;
     uint8_t copy[PARAM_STORE_BYTES];
     memcpy(copy, flash, sizeof(copy));
@@ -112,57 +176,18 @@ static bool flash_erase_sector(void)
 bool param_store_load(Params *params)
 {
     if (params == NULL) return false;
-
+    uint8_t status = (uint8_t)PARAM_LOAD_INVALID;
+    uint32_t next = 0u;
     Params best;
     memset(&best, 0, sizeof(best));
-    bool found = false;
-    uint32_t last = 0u;
-    uint32_t scan = 0u;
-    for (uint32_t slot = 0u; slot < PARAM_STORE_SLOTS; ++slot) {
-        Params candidate;
-        if (record_valid_at(slot, &candidate)) {
-            best = candidate;
-            found = true;
-            last = slot + 1u;
-        } else {
-            const uint8_t *flash = (const uint8_t *)(PARAM_STORE_BASE + slot * PARAM_STORE_BYTES);
-            if (flash[0] == 0xFFu) {       /* first empty slot: stop scanning */
-                scan = slot;
-                break;
-            }
-            scan = slot + 1u;
-        }
-    }
-    if (!found && scan >= PARAM_STORE_SLOTS) {
-        /* The whole sector is used but nothing parses: reclaim it now, while
-         * the scheduler and the watchdog are still stopped. */
-        if (!flash_erase_sector()) {
-            store_ok = false;
-            return false;
-        }
-        scan = 0u;
-    }
-    /* V1.5.4: the selected record must actually become the live parameter
-     * block. V1.5.3 only set store_ok/next_slot and silently kept defaults. */
-    if (found) *params = best;
-    /* The first erased slot is the only safe append target. A dirty slot after
-     * the last valid record must not be overwritten in place. */
-    next_slot = scan;
-    if (found && next_slot >= PARAM_STORE_SLOTS) {
-        /* Sector full of valid records: compact at boot, before the scheduler
-         * and IWDG start, so saving is not permanently disabled. */
-        if (!flash_erase_sector()) {
-            store_ok = false;
-            return found;
-        }
-        next_slot = 0u;
-        if (!param_store_save(&best)) {
-            store_ok = false;
-            return found;
-        }
-    }
-    (void)last;
+    /* Read-only scan of the real flash image. No erase/compaction happens at
+     * boot: a full or legacy sector is diagnosed, never silently destroyed. */
+    const uint8_t *image = (const uint8_t *)(uintptr_t)PARAM_STORE_BASE;
+    const bool found = param_store_scan(image, PARAM_STORE_SLOTS, &best, &status, &next);
+    load_status = status;
+    next_slot = next;
     store_ok = found;
+    if (found) *params = best;
     return found;
 }
 
@@ -170,16 +195,14 @@ bool param_store_save(const Params *params)
 {
     if (params == NULL) return false;
     if (next_slot >= PARAM_STORE_SLOTS) {
-        /* Full: the next boot compacts the sector. Refusing here keeps the save
-         * path free of a 1-2 s erase that the 500 ms watchdog cannot tolerate. */
+        /* Full: keep the existing records. An explicit maintenance erase is
+         * required; never erase at boot or on a failed save. */
         store_ok = false;
         return false;
     }
 
-    /* The H723 programs 256 bit flash words; both the destination and the
-     * source buffer must be 32 byte aligned. An automatic object cannot carry
-     * that alignment on the stack, so the buffer is static. Only the control
-     * task calls this function. */
+    /* The H723 programs 256-bit flash words; both the destination and source
+     * buffer must be 32-byte aligned. Only the control task calls this. */
     (void)param_store_build(params, save_record);
     put_u32(save_record + 8, next_slot + 1u);
     put_u32(save_record + RECORD_CRC_OFFSET, fnv1a(save_record, RECORD_CRC_OFFSET));
@@ -201,20 +224,32 @@ bool param_store_save(const Params *params)
         return false;
     }
 
-    /* Verify from flash, not from the buffer that was just written. */
     Params check;
     ok = record_valid_at(next_slot, &check);
     store_ok = ok;
     if (ok) {
         ++next_slot;
         ++save_count;
+        if (next_slot >= PARAM_STORE_SLOTS) load_status = (uint8_t)PARAM_LOAD_FULL;
+    }
+    return ok;
+}
+
+bool param_store_erase_all(void)
+{
+    const bool ok = flash_erase_sector();
+    if (ok) {
+        next_slot = 0u;
+        store_ok = false;
+        load_status = (uint8_t)PARAM_LOAD_BLANK;
     }
     return ok;
 }
 
 #else
 
-bool param_store_load(Params *params) { (void)params; store_ok = false; return false; }
+bool param_store_load(Params *params) { (void)params; store_ok = false; load_status = (uint8_t)PARAM_LOAD_NO_FLASH; return false; }
 bool param_store_save(const Params *params) { (void)params; store_ok = false; return false; }
+bool param_store_erase_all(void) { store_ok = false; return false; }
 
 #endif

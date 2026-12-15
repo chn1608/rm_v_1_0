@@ -1,10 +1,11 @@
-/* chen_bot_v_1_0 firmware entry point, V1.5.1.
+/* chen_bot_v_1_0 firmware entry point, V1.5.4.2 recovery.
  *
  * Start-up order is deliberate: safe pin levels first (before HAL or clocks),
  * then clocks, then the buses, then the device table, then the application.
- * A start-up failure ends in board_fatal(); an exception during operation ends
- * in board_panic(), which removes the outputs before resetting and parks after
- * three consecutive panics.
+ * A failed motor/servo timer no longer stops the whole board: LCD/PC/BLE and
+ * diagnostics still start, ARM is refused by the safety self-test/flag, and
+ * the candidate stays flashable/debuggable. Only a failure to drive the power
+ * stage safe (or a core clock failure) is fatal.
  */
 #include "app.h"
 #include "board.h"
@@ -88,7 +89,6 @@ int main(void)
     const bool analog_ok = board_analog_init();
     const bool encoder_ok = board_encoder_init();
     const bool imu_ok = board_imu_init();
-    if (!pwm_ok) board_panic(PANIC_INIT);
     const bool lcd_ok = smoke_panel_init();
     if (lcd_ok) smoke_panel_set_backlight(true);
 #endif
@@ -103,14 +103,17 @@ int main(void)
     devices = real_devices();
 #endif
 
-    /* 5. Application: parameters, safety, tasks. */
-    if (!app_init(&devices, links, lcd_ok)) board_fatal();
+    /* 5. Application: parameters, safety, tasks. A failed power-off check is
+     * reported as a self-test fault instead of a silent WFI park: keep
+     * PC/BLE/LCD diagnostics reachable for the owner. */
+    (void)app_init(&devices, links || lcd_ok, lcd_ok);
     app_start();
 
     /* 6. Hand control to the scheduler; reaching here again is a failure. */
     (void)analog_ok;
     (void)encoder_ok;
     (void)imu_ok;
+    (void)pwm_ok;
     vTaskStartScheduler();
     board_fatal();
     return 1;

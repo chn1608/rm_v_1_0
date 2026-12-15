@@ -167,6 +167,24 @@ void board_fatal(void)
     for (;;) { __WFI(); }
 }
 
+/* Explicit post-panic park, not a normal operating state. Outputs are off and
+ * no scheduler task runs. The watchdog is fed here only so a repeated panic
+ * cannot reboot the power stage forever; SWD remains the recovery path and the
+ * operator must power-cycle/reflash deliberately. This does not hide a task
+ * deadlock during normal operation (the normal feed is gated by task health).
+ */
+static void board_panic_park(void) __attribute__((noreturn));
+static void board_panic_park(void)
+{
+    __disable_irq();
+    board_power_cut_now();
+    __enable_irq();
+    for (;;) {
+        board_iwdg_feed();
+        __WFI();
+    }
+}
+
 void board_panic(uint32_t reason)
 {
     __disable_irq();
@@ -175,10 +193,10 @@ void board_panic(uint32_t reason)
     board_persist(BKP_PANIC_SLOT, panics);
     board_persist(BKP_REASON_SLOT, reason);
     if (panics > 3u) {
-        /* Three failed reboots in a row: stop trying. Outputs are already off
-         * and the independent watchdog is still running, so the only way out
-         * is a deliberate power cycle. */
-        for (;;) { __WFI(); }
+        /* More than three consecutive failures: stop the reboot loop and park
+         * safely with SWD available. IWDG feeding here is limited to this
+         * deliberate park state; normal watchdog supervision is unchanged. */
+        board_panic_park();
     }
     NVIC_SystemReset();
     for (;;) { __WFI(); }
@@ -647,7 +665,7 @@ int16_t board_encoder_delta(unsigned wheel)
     /* Free-running 16-bit counter difference: no read-then-clear race and the
      * signed cast handles wraparound. At a 5 ms poll the delta is far below
      * +-32768 counts even at maximum speed. */
-    const int16_t delta = (int16_t)(uint16_t)(now - encoder_last[wheel]);
+    const int16_t delta = board_encoder_wrap_delta(encoder_last[wheel], now);
     encoder_last[wheel] = now;
     encoder_total[wheel] += delta;
     return delta;
@@ -746,25 +764,77 @@ bool board_analog_init(void)
  * conversion set per control tick. */
 static uint16_t analog_cache[BOARD_ADC_RANKS];
 static bool analog_cache_ok;
+static bool adc_refresh_ok;
+static uint16_t adc_raw_bus;
+static uint16_t adc_raw_key;
+static uint16_t adc_timeout_count;
+static uint16_t adc_overrun_count;
+static uint16_t adc_start_error_count;
+static uint16_t adc_rank_error_count;
+static uint32_t adc_last_attempt_ms;
+static uint32_t adc_last_ok_ms;
+
+static void adc_count_inc(uint16_t *counter)
+{
+    if (*counter < 0xFFFFu) ++(*counter);
+}
 
 void board_analog_refresh(void)
 {
-    if (!analog_ready) return;
+    if (!analog_ready) {
+        analog_cache_ok = false;
+        adc_refresh_ok = false;
+        return;
+    }
+    adc_last_attempt_ms = HAL_GetTick();
     analog_cache_ok = false;
+    adc_refresh_ok = false;
+    /* Clear EOC/EOS/OVR from the previous scan; an OVR means rank data cannot
+     * be trusted even with OVR_DATA_PRESERVED. */
+    __HAL_ADC_CLEAR_FLAG(&analog_adc, ADC_FLAG_OVR | ADC_FLAG_EOC | ADC_FLAG_EOS);
     HAL_StatusTypeDef started = HAL_ADC_Start(&analog_adc);
     if (started == HAL_BUSY) {          /* recover a stale transaction */
         (void)HAL_ADC_Stop(&analog_adc);
         started = HAL_ADC_Start(&analog_adc);
     }
-    if (started != HAL_OK) return;
+    if (started != HAL_OK) {
+        adc_count_inc(&adc_start_error_count);
+        return;
+    }
 
     bool ok = true;
     for (unsigned i = 0; i < BOARD_ADC_RANKS; ++i) {
-        if (HAL_ADC_PollForConversion(&analog_adc, 1u) != HAL_OK) { ok = false; break; }
-        analog_cache[i] = (uint16_t)HAL_ADC_GetValue(&analog_adc);
+        if (HAL_ADC_PollForConversion(&analog_adc, 1u) != HAL_OK) {
+            adc_count_inc(&adc_timeout_count);
+            ok = false;
+            break;
+        }
+        if (__HAL_ADC_GET_FLAG(&analog_adc, ADC_FLAG_OVR)) {
+            adc_count_inc(&adc_overrun_count);
+            ok = false;
+            break;
+        }
+        const uint16_t raw = (uint16_t)HAL_ADC_GetValue(&analog_adc);
+        analog_cache[i] = raw;
+        if (i == 0u) adc_raw_bus = raw;
+        else adc_raw_key = raw;
+    }
+    if (ok && !__HAL_ADC_GET_FLAG(&analog_adc, ADC_FLAG_EOS)) {
+        /* Both ranks were read, but the sequence did not terminate cleanly. */
+        adc_count_inc(&adc_rank_error_count);
+        ok = false;
+    }
+    if (__HAL_ADC_GET_FLAG(&analog_adc, ADC_FLAG_OVR)) {
+        adc_count_inc(&adc_overrun_count);
+        ok = false;
     }
     (void)HAL_ADC_Stop(&analog_adc);
-    analog_cache_ok = ok;
+    __HAL_ADC_CLEAR_FLAG(&analog_adc, ADC_FLAG_OVR | ADC_FLAG_EOC | ADC_FLAG_EOS);
+    if (ok) {
+        analog_cache_ok = true;
+        adc_refresh_ok = true;
+        adc_last_ok_ms = adc_last_attempt_ms;
+    }
 }
 
 bool board_analog_key(uint16_t *raw_counts)
@@ -826,6 +896,25 @@ bool board_analog_battery(Reading *out)
         return false;
     }
     return analog_reading(0u, out);
+}
+
+void board_analog_get_diag(BoardAdcDiag *out)
+{
+    if (out == NULL) return;
+    out->ready = analog_ready;
+    out->cache_ok = analog_cache_ok;
+    out->refresh_ok = adc_refresh_ok;
+    out->calibrated = analog_cal[0].calibrated;
+    out->raw_bus = adc_raw_bus;
+    out->raw_key = adc_raw_key;
+    out->timeout_count = adc_timeout_count;
+    out->overrun_count = adc_overrun_count;
+    out->start_error_count = adc_start_error_count;
+    out->rank_error_count = adc_rank_error_count;
+    out->gain_milli = analog_cal[0].gain_milli;
+    out->offset_mv = analog_cal[0].offset_mv;
+    out->last_attempt_ms = adc_last_attempt_ms;
+    out->last_ok_ms = adc_last_ok_ms;
 }
 
 bool board_analog_k1(Reading *out)

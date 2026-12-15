@@ -1,4 +1,4 @@
-/* chen_bot_v_1_0 application core, V1.5.4.
+/* chen_bot_v_1_0 application core, V1.5.4.2 recovery.
  *
  * Task layout (see docs/FREERTOS_TASKS.md):
  *   control    5 ms   request apply, safety step, motion shaping, output, snapshot
@@ -27,6 +27,7 @@
 #include "keys.h"
 #include "lcd.h"
 #include "param_store.h"
+#include "power_monitor.h"
 #include "profile.h"
 #include "protocol.h"
 #include "servo_ctrl.h"
@@ -79,6 +80,7 @@ static struct {
     Chassis chassis;
     SpeedLoop speed[2];
     ServoCtrl servo;
+    PowerMonitor power;
     Hmi hmi;
     KeyFilter keys;
     /* Debounced key events travel from the control task to the HMI task
@@ -134,6 +136,8 @@ static struct {
     uint32_t imu_stamp_ms;
     uint32_t enc_still_ms[2];
     bool speed_loop_on;
+    uint8_t nvm_load_status;
+    bool nvm_calibration_ignored;
 
     /* Physical re-enable edge detection. */
     bool reen_level;
@@ -399,17 +403,16 @@ static SafetyInputs gather_inputs(uint32_t now, Reading battery)
      * same 500 ms / 10 s supervision as BLE. */
     in.pc_link = app.pc_ready && link_recent(app.last_pc_rx_ms, now, link_window);
 
-    /* V1.5.4: use the sample just taken in this control tick, not last tick's
-     * published snapshot, and fail closed when the bus is unreadable. */
-    in.voltage_valid = battery.valid &&
-        battery.source != DATA_INVALID && battery.source != DATA_STALE;
-    in.power_ok = false;
-    if (in.voltage_valid) {
-        const int32_t mv = battery.value;
-        in.power_ok = mv >= app.params.value[PARAM_VBAT_MIN_MV] &&
-                      mv <= BOARD_VBAT_OVERVOLT_MV &&
-                      mv <= app.params.value[PARAM_VBAT_MAX_MV];
-    }
+    /* V1.5.4.2: PowerMonitor owns the qualification policy (bounded start-up
+     * wait, invalid grace, severe out-of-range, stable recovery). This function
+     * only copies the live results; it never invents a valid voltage. */
+    (void)battery;
+    in.voltage_valid = app.power.sample_valid;
+    in.power_ok = app.power.sample_good;
+    in.power_stable = app.power.power_stable;
+    in.power_bad = app.power.power_bad;
+    in.power_wait = app.power.startup_waiting;
+    in.outputs_ready = board_pwm_ready();
     in.motion_timeout_ms = (uint32_t)app.params.value[PARAM_MOTION_TIMEOUT_MS];
 
 #if CHEN_FEATURE_ESTOP_INPUT
@@ -517,6 +520,14 @@ static void control_step(uint32_t now)
         (void)app.devices.voltage(app.devices.context, 2u, &snap.k2_mv);
     }
     const Reading battery = snap.battery_mv;
+    const int32_t vbat_min = app.params.value[PARAM_VBAT_MIN_MV];
+    const int32_t vbat_max = app.params.value[PARAM_VBAT_MAX_MV];
+    const int32_t vbat_eff_max = vbat_max < (int32_t)BOARD_VBAT_OVERVOLT_MV
+                                     ? vbat_max : (int32_t)BOARD_VBAT_OVERVOLT_MV;
+    const bool adc_sample_valid = battery.valid &&
+        battery.source != DATA_INVALID && battery.source != DATA_STALE;
+    power_monitor_step(&app.power, adc_sample_valid, battery.value, now,
+                       vbat_min, vbat_eff_max);
 
     /* This task owns the ADC. Sampling the key ladder here (and publishing it)
      * keeps the converter single-owner. */
@@ -563,13 +574,15 @@ static void control_step(uint32_t now)
                                           app.rpm_valid[wheel]};
     }
 
-    /* PE3: only a non-active safety machine may accept a physical re-enable.
-     * It clears hard faults and a boot/reset/link/estop re-enable requirement;
-     * it never clears a live session or replays old targets. */
+    /* PE3: maintenance clear for latched hard faults. It is NOT required for
+     * boot, STOP or a PE2/voltage live condition, and it never arms or replays
+     * old targets. If PE2 is open or the bus is not good/stable it does nothing. */
     if (reenable_press(now)) {
         const SafetyInputs probe = gather_inputs(now, battery);
         if (!safety_active(&app.safety) &&
-            safety_reenable(&app.safety, !probe.estop, probe.interlocks_valid, now)) {
+            safety_reenable_checked(&app.safety, !probe.estop, probe.interlocks_valid,
+                                    probe.voltage_valid && probe.power_ok && probe.power_stable,
+                                    now)) {
             reset_motion_pipeline(now);
         }
     }
@@ -672,13 +685,14 @@ static void control_step(uint32_t now)
     const bool want_power = safety_want_power(&app.safety);
     if (app.devices.power != NULL) {
         if (app.devices.power(app.devices.context, want_power) != DEV_OK && want_power) {
-            safety_trip(&app.safety, FAULT_DEVICE);
+            safety_trip_at(&app.safety, FAULT_DEVICE, now);
         }
     }
     const bool power_ready = board_power_ready();
     const bool bus_ok = in.voltage_valid && in.power_ok;
     const bool drive_allowed = safety_active(&app.safety) && CHEN_REAL_OUTPUTS &&
-        power_ready && bus_ok && !(in.estop_monitored && in.estop);
+        power_ready && bus_ok && !in.power_bad && !safety_motor_faulted(&app.safety) &&
+        !(in.estop_monitored && in.estop);
 
     /* Closed loop only when enabled; an invalid measurement stops the loop
      * instead of silently reverting to open loop. Open-loop remains the
@@ -698,11 +712,12 @@ static void control_step(uint32_t now)
     if (app.speed_loop_on &&
         ((requested_left != 0 && (speed_loop_invalid(&app.speed[0]) || !app.rpm_valid[0])) ||
          (requested_right != 0 && (speed_loop_invalid(&app.speed[1]) || !app.rpm_valid[1])))) {
-        safety_soft_fault(&app.safety, FAULT_ENCODER);
+        safety_motor_fault_at(&app.safety, FAULT_ENCODER, now);
     }
 
     bool permit = safety_active(&app.safety) && CHEN_REAL_OUTPUTS && power_ready &&
-        bus_ok && !(in.estop_monitored && in.estop);
+        bus_ok && !in.power_bad && !safety_motor_faulted(&app.safety) &&
+        !(in.estop_monitored && in.estop);
     if (!permit) {
         target_left = 0;
         target_right = 0;
@@ -713,21 +728,23 @@ static void control_step(uint32_t now)
      * advanced while K1/K2 were still open. */
     (void)chassis_set_wheels_at(&app.chassis, target_left, target_right, permit, now);
     if (chassis_stall_tripped(&app.chassis)) {
-        safety_soft_fault(&app.safety, FAULT_STALL);
+        safety_motor_fault_at(&app.safety, FAULT_STALL, now);
     }
     const uint8_t feedback = chassis_feedback_step(&app.chassis, board_encoder_ready(),
                                                    app.rpm_valid[0], app.rpm[0],
                                                    app.rpm_valid[1], app.rpm[1], now);
     if (feedback != 0u) {
-        safety_soft_fault(&app.safety,
-                          (feedback & CHASSIS_FEEDBACK_ENCODER) ? FAULT_ENCODER : FAULT_STALL);
+        safety_motor_fault_at(&app.safety,
+                              (feedback & CHASSIS_FEEDBACK_ENCODER) ? FAULT_ENCODER : FAULT_STALL,
+                              now);
     }
 
     /* Final output arbitration is based on the latest safety state after every
      * guard above. On any stop/fault the bridge is disabled before the command
      * is cleared; on a healthy drive the command is applied before STBY. */
     bool final_permit = safety_active(&app.safety) && CHEN_REAL_OUTPUTS &&
-        board_power_ready() && bus_ok && !(in.estop_monitored && in.estop);
+        board_power_ready() && bus_ok && !in.power_bad &&
+        !safety_motor_faulted(&app.safety) && !(in.estop_monitored && in.estop);
     int16_t left = final_permit ? chassis_wheel(&app.chassis, 0u) : 0;
     int16_t right = final_permit ? chassis_wheel(&app.chassis, 1u) : 0;
     bool output_ok = final_permit;
@@ -744,7 +761,7 @@ static void control_step(uint32_t now)
                 (void)app.devices.motor(app.devices.context, 0, 0);
             }
             chassis_abort(&app.chassis);
-            safety_soft_fault(&app.safety, FAULT_DEVICE);
+            safety_motor_fault_at(&app.safety, FAULT_MOTOR, now);
             output_ok = false;
             left = 0;
             right = 0;
@@ -778,12 +795,19 @@ static void control_step(uint32_t now)
     board_motor_get_state(&motor_state);
     BoardPowerState power_state;
     board_power_get_state(&power_state);
+    BoardAdcDiag adc_state;
+    board_analog_get_diag(&adc_state);
 
     snap.state = app.safety.state;
     snap.owner = app.safety.owner;
     snap.faults = app.safety.faults;
+    snap.motor_faults = app.safety.motor_faults;
+    snap.first_fault = app.safety.first_fault;
+    snap.first_fault_ms = app.safety.first_fault_ms;
+    snap.trip_count = app.safety.trip_count;
     snap.session = app.safety.session;
     snap.arm_count = app.safety.arm_count;
+    snap.params_revision = app.params.revision;
     snap.motion_permitted = output_ok;
     snap.left_cmd = app.safety.left;
     snap.right_cmd = app.safety.right;
@@ -819,6 +843,37 @@ static void control_step(uint32_t now)
     snap.speed_loop_invalid = speed_loop_invalid(&app.speed[0]) ||
                               speed_loop_invalid(&app.speed[1]);
     snap.nvm_ok = param_store_ok();
+    snap.nvm_load_status = app.nvm_load_status;
+    snap.nvm_calibration_ignored = app.nvm_calibration_ignored;
+    snap.outputs_ready = board_pwm_ready();
+    snap.pwm_ready = board_pwm_ready();
+    snap.analog_ready = board_analog_ready();
+    snap.power_wait = in.power_wait;
+    snap.power_ok = in.power_ok;
+    snap.power_stable = in.power_stable;
+    snap.power_bad = in.power_bad;
+    snap.power_overvoltage = in.voltage_valid && battery.value > vbat_eff_max;
+    snap.power_undervoltage = in.voltage_valid && battery.value < vbat_min;
+    snap.vbat_min_mv = (uint16_t)(vbat_min < 0 ? 0 : (vbat_min > 0xFFFF ? 0xFFFF : vbat_min));
+    snap.vbat_max_mv = (uint16_t)(vbat_max < 0 ? 0 : (vbat_max > 0xFFFF ? 0xFFFF : vbat_max));
+    snap.vbat_effective_max_mv = (uint16_t)(vbat_eff_max < 0 ? 0 :
+                                            (vbat_eff_max > 0xFFFF ? 0xFFFF : vbat_eff_max));
+    snap.adc_raw_bus = adc_state.raw_bus;
+    snap.adc_raw_key = adc_state.raw_key;
+    snap.adc_timeout_count = adc_state.timeout_count;
+    snap.adc_overrun_count = adc_state.overrun_count;
+    snap.adc_start_error_count = adc_state.start_error_count;
+    snap.adc_rank_error_count = adc_state.rank_error_count;
+    snap.adc_gain_milli = adc_state.gain_milli;
+    snap.adc_offset_mv = adc_state.offset_mv;
+    snap.adc_ready = adc_state.ready;
+    snap.adc_refresh_ok = adc_state.refresh_ok;
+    snap.adc_calibrated = adc_state.calibrated;
+    snap.battery_filtered_mv = app.power.filtered_mv;
+    snap.battery_filtered_valid = app.power.filter_valid;
+    snap.battery_age_ms = power_monitor_age_ms(&app.power, now);
+    snap.consecutive_valid = app.power.good_count;
+    snap.consecutive_invalid = app.power.invalid_count;
     snap.stall_ms = chassis_stall_ms(&app.chassis);
     snap.left_stall_ms = chassis_wheel_stall_ms(&app.chassis, 0u);
     snap.right_stall_ms = chassis_wheel_stall_ms(&app.chassis, 1u);
@@ -857,6 +912,24 @@ static void control_step(uint32_t now)
     publish(&snap);
 }
 
+/* Test seam: execute exactly one control tick without FreeRTOS/HAL clocks.
+ * Only the host fake-BSP integration tests call this; production always uses
+ * control_task(). */
+void app_control_tick(uint32_t now)
+{
+    control_step(now);
+}
+
+void app_test_frame(Owner source, const Frame *request)
+{
+    on_frame((void *)(uintptr_t)source, request);
+}
+
+void app_test_drain(void)
+{
+    drain_replies();
+}
+
 /* -------------------------------------------------------------------- tasks */
 
 static void control_task(void *argument)
@@ -866,7 +939,7 @@ static void control_task(void *argument)
     for (;;) {
         const uint32_t start_cycles = board_cycles();
         const uint32_t start = HAL_GetTick();
-        control_step(start);
+        app_control_tick(start);
         const uint32_t elapsed_us = board_cycles_to_us(board_cycles() - start_cycles);
         if (elapsed_us > app.loop_max_us) app.loop_max_us = elapsed_us;
 
@@ -886,7 +959,7 @@ static void control_task(void *argument)
             board_iwdg_feed();
         }
         if (elapsed_us > CHEN_TASK_DEADLINE_MS * 1000u) {
-            safety_soft_fault(&app.safety, FAULT_OVERRUN);
+            safety_soft_fault_at(&app.safety, FAULT_OVERRUN, HAL_GetTick());
         }
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(CHEN_CONTROL_PERIOD_MS));
     }
@@ -1106,9 +1179,14 @@ static void diag_task(void *argument)
 
 static void apply_calibration(const Params *params)
 {
-    /* V1.5.1 has one voltage channel (PC4 bus). The K1/K2 entries are gone. */
-    (void)board_analog_set_cal(0u, params->value[PARAM_VBUS_GAIN_MILLI],
-                               params->value[PARAM_VBUS_OFFSET_MV]);
+    /* V1.5.4.2: stored NVM calibration is NOT applied automatically. The
+     * nominal 11:1 divider (gain 8864, offset 0) is the trusted default; a
+     * stored calibration is preserved on flash and shown via SYS_DIAG/read
+     * tools, but only an explicit, verified maintenance procedure may use it.
+     * This prevents a historical calibration record from changing the voltage
+     * reading (H03/H05) and restores the V1.5.3 nominal behaviour. */
+    (void)params;
+    (void)board_analog_set_cal(0u, BOARD_ADC_GAIN_MILLI, 0);
 }
 
 bool app_init(const Devices *devices, bool can_arm, bool panel_ready)
@@ -1125,7 +1203,15 @@ bool app_init(const Devices *devices, bool can_arm, bool panel_ready)
      * not a fault - a first boot is normal. */
     params_defaults(&app.params);
     (void)param_store_load(&app.params);
+    app.nvm_load_status = param_store_load_status();
+    app.nvm_calibration_ignored =
+        app.nvm_load_status == (uint8_t)PARAM_LOAD_LEGACY ||
+        app.nvm_load_status == (uint8_t)PARAM_LOAD_LEGACY_FULL ||
+        app.params.value[PARAM_VBUS_GAIN_MILLI] != BOARD_ADC_GAIN_MILLI ||
+        app.params.value[PARAM_VBUS_OFFSET_MV] != 0;
     apply_calibration(&app.params);
+    power_monitor_init(&app.power, HAL_GetTick(), POWER_MONITOR_STARTUP_WAIT_MS,
+                       POWER_MONITOR_INVALID_GRACE_MS, POWER_MONITOR_RECOVER_MS);
 
     safety_begin(&app.safety);
     uint32_t boot_faults = 0u;
@@ -1176,7 +1262,10 @@ bool app_init(const Devices *devices, bool can_arm, bool panel_ready)
                              app.devices.power(app.devices.context, false) == DEV_OK;
     /* Self test passes only when the safe output state and the link that the
      * profile needs are both available. */
-    safety_self_test(&app.safety, outputs_off && (can_arm || CHEN_PROFILE == CHEN_SIM));
+    /* A failed motor-PWM init must not stop the LCD/PC/BLE/diagnostics, but it
+     * must not allow an ARM either. Self-test fails and the app still starts. */
+    safety_self_test(&app.safety, outputs_off && board_pwm_ready() &&
+                                  (can_arm || CHEN_PROFILE == CHEN_SIM));
     app.snapshot.state = app.safety.state;
     return outputs_off;
 }

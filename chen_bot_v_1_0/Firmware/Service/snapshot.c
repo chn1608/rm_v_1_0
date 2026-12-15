@@ -166,3 +166,58 @@ void snapshot_encode_build_info(uint8_t out[SNAPSHOT_BUILD_INFO_BYTES])
     memcpy(out + 2, version, length);
     protocol_put_u16(out + 14, 0u);
 }
+
+/* V1.5.4.2 read-only system/ADC/NVM/first-fault diagnostics (64 bytes).
+ * This is deliberately separate from STATUS (48 B layout 2 unchanged) and
+ * MOTOR_DIAG. Values are raw/readback/command data, never scope measurements.
+ */
+void snapshot_encode_sys_diag(const Snapshot *s, uint8_t out[SNAPSHOT_SYS_DIAG_BYTES])
+{
+    memset(out, 0, SNAPSHOT_SYS_DIAG_BYTES);
+    out[0] = SNAPSHOT_SYS_DIAG_LAYOUT;
+    uint8_t flags = 0u;
+    if (s->adc_ready) flags |= 0x01u;
+    if (s->adc_refresh_ok) flags |= 0x02u;
+    if (s->battery_mv.valid) flags |= 0x04u;
+    if (s->power_ok) flags |= 0x08u;
+    if (s->power_wait) flags |= 0x10u;
+    if (s->power_stable) flags |= 0x20u;
+    if (s->power_bad) flags |= 0x40u;
+    if (s->outputs_ready) flags |= 0x80u;
+    out[1] = flags;
+    uint8_t flags2 = 0u;
+    if (s->power_overvoltage) flags2 |= 0x01u;
+    if (s->power_undervoltage) flags2 |= 0x02u;
+    if (s->adc_calibrated) flags2 |= 0x04u;
+    if (s->nvm_calibration_ignored) flags2 |= 0x08u;
+    if (s->pwm_ready) flags2 |= 0x10u;
+    if (s->analog_ready) flags2 |= 0x20u;
+    if (s->nvm_ok) flags2 |= 0x40u;
+    if (s->battery_filtered_valid) flags2 |= 0x80u;
+    out[2] = flags2;
+    out[3] = (uint8_t)s->battery_mv.source;
+    out[4] = (uint8_t)s->state;
+    out[5] = s->nvm_load_status;
+    out[6] = s->consecutive_valid;
+    out[7] = s->consecutive_invalid;
+    protocol_put_u16(out + 8, s->adc_raw_bus);
+    protocol_put_u16(out + 10, s->adc_raw_key);
+    protocol_put_u16(out + 12, s->adc_timeout_count);
+    protocol_put_u16(out + 14, s->adc_overrun_count);
+    protocol_put_u16(out + 16, s->adc_start_error_count);
+    protocol_put_u16(out + 18, s->adc_rank_error_count);
+    protocol_put_u32(out + 20, (uint32_t)s->adc_gain_milli);
+    protocol_put_u32(out + 24, (uint32_t)s->adc_offset_mv);
+    protocol_put_u32(out + 28, (uint32_t)s->battery_mv.value);
+    protocol_put_u32(out + 32, (uint32_t)s->battery_filtered_mv);
+    protocol_put_u32(out + 36, s->battery_age_ms);
+    protocol_put_u32(out + 40, s->first_fault);
+    protocol_put_u32(out + 44, s->faults);
+    protocol_put_u16(out + 48, (uint16_t)(s->trip_count > 0xFFFFu ? 0xFFFFu : s->trip_count));
+    protocol_put_u32(out + 50, s->params_revision);
+    protocol_put_u16(out + 54, s->vbat_min_mv);
+    protocol_put_u16(out + 56, s->vbat_effective_max_mv);
+    protocol_put_u16(out + 58, s->vbat_max_mv);
+    protocol_put_u16(out + 60, s->faults & 0xFFFFu); /* low half for convenience */
+    protocol_put_u16(out + 62, 0u);
+}

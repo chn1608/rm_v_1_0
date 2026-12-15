@@ -73,6 +73,23 @@ bool board_reenable_pressed(void);
 bool board_analog_battery(Reading *out);
 bool board_analog_k1(Reading *out);
 bool board_analog_k2(Reading *out);
+typedef struct {
+    bool ready;
+    bool cache_ok;
+    bool refresh_ok;
+    bool calibrated;
+    uint16_t raw_bus;
+    uint16_t raw_key;
+    uint16_t timeout_count;
+    uint16_t overrun_count;
+    uint16_t start_error_count;
+    uint16_t rank_error_count;
+    int32_t gain_milli;
+    int32_t offset_mv;
+    uint32_t last_attempt_ms;
+    uint32_t last_ok_ms;
+} BoardAdcDiag;
+void board_analog_get_diag(BoardAdcDiag *out);
 /* Two point calibration: millivolts = raw * gain_milli / 1000 + offset_mv.
  * Channel 0 = bus (PC4); channels 1/2 (K1/K2 sense) are reserved absent in
  * V3.2 C01 (PA4/PA6 are camera connector pins). Returns false for a bad
@@ -85,6 +102,11 @@ bool board_relay_state(unsigned relay, bool *closed);
 /* Signed count difference since the previous call (hardware counter wrap is
  * handled by the cast; at a 5 ms poll the delta never approaches +-32768). */
 int16_t board_encoder_delta(unsigned wheel);
+/* Pure free-running 16-bit encoder difference (host-testable). */
+static inline int16_t board_encoder_wrap_delta(uint16_t previous, uint16_t current)
+{
+    return (int16_t)(uint16_t)(current - previous);
+}
 uint16_t board_encoder_raw(unsigned wheel);
 int32_t board_encoder_total(unsigned wheel);
 void board_encoder_reset_total(void);

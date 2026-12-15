@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board_config.h"
+#include "board.h"
 #include "chassis.h"
 #include "debug_service.h"
 #include "features.h"
@@ -11,6 +12,7 @@
 #include "param_store.h"
 #include "params.h"
 #include "pid.h"
+#include "power_monitor.h"
 #include "profile.h"
 #include "protocol.h"
 #include "safety.h"
@@ -136,7 +138,7 @@ static void test_param_store(void)
     assert(param_store_build(&p, record) == PARAM_STORE_BYTES);
     assert(protocol_u32(record) == PARAM_STORE_MAGIC);
     assert(protocol_u32(record + 4) == PARAM_STORE_VERSION);
-    assert(PARAM_STORE_VERSION == 2u);   /* K1/K2 records removed in V1.5.1 */
+    assert(PARAM_STORE_VERSION == 3u);   /* V1.5.4.2 legacy-safe schema */
 
     Params loaded;
     assert(param_store_parse(record, &loaded));
@@ -164,8 +166,9 @@ static void test_param_store(void)
     protocol_put_u32(record + crc_offset, hash);
     assert(!param_store_parse(record, &loaded));
 
-    /* A version 1 record (written by V1.5.0, with K1/K2 entries) must be
-     * rejected by V1.5.1 instead of being read into the wrong fields. */
+    /* Version 1 (V1.5.0) and version 2 (V1.5.1..V1.5.4) records are valid data
+     * on flash but are NOT auto-applied by V1.5.4.2. The scan reports them as
+     * LEGACY and preserves them. */
     params_defaults(&p);
     (void)param_store_build(&p, record);
     protocol_put_u32(record + 4, 1u);
@@ -176,9 +179,106 @@ static void test_param_store(void)
     }
     protocol_put_u32(record + crc_offset, hash);
     assert(!param_store_parse(record, &loaded));
+    protocol_put_u32(record + 4, 2u);
+    hash = 2166136261u;
+    for (unsigned i = 0; i < crc_offset; ++i) {
+        hash ^= record[i];
+        hash *= 16777619u;
+    }
+    protocol_put_u32(record + crc_offset, hash);
+    assert(!param_store_parse(record, &loaded));
 
     /* Without flash the driver reports failure instead of pretending. */
     assert(!param_store_save(&p));
+    assert(param_store_load_status() == (uint8_t)PARAM_LOAD_NO_FLASH);
+}
+
+/* T05: blank / legacy / CRC-bad / out-of-range / dirty / full flash images.
+ * param_store_scan is pure: it must never modify the image, never pick a
+ * legacy v2 calibration, and never erase a full sector. */
+static void test_param_scan(void)
+{
+    enum { SLOTS = 6 };
+    uint8_t image[SLOTS * PARAM_STORE_BYTES];
+    memset(image, 0xFF, sizeof(image));
+    Params p;
+    params_defaults(&p);
+    assert(params_set(&p, PARAM_MOTOR_LIMIT, 650, true));
+    uint8_t record[PARAM_STORE_BYTES];
+    assert(param_store_build(&p, record) == PARAM_STORE_BYTES);
+
+    Params out;
+    params_defaults(&out);
+    uint8_t status = 0u;
+    uint32_t next = 99u;
+    assert(!param_store_scan(image, SLOTS, &out, &status, &next));
+    assert(status == (uint8_t)PARAM_LOAD_BLANK && next == 0u);
+    assert(out.value[PARAM_MOTOR_LIMIT] == BOARD_MOTOR_LIMIT_PERMILLE);
+
+    /* Valid v3 record at slot 1: applied, next slot is the first empty. */
+    memcpy(image + PARAM_STORE_BYTES, record, sizeof(record));
+    assert(param_store_scan(image, SLOTS, &out, &status, &next));
+    assert(status == (uint8_t)PARAM_LOAD_OK);
+    assert(out.value[PARAM_MOTOR_LIMIT] == 650);
+    assert(next == 0u);
+
+    /* A v2 record with a valid CRC is legacy: not applied and reported. */
+    memset(image, 0xFF, sizeof(image));
+    memcpy(image, record, sizeof(record));
+    protocol_put_u32(image + 4, 2u);
+    uint32_t hash = 2166136261u;
+    for (unsigned i = 0; i < PARAM_STORE_BYTES - 8u; ++i) {
+        hash ^= image[i];
+        hash *= 16777619u;
+    }
+    protocol_put_u32(image + PARAM_STORE_BYTES - 8u, hash);
+    params_defaults(&out);
+    assert(!param_store_scan(image, SLOTS, &out, &status, &next));
+    assert(status == (uint8_t)PARAM_LOAD_LEGACY && next == 1u);
+    assert(out.value[PARAM_MOTOR_LIMIT] == BOARD_MOTOR_LIMIT_PERMILLE);
+    /* The legacy bytes are untouched. */
+    assert(protocol_u32(image + 4) == 2u);
+
+    /* CRC-bad record: reported invalid, defaults kept, no erase. */
+    protocol_put_u32(image + 4, PARAM_STORE_VERSION);  /* v3 + stale CRC */
+    image[40] ^= 0xFFu;
+    params_defaults(&out);
+    assert(!param_store_scan(image, SLOTS, &out, &status, &next));
+    assert(status == (uint8_t)PARAM_LOAD_INVALID);
+    assert(out.value[PARAM_MOTOR_LIMIT] == BOARD_MOTOR_LIMIT_PERMILLE);
+
+    /* Out-of-range record with a good CRC is rejected. */
+    memset(image, 0xFF, sizeof(image));
+    memcpy(image, record, sizeof(record));
+    protocol_put_u32(image + 16 + (unsigned)PARAM_MOTOR_LIMIT * 4u, 0xFFFFFFFFu);
+    hash = 2166136261u;
+    for (unsigned i = 0; i < PARAM_STORE_BYTES - 8u; ++i) {
+        hash ^= image[i];
+        hash *= 16777619u;
+    }
+    protocol_put_u32(image + PARAM_STORE_BYTES - 8u, hash);
+    params_defaults(&out);
+    assert(!param_store_scan(image, SLOTS, &out, &status, &next));
+    assert(status == (uint8_t)PARAM_LOAD_INVALID);
+
+    /* Dirty slot at 0 followed by a valid v3 at 1: still found. */
+    memset(image, 0xFF, sizeof(image));
+    image[0] = 0x11u;
+    memcpy(image + PARAM_STORE_BYTES, record, sizeof(record));
+    assert(param_store_scan(image, SLOTS, &out, &status, &next));
+    /* The dirty slot is never overwritten; append goes to the first empty slot. */
+    assert(status == (uint8_t)PARAM_LOAD_OK && next == 2u);
+    assert(out.value[PARAM_MOTOR_LIMIT] == 650);
+
+    /* Full image: record still applied, save target is SLOTS (refused), no
+     * erase/compaction in scan. */
+    uint8_t full[2 * PARAM_STORE_BYTES];
+    memset(full, 0xFF, sizeof(full));
+    memcpy(full, record, sizeof(record));
+    memcpy(full + PARAM_STORE_BYTES, record, sizeof(record));
+    assert(param_store_scan(full, 2u, &out, &status, &next));
+    assert(status == (uint8_t)PARAM_LOAD_FULL && next == 2u);
+    assert(out.value[PARAM_MOTOR_LIMIT] == 650);
 }
 
 /* ------------------------------------------------------------------ safety */
@@ -189,6 +289,10 @@ static SafetyInputs healthy(void)
     in.interlocks_valid = true;
     in.power_ok = true;
     in.voltage_valid = true;
+    in.power_stable = true;
+    in.power_bad = false;
+    in.power_wait = false;
+    in.outputs_ready = true;
     in.ble_link = true;
     in.ble_connected = true;
     in.pc_link = true;
@@ -202,7 +306,6 @@ static Safety armed_remote(void)
     Safety s;
     safety_begin(&s);
     safety_self_test(&s, true);
-    assert(safety_reenable(&s, true, true, 50u));
     assert(safety_arm(&s, healthy(), OWNER_BLE, true, 100u));
     return s;
 }
@@ -215,16 +318,14 @@ static void test_safety_arm(void)
     safety_self_test(&s, true);
     assert(s.state == STANDBY);
 
-    /* V1.5.4 / V3.2: boot requires a fresh physical PE3 confirmation. */
+    /* V1.5.4.2: boot/STOP do not require PE3; PE2 and bus validity are live. */
     SafetyInputs in = healthy();
-    assert(!safety_arm(&s, in, OWNER_PC, false, 100u));
-    assert(safety_reenable(&s, true, true, 110u));
-    assert(safety_arm(&s, in, OWNER_PC, false, 120u));
+    assert(safety_arm(&s, in, OWNER_PC, false, 100u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_PC);
     assert(s.link_watch && s.link_owner == OWNER_PC);
     safety_stop(&s);
     assert(!s.reenable_required);       /* normal STOP does not require PE3 */
-    /* V1.5.4: an explicit STOP still allows the next ARM without PE3. */
+    /* An explicit STOP still allows the next ARM without PE3. */
     assert(safety_arm(&s, in, OWNER_BLE, true, 130u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
     assert(s.want_power);
@@ -255,8 +356,7 @@ static void test_safety_arm(void)
     assert(s.session == session + 1u);
     assert(s.state == REMOTE_ACTIVE);
 
-    /* An explicit stop drops the power request; V1.5.4 can re-arm without PE3.
-     * A hard fault or estop release requires PE3. */
+    /* An explicit stop drops the power request; re-arm without PE3. */
     safety_stop(&s);
     assert(s.state == STANDBY && !s.want_power && !s.reenable_required);
     assert(safety_arm(&s, in, OWNER_BLE, true, 700u));
@@ -266,7 +366,9 @@ static void test_safety_arm(void)
     safety_trip(&s, FAULT_DEVICE);
     assert(s.state == FAULT && s.reenable_required);
     assert(!safety_arm(&s, in, OWNER_BLE, true, 800u));
-    assert(safety_reenable(&s, true, true, 810u));
+    SafetyInputs re = healthy();
+    assert(safety_reenable_checked(&s, true, true,
+                                   re.voltage_valid && re.power_ok && re.power_stable, 810u));
     assert(safety_arm(&s, in, OWNER_BLE, true, 820u));
     assert(s.state == REMOTE_ACTIVE);
 }
@@ -280,7 +382,6 @@ static void test_safety_idle_arm(void)
     safety_begin(&s);
     safety_self_test(&s, true);
     SafetyInputs in = healthy();
-    assert(safety_reenable(&s, true, true, 90u));
     assert(safety_arm(&s, in, OWNER_PC, false, 100u));
     safety_step(&s, in, 100u + CHEN_MOTION_TIMEOUT_MS + 1u);
     assert(safety_active(&s));
@@ -297,7 +398,6 @@ static void test_safety_idle_arm(void)
     safety_begin(&z);
     safety_self_test(&z, true);
     SafetyInputs zin = healthy();
-    assert(safety_reenable(&z, true, true, 90u));
     assert(safety_arm(&z, zin, OWNER_PC, false, 100u));
     assert(safety_motion(&z, zin, OWNER_PC, z.session, 1u, 300, 300, 110u));
     assert(safety_motion(&z, zin, OWNER_PC, z.session, 2u, 0, 0, 120u));
@@ -338,9 +438,25 @@ static void test_safety_link(void)
     assert(!safety_arm(&s, healthy(), OWNER_BLE, true, 20000u));
 
     /* Re-enable clears the hard fault and the next arm gets a new session. */
-    assert(safety_reenable(&s, true, true, 21000u));
+    SafetyInputs re = healthy();
+    assert(safety_reenable_checked(&s, true, true,
+                                   re.voltage_valid && re.power_ok && re.power_stable, 21000u));
     assert(safety_arm(&s, healthy(), OWNER_BLE, true, 21010u));
     assert(s.session == session + 1u);
+
+    /* Short loss + recovery: motion is disarmed, but a normal ARM returns
+     * without PE3 (V1.5.4.2 removes the repeated confirmation). */
+    Safety q = armed_remote();
+    SafetyInputs qlost = healthy();
+    qlost.ble_link = false;
+    safety_step(&q, qlost, 700u);
+    assert(safety_link_stage(&q) == LINK_DEGRADED);
+    assert(!safety_active(&q));
+    safety_step(&q, healthy(), 800u);
+    assert(safety_link_stage(&q) == LINK_OK);
+    assert(!q.reenable_required);
+    assert(safety_arm(&q, healthy(), OWNER_BLE, true, 810u));
+    assert(safety_active(&q));
 }
 
 /* V1.5.1: a PC-owned session is supervised on the PC link, not on BLE. */
@@ -349,7 +465,6 @@ static void test_safety_pc_link(void)
     Safety s;
     safety_begin(&s);
     safety_self_test(&s, true);
-    assert(safety_reenable(&s, true, true, 50u));
     SafetyInputs in = healthy();
     assert(safety_arm(&s, in, OWNER_PC, false, 100u));
     assert(s.link_owner == OWNER_PC);
@@ -367,7 +482,9 @@ static void test_safety_pc_link(void)
     assert(!s.want_power);
 
     /* A healthy PC link but a dead BLE link must not degrade a PC session. */
-    assert(safety_reenable(&s, true, true, 20000u));
+    SafetyInputs re = healthy();
+    assert(safety_reenable_checked(&s, true, true,
+                                   re.voltage_valid && re.power_ok && re.power_stable, 20000u));
     SafetyInputs pc_only = healthy();
     pc_only.ble_link = false;
     assert(safety_arm(&s, pc_only, OWNER_PC, false, 20010u));
@@ -385,19 +502,23 @@ static void test_safety_estop(void)
     SafetyInputs in = healthy();
     in.estop = true;
 
-    /* V1.5.4 / V3.2: an open PE2 (NC2) latches ESTOP, removes authority and
-     * drops the power request; PE3 cannot clear it while PE2 is still open. */
+    /* V1.5.4.2: PE2 is a live interlock. Open -> ESTOP/off/no authority; it is
+     * not a permanent PE3 lock. */
     safety_step(&s, in, 100u);
     assert(s.state == ESTOP);
     assert((s.faults & FAULT_ESTOP) != 0u);
     assert(!safety_active(&s));
     assert(!s.want_power);
-    assert(s.reenable_required);
+    assert(!s.reenable_required);
     assert(!safety_arm(&s, in, OWNER_BLE, true, 110u));
+    /* PE3 cannot bypass an open emergency stop. */
     assert(!safety_reenable(&s, false, true, 120u));
     in.estop = false;
-    assert(safety_reenable(&s, true, true, 130u));
+    safety_step(&s, in, 130u);
     assert(s.state == STANDBY);
+    assert((s.faults & FAULT_ESTOP) == 0u);
+    /* Release returns to STANDBY, never auto-ARM; no PE3 needed. */
+    assert(!safety_active(&s));
     assert(safety_arm(&s, in, OWNER_BLE, true, 140u));
     assert(s.state == REMOTE_ACTIVE);
 
@@ -409,14 +530,18 @@ static void test_safety_estop(void)
     assert((s.faults & FAULT_ESTOP) != 0u);
     assert(s.left == 0 && s.right == 0);
     assert(!s.want_power);
+    SafetyInputs released = healthy();
+    safety_step(&s, released, 160u);
+    assert(s.state == STANDBY);
+    assert(!safety_active(&s));
 
     /* A re-enable while active is denied and must not replay old targets. */
     Safety a;
     safety_begin(&a);
     safety_self_test(&a, true);
-    assert(safety_reenable(&a, true, true, 10u));
-    assert(safety_arm(&a, in, OWNER_PC, false, 20u));
-    assert(safety_motion(&a, in, OWNER_PC, a.session, 1u, 500, 500, 30u));
+    assert(safety_arm(&a, released, OWNER_PC, false, 20u));
+    assert(safety_motion(&a, released, OWNER_PC, a.session, 1u, 500, 500, 30u));
+    assert(safety_servo(&a, released, OWNER_PC, a.session, 1700u, 30u));
     assert(!safety_reenable(&a, true, true, 40u));
     assert(safety_active(&a));
     assert(a.left == 500 && a.right == 500);
@@ -428,40 +553,77 @@ static void test_safety_voltage(void)
     safety_begin(&s);
     safety_self_test(&s, true);
     SafetyInputs in = healthy();
-    assert(safety_reenable(&s, true, true, 10u));
     assert(safety_arm(&s, in, OWNER_BLE, true, 20u));
     assert(safety_motion(&s, in, OWNER_BLE, s.session, 1u, 300, 300, 30u));
 
-    /* An unreadable/missing bus is fail-closed while running (V1.5.4). */
+    /* A live power fault cuts output immediately but is not a PE3 lock. */
     SafetyInputs invalid = healthy();
     invalid.voltage_valid = false;
     invalid.power_ok = false;
+    invalid.power_stable = false;
+    invalid.power_bad = true;
     safety_step(&s, invalid, 40u);
     assert(s.state == FAULT);
     assert((s.faults & FAULT_POWER) != 0u);
     assert(!safety_active(&s));
     assert(!s.want_power);
-    assert(s.reenable_required);
+    assert(!s.reenable_required);
     assert(!safety_arm(&s, invalid, OWNER_BLE, true, 50u));
+    const uint32_t trips = s.trip_count;
+    safety_step(&s, invalid, 45u);
+    safety_step(&s, invalid, 50u);
+    assert(s.trip_count == trips);          /* no 5 ms re-count / re-latch */
 
-    /* Recovery requires PE3 and a valid sample again. */
-    assert(safety_reenable(&s, true, true, 60u));
-    assert(safety_arm(&s, in, OWNER_BLE, true, 70u));
-    safety_step(&s, in, 80u);
+    /* One good sample is not enough: wait for the stable window. */
+    SafetyInputs recovering = healthy();
+    recovering.power_stable = false;
+    safety_step(&s, recovering, 60u);
+    assert(s.state == FAULT);
+    assert(!safety_arm(&s, recovering, OWNER_BLE, true, 70u));
+    recovering.power_stable = true;
+    safety_step(&s, recovering, 180u);
+    assert(s.state == STANDBY);
+    assert((s.faults & FAULT_POWER) == 0u);
+    assert(safety_arm(&s, recovering, OWNER_BLE, true, 190u));
     assert(safety_active(&s));
 
-    /* Out-of-window but valid voltage is also a hard power fault. */
+    /* Out-of-window sample with valid measurement -> FAULT_POWER, then
+     * auto-recovery after a stable good window. */
     SafetyInputs over = healthy();
     over.power_ok = false;
-    safety_step(&s, over, 90u);
+    over.power_bad = true;
+    safety_step(&s, over, 200u);
     assert(s.state == FAULT);
     assert((s.faults & FAULT_POWER) != 0u);
+
+    /* Bounded start-up wait: no samples -> no fault loop, no ARM. */
+    Safety b;
+    safety_begin(&b);
+    safety_self_test(&b, true);
+    SafetyInputs wait = healthy();
+    wait.voltage_valid = false;
+    wait.power_ok = false;
+    wait.power_stable = false;
+    wait.power_wait = true;
+    for (uint32_t t = 0u; t < 500u; t += 5u) safety_step(&b, wait, t);
+    assert(b.state == STANDBY);
+    assert((b.faults & FAULT_POWER) == 0u);
+    assert(!safety_arm(&b, wait, OWNER_PC, false, 505u));
+    /* Timeout/failure is reported as a live power fault, recoverable later. */
+    wait.power_wait = false;
+    wait.power_bad = true;
+    safety_step(&b, wait, 510u);
+    assert(b.state == FAULT && (b.faults & FAULT_POWER) != 0u);
+    SafetyInputs back = healthy();
+    back.power_stable = true;
+    safety_step(&b, back, 620u);
+    assert(b.state == STANDBY);
+    assert(safety_arm(&b, back, OWNER_PC, false, 630u));
 
     /* Motion timeout uses the parameter window when supplied. */
     Safety t;
     safety_begin(&t);
     safety_self_test(&t, true);
-    assert(safety_reenable(&t, true, true, 10u));
     SafetyInputs fast = healthy();
     fast.motion_timeout_ms = 100u;
     assert(safety_arm(&t, fast, OWNER_PC, false, 20u));
@@ -469,6 +631,116 @@ static void test_safety_voltage(void)
     safety_step(&t, fast, 131u);
     assert(!safety_active(&t));
     assert((t.faults & FAULT_TIMEOUT) != 0u);
+}
+
+/* T01–T04: bus qualification without touching the hardware. */
+static void test_power_monitor(void)
+{
+    PowerMonitor pm;
+    /* T01: bounded startup wait with no ADC samples. */
+    power_monitor_init(&pm, 0u, 500u, 20u, 100u);
+    for (uint32_t t = 0u; t < 500u; t += 5u) {
+        power_monitor_step(&pm, false, 0, t, 12000, 17400);
+        assert(pm.startup_waiting);
+        assert(!pm.power_bad);
+        assert(!pm.power_stable);
+    }
+    power_monitor_step(&pm, false, 0, 500u, 12000, 17400);
+    assert(!pm.startup_waiting);
+    assert(pm.power_bad);                       /* explained power fault */
+    assert(power_monitor_age_ms(&pm, 500u) == POWER_MONITOR_AGE_UNKNOWN);
+    /* Good samples recover after the stable window. */
+    for (uint32_t t = 505u; t <= 620u; t += 5u) {
+        power_monitor_step(&pm, true, 14800, t, 12000, 17400);
+    }
+    assert(pm.power_stable && !pm.power_bad);
+    assert(power_monitor_age_ms(&pm, 620u) == 0u);
+
+    /* Startup with good samples ends the wait as soon as stable. */
+    power_monitor_init(&pm, 0u, 500u, 20u, 100u);
+    for (uint32_t t = 0u; t <= 110u; t += 5u) {
+        power_monitor_step(&pm, true, 14800, t, 12000, 17400);
+    }
+    assert(!pm.startup_waiting);
+    assert(pm.power_stable && !pm.power_bad);
+
+    /* T02: one invalid sample is tolerated; persistent invalid faults; no
+     * fake voltage value is marked good. */
+    power_monitor_init(&pm, 0u, 0u, 20u, 100u);
+    for (uint32_t t = 0u; t <= 100u; t += 5u) {
+        power_monitor_step(&pm, true, 14800, t, 12000, 17400);
+    }
+    assert(pm.power_stable);
+    power_monitor_step(&pm, false, 0, 105u, 12000, 17400);
+    assert(!pm.power_bad && !pm.sample_valid);
+    power_monitor_step(&pm, true, 14800, 110u, 12000, 17400);
+    assert(!pm.power_bad);          /* one good sample resets bad, not stability */
+    for (uint32_t t = 200u; t <= 220u; t += 5u) {
+        power_monitor_step(&pm, false, 0, t, 12000, 17400);
+    }
+    assert(pm.power_bad);
+    for (uint32_t t = 225u; t <= 340u; t += 5u) {
+        power_monitor_step(&pm, true, 14800, t, 12000, 17400);
+    }
+    assert(!pm.power_bad && pm.power_stable);
+
+    /* T03: a slow 12 -> 4 V decline is a real out-of-range condition as soon
+     * as it crosses the 12 V floor (no long averaging hiding it). */
+    power_monitor_init(&pm, 0u, 0u, 20u, 100u);
+    bool tripped = false;
+    for (uint32_t i = 0u; i < 200u; ++i) {
+        const int32_t mv = 14800 - (int32_t)i * 20;   /* 14.8 -> 10.8 V */
+        power_monitor_step(&pm, true, mv, i * 5u, 12000, 17400);
+        if (mv < 12000 && pm.power_bad) tripped = true;
+    }
+    assert(tripped);
+    assert(pm.power_bad);
+
+    /* T04: out-of-range is immediate; invalid vs out-of-range is distinct. */
+    power_monitor_init(&pm, 0u, 0u, 20u, 100u);
+    power_monitor_step(&pm, true, 17500, 0u, 12000, 17400);
+    assert(pm.power_bad);
+    assert(pm.sample_valid && !pm.sample_good);
+    power_monitor_init(&pm, 0u, 0u, 20u, 100u);
+    power_monitor_step(&pm, false, 0, 0u, 12000, 17400);
+    assert(!pm.power_bad && !pm.sample_valid);
+}
+
+/* H09/T07: motor-local faults stop the chassis but keep the healthy steering
+ * session and its servo authority. Global faults still remove power/servo. */
+static void test_motor_fault_isolation(void)
+{
+    Safety s = armed_remote();
+    SafetyInputs in = healthy();
+    assert(safety_motion(&s, in, OWNER_BLE, s.session, 1u, 400, 400, 120u));
+    assert(safety_servo(&s, in, OWNER_BLE, s.session, 1800u, 121u));
+    safety_motor_fault_at(&s, FAULT_STALL, 130u);
+    assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
+    assert(safety_active(&s));
+    assert(safety_motor_faulted(&s));
+    assert(s.left == 0 && s.right == 0);
+    assert(!s.motion_permitted);
+    assert(s.servo_us == 1800u && s.servo_valid);
+    assert(s.want_power || safety_active(&s));
+    /* Motion is rejected while the motor fault is latched; steering is not. */
+    assert(!safety_motion(&s, in, OWNER_BLE, s.session, 2u, 100, 100, 140u));
+    assert(safety_servo(&s, in, OWNER_BLE, s.session, 1600u, 141u));
+    assert(s.servo_us == 1600u);
+    /* A persistent stall does not re-count or change the first cause. */
+    const uint32_t trips = s.trip_count;
+    safety_motor_fault_at(&s, FAULT_STALL, 150u);
+    assert(s.trip_count == trips);
+    assert((s.first_fault & FAULT_STALL) != 0u);
+    /* STOP clears the motor-local latch; a global fault still cuts power. */
+    safety_stop(&s);
+    assert(!safety_motor_faulted(&s));
+    assert((s.faults & FAULT_STALL) == 0u);
+    assert(s.state == STANDBY);
+    assert(safety_arm(&s, in, OWNER_BLE, true, 160u));
+    safety_trip_at(&s, FAULT_POWER, 170u);
+    assert(!safety_active(&s));
+    assert(!s.want_power);
+    assert(s.servo_us == 0u);
 }
 
 /* ----------------------------------------------------------------- chassis */
@@ -635,6 +907,11 @@ static void test_speed_loop(void)
     assert(speed_loop_step(&loop, 500, 75, true, 20u) == 0);
     /* Zero command resets the loop. */
     assert(speed_loop_step(&loop, 0, 0, true, 20u) == 0);
+
+    /* T13: free-running 16-bit encoder difference handles wrap and direction. */
+    assert(board_encoder_wrap_delta(0xFFFEu, 0x0002u) == 4);
+    assert(board_encoder_wrap_delta(0x0001u, 0xFFFFu) == -2);
+    assert(board_encoder_wrap_delta(0x8000u, 0x8000u) == 0);
 }
 
 /* --------------------------------------------------------------------- keys */
@@ -909,9 +1186,67 @@ static void test_motor_diag(void)
     uint8_t build[SNAPSHOT_BUILD_INFO_BYTES];
     snapshot_encode_build_info(build);
     assert(build[0] == SNAPSHOT_BUILD_INFO_LAYOUT);
-    assert(build[1] == 5u);
-    assert(memcmp(build + 2, "1.5.4", 5u) == 0);
-    assert(build[2 + 5] == 0u);
+    assert(build[1] == 7u);
+    assert(memcmp(build + 2, "1.5.4.2", 7u) == 0);
+    assert(build[2 + 7] == 0u);
+
+    /* V1.5.4.2 SYS_DIAG: raw ADC, computed/filtered voltage, NVM status and
+     * first-fault are independent of STATUS/MOTOR_DIAG. */
+    Snapshot d;
+    snapshot_clear(&d);
+    d.state = FAULT;
+    d.adc_ready = true;
+    d.adc_refresh_ok = true;
+    d.battery_mv = (Reading){5350, 1000u, DATA_UNCALIBRATED, true};
+    d.battery_filtered_mv = 5400;
+    d.battery_filtered_valid = true;
+    d.battery_age_ms = 5u;
+    d.adc_raw_bus = 603u;
+    d.adc_raw_key = 2000u;
+    d.adc_timeout_count = 1u;
+    d.adc_overrun_count = 2u;
+    d.adc_start_error_count = 3u;
+    d.adc_rank_error_count = 4u;
+    d.adc_gain_milli = 8864;
+    d.adc_offset_mv = 0;
+    d.first_fault = FAULT_POWER;
+    d.faults = FAULT_POWER;
+    d.trip_count = 1u;
+    d.params_revision = 7u;
+    d.vbat_min_mv = 12000u;
+    d.vbat_max_mv = 17400u;
+    d.vbat_effective_max_mv = 17400u;
+    d.nvm_load_status = (uint8_t)PARAM_LOAD_LEGACY;
+    d.nvm_calibration_ignored = true;
+    d.power_wait = true;
+    d.power_ok = false;
+    d.power_stable = false;
+    d.power_bad = true;
+    uint8_t sys[SNAPSHOT_SYS_DIAG_BYTES];
+    snapshot_encode_sys_diag(&d, sys);
+    assert(sys[0] == SNAPSHOT_SYS_DIAG_LAYOUT);
+    assert((sys[1] & 0x03u) == 0x03u);
+    assert((sys[1] & 0x04u) != 0u);   /* valid reading */
+    assert((sys[1] & 0x10u) != 0u);   /* startup wait */
+    assert((sys[1] & 0x40u) != 0u);   /* power bad */
+    assert(sys[4] == (uint8_t)FAULT);
+    assert(sys[5] == (uint8_t)PARAM_LOAD_LEGACY);
+    assert(protocol_u16(sys + 8) == 603u);
+    assert(protocol_u16(sys + 10) == 2000u);
+    assert(protocol_u16(sys + 12) == 1u);
+    assert(protocol_u16(sys + 14) == 2u);
+    assert(protocol_u16(sys + 16) == 3u);
+    assert(protocol_u16(sys + 18) == 4u);
+    assert((int32_t)protocol_u32(sys + 20) == 8864);
+    assert((int32_t)protocol_u32(sys + 28) == 5350);
+    assert((int32_t)protocol_u32(sys + 32) == 5400);
+    assert(protocol_u32(sys + 36) == 5u);
+    assert(protocol_u32(sys + 40) == FAULT_POWER);
+    assert(protocol_u32(sys + 44) == FAULT_POWER);
+    assert(protocol_u16(sys + 48) == 1u);
+    assert(protocol_u32(sys + 50) == 7u);
+    assert(protocol_u16(sys + 54) == 12000u);
+    assert(protocol_u16(sys + 56) == 17400u);
 }
 
 /* ------------------------------------------------------------ debug service */
@@ -937,6 +1272,7 @@ static void test_debug(void)
     assert(debug_is_inline(MSG_VERSION));
     assert(debug_is_inline(MSG_HEALTH));
     assert(debug_is_inline(MSG_PARAM_GET));
+    assert(debug_is_inline(MSG_SYS_DIAG));
     assert(!debug_is_inline(MSG_ARM));
     assert(!debug_is_inline(MSG_MOTION));
     assert(!debug_is_inline(MSG_PARAM_SET));
@@ -965,6 +1301,7 @@ static void test_debug(void)
     assert((features & CHEN_FEATURE_BIT_IMU) != 0u);
     assert((features & CHEN_FEATURE_BIT_MOTOR_DIAG) != 0u);
     assert((features & CHEN_FEATURE_BIT_BUILD_INFO) != 0u);
+    assert((features & CHEN_FEATURE_BIT_SYS_DIAG) != 0u);
     assert((features & CHEN_FEATURE_BIT_CURRENT) == 0u);      /* not fitted */
     assert((features & CHEN_FEATURE_BIT_SERVO_FB) == 0u);     /* not fitted */
 
@@ -975,6 +1312,12 @@ static void test_debug(void)
     request.payload[0] = (uint8_t)PARAM_TELEMETRY_MS;
     debug_inline(&svc, OWNER_PC, &request, &reply);
     assert(reply.type == MSG_PARAM_REPLY);
+
+    /* V1.5.4.2 read-only SYS_DIAG is feature-gated and 64 bytes. */
+    request.type = MSG_SYS_DIAG;
+    request.length = 0u;
+    debug_inline(&svc, OWNER_PC, &request, &reply);
+    assert(reply.type == MSG_SYS_DIAG_REPLY && reply.length == SNAPSHOT_SYS_DIAG_BYTES);
 
     SafetyInputs in = healthy();
     request.type = MSG_PARAM_SET;
@@ -999,8 +1342,7 @@ static void test_debug(void)
     debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
     assert(reply.type == MSG_NAK);
 
-    /* V1.5.4: a fresh boot requires a physical PE3 confirmation first. */
-    assert(safety_reenable(&safety, true, true, 900u));
+    /* V1.5.4.2: boot no longer requires PE3; PE2 and bus validity are live. */
     request.type = MSG_ARM;
     request.length = 0u;
     debug_apply(&svc, OWNER_BLE, &request, &in, 1000u, &reply);
@@ -1053,15 +1395,17 @@ static void test_debug(void)
     debug_apply(&svc, OWNER_BLE, &request, &in, 1032u, &reply);
     assert(reply.type == MSG_NAK);
 
-    /* V1.5.2: PE3 is only a hard-fault clear. A latched hard fault reports
-     * ACK_REENABLE; pressing PE3 clears it and the next ARM succeeds. */
+    /* PE3 remains the clear for latched hard faults (10 s link loss/device):
+     * ARM reports ACK_REENABLE until PE3 clears it. */
     safety_trip(&safety, FAULT_LINK);
     request.type = MSG_ARM;
     request.length = 0u;
     request.sequence = 13u;
     debug_apply(&svc, OWNER_BLE, &request, &in, 1040u, &reply);
     assert(reply.type == MSG_NAK && reply.payload[0] == ACK_REENABLE);
-    assert(safety_reenable(&safety, true, true, 1050u));
+    SafetyInputs re = healthy();
+    assert(safety_reenable_checked(&safety, true, true,
+                                   re.voltage_valid && re.power_ok && re.power_stable, 1050u));
     debug_apply(&svc, OWNER_BLE, &request, &in, 1051u, &reply);
     assert(reply.type == MSG_ACK);
     assert(safety.state == REMOTE_ACTIVE);
@@ -1072,11 +1416,14 @@ int main(void)
     test_protocol();
     test_params();
     test_param_store();
+    test_param_scan();
     test_safety_arm();
     test_safety_link();
     test_safety_pc_link();
     test_safety_estop();
     test_safety_voltage();
+    test_power_monitor();
+    test_motor_fault_isolation();
     test_safety_idle_arm();
     test_safety_servo();
     test_chassis();
@@ -1089,7 +1436,8 @@ int main(void)
     test_snapshot();
     test_motor_diag();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.4: protocol, params, store, safety, voltage, chassis,"
-         " feedback guard, stall, servo, pid, speed loop, keys, snapshot, motor diag, debug passed");
+    puts("chen_bot_v_1_0 V1.5.4.2: protocol, params, store/scan, safety, power monitor,"
+         " motor isolation, chassis, feedback guard, stall, servo, pid, speed loop, keys,"
+         " snapshot, motor/sys diag, debug passed");
     return 0;
 }

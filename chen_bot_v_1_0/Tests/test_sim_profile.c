@@ -22,6 +22,10 @@ static SafetyInputs healthy(void)
     in.interlocks_valid = true;
     in.power_ok = true;
     in.voltage_valid = true;
+    in.power_stable = true;
+    in.power_bad = false;
+    in.power_wait = false;
+    in.outputs_ready = true;
     in.ble_link = true;
     in.ble_connected = true;
     in.pc_link = true;
@@ -59,6 +63,6 @@ int main(void)
     assert(CHEN_FEATURE_ESTOP_INPUT == 1);   /* driver exists ... */
     assert(CHEN_PROFILE == CHEN_SIM);        /* ... but this is the sim build */
 
-    puts("chen_bot_v_1_0 V1.5.4: SIM profile cannot arm or energise (checked)");
+    puts("chen_bot_v_1_0 V1.5.4.2: SIM profile cannot arm or energise (checked)");
     return 0;
 }

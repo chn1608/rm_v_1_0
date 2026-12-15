@@ -1,7 +1,7 @@
 #ifndef CHEN_VERSION_H
 #define CHEN_VERSION_H
 
-/* Single source of truth for the firmware version (V1.5.4).
+/* Single source of truth for the firmware version (V1.5.4.2 recovery).
  *
  * Scheme: MAJOR . MINOR . PATCH
  *   MAJOR  architecture-level change (link layer, task model)
@@ -25,7 +25,7 @@
 #define CHEN_FW_VERSION_PATCH 4
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.5.4"
+#define CHEN_FW_VERSION_STR "1.5.4.2"
 #endif
 /* Full externally visible version string, including the motor-series
  * iteration suffix (V1.5.4, V1.5.4.1, ...). The 3-byte VERSION reply and the
@@ -33,11 +33,17 @@
  * returns this string so iteration numbers never have to be squeezed into an
  * unrelated field. */
 #ifndef CHEN_FW_FULL_VERSION_STR
-#define CHEN_FW_FULL_VERSION_STR "1.5.4"
+#define CHEN_FW_FULL_VERSION_STR "1.5.4.2"
 #endif
 
-/* Packed form used by the HMI: major*10000 + minor*100 + patch. */
+/* Packed form used by the HMI: major*1000000 + minor*10000 + patch*100 +
+ * iteration. V1.5.4.2 -> 1050402; the LCD can then show V1.5.4.2 while the
+ * three-byte VERSION reply remains 1/5/4 for old hosts. */
+#ifndef CHEN_FW_VERSION_ITERATION
+#define CHEN_FW_VERSION_ITERATION 2
+#endif
 #define CHEN_FW_VERSION_CODE \
-    (CHEN_FW_VERSION_MAJOR * 10000 + CHEN_FW_VERSION_MINOR * 100 + CHEN_FW_VERSION_PATCH)
+    (CHEN_FW_VERSION_MAJOR * 1000000 + CHEN_FW_VERSION_MINOR * 10000 + \
+     CHEN_FW_VERSION_PATCH * 100 + CHEN_FW_VERSION_ITERATION)
 
 #endif

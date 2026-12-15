@@ -24,6 +24,7 @@ PURE = [
     FW / "Config/params.c",
     FW / "Control/chassis.c",
     FW / "Control/pid.c",
+    FW / "Control/power_monitor.c",
     FW / "Control/safety.c",
     FW / "Control/servo_ctrl.c",
     FW / "Control/speed_loop.c",
@@ -52,6 +53,7 @@ ARM_FILES = [
     "Config/params.c",
     "Control/chassis.c",
     "Control/pid.c",
+    "Control/power_monitor.c",
     "Control/safety.c",
     "Control/servo_ctrl.c",
     "Control/speed_loop.c",
@@ -101,6 +103,19 @@ def host(out):
          *includes, *PURE, FW.parent / "Tests" / "test_sim_profile.c", "-o", sim])
     run([sim])
     print(f"SIM profile check ok: {sim}")
+
+    # Full APP stack + fake BSP/FreeRTOS: T01-T15 software integration tests.
+    # These are host-only; they do not claim any real relay/battery/motor result.
+    integration = out / "tests_app.exe"
+    fakes = FW.parent / "Tests" / "fakes"
+    integration_includes = [f"-I{fakes}"] + includes + [f"-I{FW / 'APP'}", f"-I{FW / 'HMI'}"]
+    run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
+         "-DCHEN_PROFILE=3",
+         *integration_includes, *PURE, FW / "APP/app.c",
+         FW.parent / "Tests" / "fake_bsp.c", FW.parent / "Tests" / "test_app.c",
+         "-o", integration])
+    run([integration])
+    print(f"host APP integration tests ok: {integration}")
 
 
 def patch_conf(dest: Path):

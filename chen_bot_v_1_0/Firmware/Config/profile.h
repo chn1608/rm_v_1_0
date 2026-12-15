@@ -71,11 +71,11 @@
 #define CHEN_BLE_BAUD 115200u
 
 /* Stack sizes in words (4 bytes each). */
-#define CHEN_STACK_CONTROL 512u
-#define CHEN_STACK_COMM 512u
+#define CHEN_STACK_CONTROL 1024u
+#define CHEN_STACK_COMM 640u
 #define CHEN_STACK_HMI 1024u
-#define CHEN_STACK_TELEMETRY 384u
-#define CHEN_STACK_DIAG 384u
+#define CHEN_STACK_TELEMETRY 512u
+#define CHEN_STACK_DIAG 512u
 
 /* Priorities: numeric value is the FreeRTOS priority, higher runs first.
  * Safety/control outranks communication; HMI is deliberately low. */
