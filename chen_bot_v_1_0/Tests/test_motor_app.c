@@ -320,11 +320,47 @@ static void test_driver_failure_and_stale_requests(void)
     assert(!safety_active(app_safety()));
 }
 
+static void test_encoder_watch_per_wheel(void)
+{
+    init_rig();
+    arm_pc();
+
+    /* Only the left wheel is driven; the uncommanded right wheel reports zero.
+     * The old shared signed-max logic could watch/flag the wrong wheel. */
+    fake.rpm[0] = 800;
+    fake.rpm[1] = 0;
+    fake.rpm_valid[0] = true;
+    fake.rpm_valid[1] = true;
+    for (unsigned i = 0u; i < 12u; ++i) {
+        send_motion(OWNER_PC, (uint16_t)(20u + i), 500, 0);
+        advance(100u);
+    }
+    Snapshot s = snapshot();
+    assert(s.state == REMOTE_ACTIVE);
+    assert((s.faults & FAULT_ENCODER) == 0u);
+    assert(fake.motor_enabled);
+    assert(fake.motor_left > 0 && fake.motor_right == 0);
+
+    /* The driven wheel now has a valid zero/frozen speed for >1 s. */
+    fake.rpm[0] = 0;
+    fake.rpm_valid[0] = true;
+    for (unsigned i = 0u; i < 12u; ++i) {
+        send_motion(OWNER_PC, (uint16_t)(40u + i), 500, 0);
+        advance(100u);
+    }
+    s = snapshot();
+    assert(s.state == REMOTE_ACTIVE);
+    assert((s.faults & FAULT_ENCODER) != 0u);
+    assert(!fake.motor_enabled);
+    assert(s.left_out == 0 && s.right_out == 0);
+}
+
 int main(void)
 {
     test_normal_and_stop_order();
     test_supply_and_estop_latch_motor_only();
     test_driver_failure_and_stale_requests();
+    test_encoder_watch_per_wheel();
     puts("fake-BSP motor contract: V1.5.4.3 local latch/output ordering/stale session ok");
     return 0;
 }

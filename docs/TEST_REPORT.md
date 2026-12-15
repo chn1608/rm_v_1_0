@@ -285,7 +285,7 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 - 速度环：关闭时显式开环透传；开启但反馈无效/未就绪返回 0 + invalid，不再静默开环。
 - 控制：按轮 encoder watch；stall/encoder/driver/supply/e-stop 局部锁存，只停电机保留舵机；STOP/ARM 清局部；请求 epoch/session、STOP/失权清队列、每拍 8 条；电机输出在最终仲裁后先 STBY 低再清零；最终供电/PE2/故障门控。
 - **未改**：ADC init/poll/EOS/分压/阈值、NVM/param_store、继电器/舵机 PWM/斜坡/限位、通信/协议、PC/Android 源码、全局 PE2/PE3 状态机、`VERSION`/STATUS/VERSION 字节布局。
-- 新增测试：`Tests/test_core.c` 的 motor contract/HAL EOS 桩/speed loop/局部 latch；`Tests/test_motor_app.c`（`Tests/fake_motor_bsp.c` + fakes）覆盖输出顺序、局部故障、供电/PE2 latch、旧 session/STOP 队列。
+- 新增测试：`Tests/test_core.c` 的 motor contract/HAL EOS 桩/speed loop/局部 latch；`Tests/test_motor_app.c`（`Tests/fake_motor_bsp.c` + fakes）覆盖输出顺序、局部故障、供电/PE2 latch、旧 session/STOP 队列、按轮 encoder watch（未驱动轮不误判、驱动轮冻结 1 s 触发）。
 
 ### 9.3 实际执行结果
 
