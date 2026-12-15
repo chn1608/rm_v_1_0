@@ -262,6 +262,9 @@ bool safety_motion(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
     const uint16_t advance = (uint16_t)(seq - s->seq);
     safety_step(s, in, now);
     if (!authority_ok(s, owner, session)) return false;
+    /* Local motor faults keep the owner/session alive for steering, but a new
+     * motion must not bypass the latched motor stop. STOP/DISARM re-arms. */
+    if ((s->faults & (uint32_t)(FAULT_STALL | FAULT_ENCODER)) != 0u) return false;
     if (left < -1000 || left > 1000 || right < -1000 || right > 1000) return false;
     /* Sequence must strictly advance: replays and duplicates are dropped, and
      * wraparound is handled by comparing half-range. */

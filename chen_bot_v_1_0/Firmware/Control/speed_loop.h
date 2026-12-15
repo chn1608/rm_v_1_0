@@ -21,6 +21,7 @@ typedef struct {
     int16_t limit;        /* output clamp, permille */
     bool enabled;
     bool engaged;         /* a valid measurement has been seen */
+    bool invalid;         /* closed loop requested but feedback is invalid */
 } SpeedLoop;
 
 void speed_loop_init(SpeedLoop *loop, bool enabled, int32_t max_rpm, int16_t limit,
@@ -32,5 +33,7 @@ void speed_loop_configure(SpeedLoop *loop, bool enabled, int32_t max_rpm,
 int16_t speed_loop_step(SpeedLoop *loop, int16_t target_permille, int32_t measured_rpm,
                         bool valid, uint32_t dt_ms);
 bool speed_loop_enabled(const SpeedLoop *loop);
+bool speed_loop_invalid(const SpeedLoop *loop);
+void speed_loop_abort(SpeedLoop *loop);
 
 #endif

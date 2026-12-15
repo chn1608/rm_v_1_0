@@ -36,6 +36,12 @@ static bool pwm_ready;
 static bool analog_ready;
 static bool encoder_ready;
 static bool motor_enabled;
+static int16_t motor_left_cmd;
+static int16_t motor_right_cmd;
+static uint16_t motor_left_ccr;
+static uint16_t motor_right_ccr;
+static int8_t motor_left_dir;
+static int8_t motor_right_dir;
 static bool iwdg_running;
 static uint32_t reset_cause;
 static uint32_t boot_count;
@@ -275,17 +281,28 @@ void board_motor_off(void)
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11 | GPIO_PIN_12, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_RESET);
     motor_enabled = false;
+    motor_left_cmd = 0;
+    motor_right_cmd = 0;
+    motor_left_ccr = 0u;
+    motor_right_ccr = 0u;
+    motor_left_dir = 0;
+    motor_right_dir = 0;
 }
 
-void board_motor_enable(bool enable)
+bool board_motor_enable(bool enable)
 {
-    if (!pwm_ready) { motor_enabled = false; return; }
+    if (!pwm_ready) {
+        motor_enabled = false;
+        return false;
+    }
     motor_enabled = enable;
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    return true;
 }
 
 bool board_motor_enabled(void) { return motor_enabled; }
 
+#if CHEN_REAL_OUTPUTS
 static void motor_pin_af(uint16_t pin)
 {
     GPIO_InitTypeDef gpio = {0};
@@ -297,10 +314,19 @@ static void motor_pin_af(uint16_t pin)
     HAL_GPIO_Init(GPIOA, &gpio);
 }
 
+#endif
+
 static void safety_inputs_init(void);
 
 bool board_pwm_init(void)
 {
+#if !CHEN_REAL_OUTPUTS
+    /* SIM is compile-isolated from real motor/servo timers and pins. The
+     * application still uses mock devices; no TIM5/TIM1 output may start. */
+    pwm_ready = false;
+    safety_inputs_init();
+    return true;
+#else
     __HAL_RCC_TIM5_CLK_ENABLE();
     __HAL_RCC_TIM1_CLK_ENABLE();
 
@@ -326,6 +352,11 @@ bool board_pwm_init(void)
     safety_inputs_init();
     if (HAL_TIM_PWM_Start(&motor_pwm, TIM_CHANNEL_1) != HAL_OK) return false;
     if (HAL_TIM_PWM_Start(&motor_pwm, TIM_CHANNEL_3) != HAL_OK) return false;
+    /* This HAL revision exposes no OCPreload field; set the compare-preload
+     * bits so a CCR write takes effect at the next update instead of a
+     * possible partial period. Servo timing is untouched. */
+    motor_pwm.Instance->CCMR1 |= TIM_CCMR1_OC1PE;
+    motor_pwm.Instance->CCMR2 |= TIM_CCMR2_OC3PE;
 
     /* Servo: PE9 TIM1_CH1, 1 MHz tick, 20 ms period. The HAL time base lives on
      * TIM6 (BSP/timebase.c) so TIM1 is free. */
@@ -351,6 +382,7 @@ bool board_pwm_init(void)
     if (HAL_TIM_PWM_ConfigChannel(&servo_pwm, &soc, TIM_CHANNEL_1) != HAL_OK) return false;
     pwm_ready = HAL_TIM_PWM_Start(&servo_pwm, TIM_CHANNEL_1) == HAL_OK;
     return pwm_ready;
+#endif
 }
 
 bool board_pwm_ready(void) { return pwm_ready; }
@@ -359,22 +391,53 @@ bool board_analog_ready(void) { return analog_ready; }
 
 bool board_encoder_ready(void) { return encoder_ready; }
 
-void board_motor_set(int16_t left, int16_t right)
+bool board_motor_set(int16_t left, int16_t right)
 {
-    if (!pwm_ready) return;
+    if (!pwm_ready) return false;
+    if (left < -1000 || left > 1000 || right < -1000 || right > 1000) return false;
     /* Direction pins follow the sign, PWM the magnitude. A zero command leaves
      * both direction pins low, which is coast, not brake. STBY is owned by
      * board_motor_enable() so a command alone can never energise the bridge. */
-    const uint16_t left_mag = (uint16_t)(left < 0 ? -left : left);
-    const uint16_t right_mag = (uint16_t)(right < 0 ? -right : right);
+    const int8_t new_left_dir = board_motor_direction(left);
+    const int8_t new_right_dir = board_motor_direction(right);
+    const bool left_flip = motor_enabled && motor_left_dir != 0 &&
+                           new_left_dir != 0 && new_left_dir != motor_left_dir;
+    const bool right_flip = motor_enabled && motor_right_dir != 0 &&
+                            new_right_dir != 0 && new_right_dir != motor_right_dir;
+    if (left_flip || right_flip) {
+        /* Direct-caller defence: the normal chassis path ramps through zero,
+         * but a bad caller must not reverse a live H bridge. */
+        board_motor_off();
+        motor_pwm.Instance->EGR = TIM_EGR_UG;
+    }
 
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, left > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_14, left < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, right > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, right < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
-    motor_pwm.Instance->CCR1 = (uint32_t)left_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u;
-    motor_pwm.Instance->CCR3 = (uint32_t)right_mag * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u;
+    motor_left_ccr = board_motor_permille_to_ccr(left);
+    motor_right_ccr = board_motor_permille_to_ccr(right);
+    motor_pwm.Instance->CCR1 = motor_left_ccr;
+    motor_pwm.Instance->CCR3 = motor_right_ccr;
+    motor_left_cmd = left;
+    motor_right_cmd = right;
+    motor_left_dir = new_left_dir;
+    motor_right_dir = new_right_dir;
+    return true;
+}
+
+void board_motor_get_state(BoardMotorState *out)
+{
+    if (out == NULL) return;
+    out->pwm_ready = pwm_ready;
+    out->enabled = motor_enabled;
+    out->left_cmd = motor_left_cmd;
+    out->right_cmd = motor_right_cmd;
+    out->left_ccr = motor_left_ccr;
+    out->right_ccr = motor_right_ccr;
+    out->left_dir = motor_left_dir;
+    out->right_dir = motor_right_dir;
 }
 
 void board_servo_set(uint16_t pulse_us)
@@ -528,13 +591,21 @@ bool board_encoder_init(void)
 }
 
 static int32_t encoder_total[2];
+static uint16_t encoder_last[2];
+static bool encoder_seeded[2];
 
 int16_t board_encoder_delta(unsigned wheel)
 {
     if (!encoder_ready || wheel > 1u) return 0;
     TIM_TypeDef *instance = wheel == 0u ? TIM3 : TIM4;
-    const int16_t delta = (int16_t)(uint16_t)instance->CNT;
-    instance->CNT = 0u;
+    const uint16_t now = (uint16_t)instance->CNT;
+    if (!encoder_seeded[wheel]) {
+        encoder_seeded[wheel] = true;
+        encoder_last[wheel] = now;
+        return 0;
+    }
+    const int16_t delta = board_encoder_wrap_delta(encoder_last[wheel], now);
+    encoder_last[wheel] = now;
     encoder_total[wheel] += delta;
     return delta;
 }
@@ -548,6 +619,10 @@ void board_encoder_reset_total(void)
 {
     encoder_total[0] = 0;
     encoder_total[1] = 0;
+    encoder_last[0] = 0u;
+    encoder_last[1] = 0u;
+    encoder_seeded[0] = false;
+    encoder_seeded[1] = false;
 }
 
 /* ------------------------------------------------------------------- analog */
@@ -780,4 +855,3 @@ void board_iwdg_tick(void)
 {
     if (board_iwdg_held()) board_iwdg_feed();
 }
-

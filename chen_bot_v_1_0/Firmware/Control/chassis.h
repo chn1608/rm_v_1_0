@@ -64,4 +64,12 @@ void chassis_stall_release(Chassis *c, uint32_t now_ms);
 /* Advances the guard; returns false once it has tripped. */
 bool chassis_guard_step(Chassis *c, int16_t left, int16_t right, uint32_t now_ms);
 
+/* Final motor gate for the successful V1.5.3 control path. Supply validity,
+ * voltage window, monitored e-stop and the local motor latch are independent
+ * of the servo/relay session; an unsafe or unknown condition fails closed for
+ * the motors only. The physical NC1/NC2 chain remains the primary stop. */
+bool chassis_motor_permit(bool armed, bool power_ready, bool voltage_valid,
+                          bool power_ok, bool estop_monitored, bool estop,
+                          bool motor_fault);
+
 #endif

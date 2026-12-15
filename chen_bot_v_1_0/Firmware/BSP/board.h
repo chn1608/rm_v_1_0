@@ -2,6 +2,7 @@
 #define CHEN_BSP_BOARD_H
 #include <stdbool.h>
 #include <stdint.h>
+#include "board_config.h"
 #include "devices.h"
 
 /* Board support: clocks, safe defaults, PWM, analog, encoders, watchdog and the
@@ -37,10 +38,39 @@ bool board_links_init(void);
 
 /* Permille of full scale, already limited by the caller. STBY is controlled
  * separately so "output enabled" is never implied by a non-zero command. */
-void board_motor_set(int16_t left, int16_t right);
+bool board_motor_set(int16_t left, int16_t right);
 void board_motor_off(void);
-void board_motor_enable(bool enable);
+bool board_motor_enable(bool enable);
 bool board_motor_enabled(void);
+/* Host-testable pure mapping shared with board.c. Range checking stays in
+ * board_motor_set(); these helpers clamp only for display/testing. */
+static inline uint16_t board_motor_permille_to_ccr(int16_t permille)
+{
+    int32_t magnitude = permille < 0 ? -(int32_t)permille : (int32_t)permille;
+    if (magnitude > 1000) magnitude = 1000;
+    return (uint16_t)((uint32_t)magnitude * BOARD_MOTOR_PWM_PERIOD_TICKS / 1000u);
+}
+
+static inline int8_t board_motor_direction(int16_t permille)
+{
+    return (int8_t)((permille > 0) - (permille < 0));
+}
+
+static inline int16_t board_encoder_wrap_delta(uint16_t previous, uint16_t current)
+{
+    return (int16_t)(uint16_t)(current - previous);
+}
+typedef struct {
+    bool pwm_ready;
+    bool enabled;
+    int16_t left_cmd;
+    int16_t right_cmd;
+    uint16_t left_ccr;
+    uint16_t right_ccr;
+    int8_t left_dir;
+    int8_t right_dir;
+} BoardMotorState;
+void board_motor_get_state(BoardMotorState *out);
 void board_servo_set(uint16_t pulse_us);
 bool board_power_set(bool enable);
 bool board_power_ready(void);

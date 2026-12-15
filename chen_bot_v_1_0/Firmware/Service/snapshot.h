@@ -27,6 +27,12 @@ typedef struct {
     int16_t right_cmd;       /* permille */
     int16_t left_out;        /* permille after ramp */
     int16_t right_out;
+    /* Read-only motor-driver state (not on the wire; LCD/diagnostics only). */
+    bool motor_enabled;
+    uint16_t left_pwm_ccr;
+    uint16_t right_pwm_ccr;
+    int8_t left_dir;
+    int8_t right_dir;
     uint16_t servo_us;       /* commanded pulse */
     int32_t servo_mdeg;      /* commanded angle */
 

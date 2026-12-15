@@ -95,6 +95,20 @@ def host(out):
     run([sim])
     print(f"SIM profile check ok: {sim}")
 
+    # V1.5.4.3 motor-only APP harness: real app.c/safety/chassis/speed_loop,
+    # fake board devices and a minimal FreeRTOS/HAL shim. It verifies local
+    # latch and STBY-before-clear ordering, not real electrical timing.
+    app_exe = out / "tests_motor_app.exe"
+    fakes = FW.parent / "Tests" / "fakes"
+    app_includes = [f"-I{fakes}"] + includes + [f"-I{FW / 'APP'}", f"-I{FW / 'HMI'}"]
+    run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
+         "-DCHEN_PROFILE=3", "-DCHEN_HOST_TEST",
+         *app_includes, *PURE, FW / "APP/app.c",
+         FW.parent / "Tests" / "fake_motor_bsp.c",
+         FW.parent / "Tests" / "test_motor_app.c", "-o", app_exe])
+    run([app_exe])
+    print(f"host motor APP tests ok: {app_exe}")
+
 
 def patch_conf(dest: Path):
     """Enable the HAL modules this firmware needs, in a build-local copy."""

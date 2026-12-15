@@ -10,8 +10,7 @@ static DeviceResult real_motor(void *context, int16_t left, int16_t right)
     (void)context;
 #if CHEN_FEATURE_ACTUATION
     if (left < -1000 || left > 1000 || right < -1000 || right > 1000) return DEV_INVALID;
-    board_motor_set(left, right);
-    return DEV_OK;
+    return board_motor_set(left, right) ? DEV_OK : DEV_IO;
 #else
     (void)left;
     (void)right;

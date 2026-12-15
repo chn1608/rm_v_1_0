@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board_config.h"
+#include "board.h"
 #include "chassis.h"
 #include "debug_service.h"
 #include "features.h"
@@ -17,6 +18,7 @@
 #include "servo_ctrl.h"
 #include "snapshot.h"
 #include "speed_loop.h"
+#include "version.h"
 
 /* ------------------------------------------------------------------ frames */
 
@@ -523,11 +525,17 @@ static void test_speed_loop(void)
     /* Disabled: the open loop command passes through untouched. */
     assert(speed_loop_step(&loop, 400, 0, true, 20u) == 400);
     assert(speed_loop_step(&loop, -400, 0, true, 20u) == -400);
+    /* Open-loop is explicit even with missing feedback; closed loop is not
+     * allowed to hide missing feedback in non-zero open loop. */
+    assert(speed_loop_step(&loop, 300, 0, false, 20u) == 300);
+    assert(!speed_loop_invalid(&loop));
 
     speed_loop_init(&loop, true, 150, 1000, 1000, 0, 0);
     assert(speed_loop_enabled(&loop));
-    /* No measurement: fall back to open loop instead of pretending. */
-    assert(speed_loop_step(&loop, 500, 0, false, 20u) == 500);
+    /* Closed loop with no valid measurement must stop, not fall back to a
+     * non-zero open-loop command. */
+    assert(speed_loop_step(&loop, 500, 0, false, 20u) == 0);
+    assert(speed_loop_invalid(&loop));
     /* Valid measurement: 500 permille asks for 75 rpm; standing still with a
      * unity gain gives 75 permille of correction. */
     assert(speed_loop_step(&loop, 500, 0, true, 20u) == 75);
@@ -535,6 +543,91 @@ static void test_speed_loop(void)
     assert(speed_loop_step(&loop, 500, 75, true, 20u) == 0);
     /* Zero command resets the loop. */
     assert(speed_loop_step(&loop, 0, 0, true, 20u) == 0);
+    speed_loop_abort(&loop);
+    assert(!speed_loop_invalid(&loop));
+}
+
+/* T02/T03/T07/T08/T10/T12: pure motor contracts plus a minimal model of the
+ * actual STM32H7 HAL ADC poll semantics. The HAL function clears EOC|EOS after
+ * every successful poll when AUTDLY=0 (the frozen board.c does not enable
+ * LowPowerAutoWait), so a post-poll EOS check would reject two valid ranks. */
+enum { ADC_MODEL_EOC = 0x1u, ADC_MODEL_EOS = 0x2u };
+
+static bool adc_poll_contract_model(bool postcheck_eos)
+{
+    uint32_t isr = ADC_MODEL_EOC | ADC_MODEL_EOS;
+    bool ok = true;
+    for (unsigned rank = 0u; rank < 2u; ++rank) {
+        if ((isr & ADC_MODEL_EOC) == 0u) {
+            ok = false;
+            break;
+        }
+        /* actual HAL: __HAL_ADC_CLEAR_FLAG(hadc, ADC_FLAG_EOC|ADC_FLAG_EOS)
+         * when LowPowerAutoWait/AUTDLY is disabled. */
+        isr &= ~(ADC_MODEL_EOC | ADC_MODEL_EOS);
+        if (rank == 0u) isr |= ADC_MODEL_EOC;  /* rank 2 conversion starts */
+    }
+    if (postcheck_eos && ok && (isr & ADC_MODEL_EOS) == 0u) ok = false;
+    return ok;
+}
+
+static void test_motor_contract(void)
+{
+    /* Normal supply/relay/e-stop state permits motors; every independent
+     * unknown/danger condition blocks them without disarming the servo path. */
+    assert(chassis_motor_permit(true, true, true, true, true, false, false));
+    assert(!chassis_motor_permit(false, true, true, true, true, false, false));
+    assert(!chassis_motor_permit(true, false, true, true, true, false, false));
+    assert(!chassis_motor_permit(true, true, false, true, true, false, false));
+    assert(!chassis_motor_permit(true, true, true, false, true, false, false));
+    assert(!chassis_motor_permit(true, true, true, true, true, true, false));
+    assert(!chassis_motor_permit(true, true, true, true, true, false, true));
+    /* SIM/BENCH unwired contact: not treated as a measured estop. */
+    assert(chassis_motor_permit(true, true, true, true, false, true, false));
+
+    /* ±1000/0/±500 mapping, clamp and sign; zero is safe. */
+    assert(board_motor_permille_to_ccr(1000) == 1000u);
+    assert(board_motor_permille_to_ccr(-1000) == 1000u);
+    assert(board_motor_permille_to_ccr(500) == 500u);
+    assert(board_motor_permille_to_ccr(-500) == 500u);
+    assert(board_motor_permille_to_ccr(0) == 0u);
+    assert(board_motor_permille_to_ccr(2000) == 1000u);
+    assert(board_motor_direction(1) == 1 && board_motor_direction(-1) == -1);
+    assert(board_motor_direction(0) == 0);
+
+    /* Free-running 16-bit encoder difference handles wrap and direction. */
+    assert(board_encoder_wrap_delta(0xFFFEu, 0x0002u) == 4);
+    assert(board_encoder_wrap_delta(0x0001u, 0xFFFFu) == -2);
+    assert(board_encoder_wrap_delta(0x8000u, 0x8000u) == 0);
+
+    /* T02/HAL contract: two successful polls with EOS cleared must be accepted
+     * by the frozen path; the V1.5.4.2 post-check would reject them. */
+    assert(adc_poll_contract_model(false));
+    assert(!adc_poll_contract_model(true));
+
+    /* T12: a local STALL latch stops only motion; an existing steering session
+     * remains usable until STOP/ARM clears the local latch. */
+    Safety s;
+    safety_begin(&s);
+    safety_self_test(&s, true);
+    SafetyInputs in = (SafetyInputs){0};
+    in.interlocks_valid = true;
+    in.voltage_valid = true;
+    in.power_ok = true;
+    in.ble_link = true;
+    in.ble_connected = true;
+    in.pc_link = true;
+    assert(safety_arm(&s, in, OWNER_BLE, true, 10u));
+    assert(safety_servo(&s, in, OWNER_BLE, s.session, 1700u, 20u));
+    s.faults |= FAULT_STALL;
+    s.motion_permitted = false;
+    assert(safety_active(&s));
+    assert(!safety_motion(&s, in, OWNER_BLE, s.session, 1u, 300, 300, 30u));
+    assert(safety_servo(&s, in, OWNER_BLE, s.session, 1600u, 40u));
+    assert(s.servo_us == 1600u);
+    safety_stop(&s);
+    assert(safety_arm(&s, in, OWNER_BLE, true, 50u));
+    assert((s.faults & (FAULT_STALL | FAULT_ENCODER)) == 0u);
 }
 
 /* --------------------------------------------------------------------- keys */
@@ -678,6 +771,10 @@ static void test_debug(void)
     request.type = MSG_VERSION;
     debug_inline(&svc, OWNER_PC, &request, &reply);
     assert(reply.type == MSG_VERSION_REPLY && reply.length == 12u);
+    assert(reply.payload[0] == 1u && reply.payload[1] == 5u &&
+           reply.payload[2] == 4u);
+    assert(CHEN_FW_VERSION_CODE == 1050403);
+    assert(strcmp(CHEN_FW_FULL_VERSION_STR, "1.5.4.3") == 0);
     assert(reply.payload[4] == PROTOCOL_VERSION);
     assert(reply.payload[3] == (uint8_t)CHEN_PROFILE);
     const uint32_t features = (uint32_t)reply.payload[9] |
@@ -807,10 +904,11 @@ int main(void)
     test_servo();
     test_pid();
     test_speed_loop();
+    test_motor_contract();
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.3: protocol, params, store, safety, chassis, stall, servo,"
-         " pid, speed loop, keys, snapshot, debug passed");
+    puts("chen_bot_v_1_0 V1.5.4.3: protocol, params, store, safety, chassis, stall, servo,"
+         " pid, speed loop, motor contract, keys, snapshot, debug passed");
     return 0;
 }

@@ -1,8 +1,9 @@
-﻿#ifndef CHEN_APP_APP_H
+#ifndef CHEN_APP_APP_H
 #define CHEN_APP_APP_H
 #include <stdbool.h>
 #include "devices.h"
 #include "params.h"
+#include "protocol.h"
 #include "safety.h"
 #include "snapshot.h"
 
@@ -16,5 +17,11 @@ void app_start(void);
 void app_snapshot(Snapshot *out);
 Safety *app_safety(void);
 Params *app_params(void);
+
+#ifdef CHEN_HOST_TEST
+/* Host motor-contract harness only; never compiled into Keil/ARM images. */
+void app_control_tick(uint32_t now);
+void app_test_frame(Owner source, const Frame *request);
+#endif
 
 #endif

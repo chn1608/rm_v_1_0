@@ -210,3 +210,11 @@ bool chassis_set_wheels_at(Chassis *c, int16_t left, int16_t right, bool permit,
     }
     return true;
 }
+
+bool chassis_motor_permit(bool armed, bool power_ready, bool voltage_valid,
+                          bool power_ok, bool estop_monitored, bool estop,
+                          bool motor_fault)
+{
+    return armed && power_ready && voltage_valid && power_ok &&
+           !(estop_monitored && estop) && !motor_fault;
+}

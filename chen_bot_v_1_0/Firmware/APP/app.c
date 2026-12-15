@@ -55,6 +55,8 @@ typedef struct {
     uint8_t type;
     uint8_t length;
     uint16_t sequence;
+    uint32_t session;        /* safety session captured at enqueue */
+    uint32_t epoch;          /* invalidated by STOP/state loss */
     uint8_t payload[REQ_PAYLOAD];
 } Request;
 
@@ -97,6 +99,7 @@ static struct {
     /* Request ring: producers are comm and hmi, consumer is control. */
     Request requests[REQ_RING];
     volatile unsigned req_head, req_tail;
+    volatile uint32_t epoch;
     /* Reply ring: producer is control, consumer is comm. */
     ReplySlot replies[REP_RING];
     volatile unsigned rep_head, rep_tail;
@@ -124,6 +127,7 @@ static struct {
     uint32_t imu_stamp_ms;
     uint32_t enc_still_ms[2];
     bool speed_loop_on;
+    uint32_t motor_faults;   /* local motor-only latch (stall/encoder/driver) */
 
     /* Physical re-enable edge detection. */
     bool reen_level;
@@ -192,6 +196,8 @@ static bool push_request(uint8_t source, uint8_t type, uint16_t sequence,
         slot->type = type;
         slot->length = length;
         slot->sequence = sequence;
+        slot->session = app.safety.session;
+        slot->epoch = app.epoch;
         if (length != 0u) memcpy(slot->payload, payload, length);
         app.req_head = next;
         ok = true;
@@ -211,6 +217,43 @@ static bool pop_request(Request *out)
     }
     taskEXIT_CRITICAL();
     return ok;
+}
+
+/* Drop everything already queued and advance the epoch. A STOP or a loss of
+ * authority must never be followed by replayed motion/servo commands. */
+static void invalidate_requests(void)
+{
+    taskENTER_CRITICAL();
+    app.req_tail = app.req_head;
+    ++app.epoch;
+    taskEXIT_CRITICAL();
+}
+
+/* Motor-local latch: the servo session/owner stays alive, but motors stop.
+ * STOP/DISARM, a new ARM, or PE3 recovery clears it. This deliberately does
+ * not call safety_soft_fault(), which would disarm the whole steering session. */
+static void motor_fault_set(uint32_t bits)
+{
+    bits &= (uint32_t)(FAULT_STALL | FAULT_ENCODER);
+    if (bits == 0u) return;
+    app.motor_faults |= bits;
+    app.safety.faults |= bits;
+    app.safety.motion_permitted = false;
+    app.safety.motion_timeout_armed = false;
+    app.safety.left = 0;
+    app.safety.right = 0;
+}
+
+static void motor_fault_clear(uint32_t now)
+{
+    app.motor_faults = 0u;
+    app.safety.faults &= ~(uint32_t)(FAULT_STALL | FAULT_ENCODER);
+    app.enc_still_ms[0] = 0u;
+    app.enc_still_ms[1] = 0u;
+    chassis_stall_release(&app.chassis, now);
+    board_encoder_reset_total();
+    speed_loop_abort(&app.speed[0]);
+    speed_loop_abort(&app.speed[1]);
 }
 
 static void push_reply(uint8_t target, const Frame *reply)
@@ -406,17 +449,29 @@ static void encoder_update(uint32_t now)
     }
 }
 
-/* A wheel that is commanded hard and returns no counts for a second is either
- * jammed or unplugged. Report it as a soft fault: motion stops, power stays. */
+/* Per-wheel encoder supervision. Only the wheel whose own output is significant
+ * is judged; a zero/under-threshold wheel must never be labelled stalled just
+ * because the other wheel is driven. A valid zero RPM while driving is a real
+ * stall signal; an invalid/never-sampled feedback is a separate local fault.
+ * The motor latch leaves the steering session and servo authority alive. */
 static void encoder_watch(uint32_t now)
 {
-    if (!board_encoder_ready()) return;
-    const int16_t command = app.safety.left > app.safety.right ? app.safety.left
-                                                                 : app.safety.right;
-    const int16_t magnitude = (int16_t)(command < 0 ? -command : command);
-    const bool driving = safety_active(&app.safety) && magnitude >= 500;
+    if (!board_encoder_ready()) {
+        app.enc_still_ms[0] = 0u;
+        app.enc_still_ms[1] = 0u;
+        return;
+    }
+    if (!safety_active(&app.safety)) {
+        app.enc_still_ms[0] = 0u;
+        app.enc_still_ms[1] = 0u;
+        return;
+    }
     for (unsigned wheel = 0; wheel < 2u; ++wheel) {
-        if (driving && app.rpm[wheel] == 0) {
+        const int16_t out = chassis_wheel(&app.chassis, wheel);
+        const int16_t magnitude = (int16_t)(out < 0 ? -out : out);
+        const bool driving = magnitude >= 500;
+        const bool no_feedback = !app.rpm_valid[wheel] || app.rpm[wheel] == 0;
+        if (driving && no_feedback && app.motor_faults == 0u) {
             if (app.enc_still_ms[wheel] == 0u) app.enc_still_ms[wheel] = now;
         } else {
             app.enc_still_ms[wheel] = 0u;
@@ -424,7 +479,7 @@ static void encoder_watch(uint32_t now)
     }
     for (unsigned wheel = 0; wheel < 2u; ++wheel) {
         if (app.enc_still_ms[wheel] != 0u && now - app.enc_still_ms[wheel] >= 1000u) {
-            safety_soft_fault(&app.safety, FAULT_ENCODER);
+            motor_fault_set(FAULT_ENCODER);
             app.enc_still_ms[wheel] = 0u;
         }
     }
@@ -493,10 +548,7 @@ static void control_step(uint32_t now)
     if (reenable_press(now)) {
         const SafetyInputs probe = gather_inputs(now);
         if (safety_reenable(&app.safety, true, probe.interlocks_valid, now)) {
-            chassis_stall_release(&app.chassis, now);
-            board_encoder_reset_total();
-            app.enc_still_ms[0] = 0u;
-            app.enc_still_ms[1] = 0u;
+            motor_fault_clear(now);
         }
     }
 
@@ -504,13 +556,32 @@ static void control_step(uint32_t now)
     if (app.stop_latch) {
         app.stop_latch = false;
         safety_stop(&app.safety);
+        invalidate_requests();
+        motor_fault_clear(now);
     }
+    const bool active_before_step = safety_active(&app.safety);
     safety_step(&app.safety, in, now);
+    if (active_before_step && !safety_active(&app.safety)) {
+        motor_fault_clear(now);
+        invalidate_requests();
+    }
 
     /* Requests from the links and from the panel are applied by this task and
-     * only by this task. */
+     * only by this task. At most 8 are handled per tick so STOP/control keep
+     * their deadline; queued commands from a previous session/epoch are stale. */
+    const bool active_before_requests = safety_active(&app.safety);
     Request req;
-    while (pop_request(&req)) {
+    unsigned processed = 0u;
+    while (processed < 8u && pop_request(&req)) {
+        ++processed;
+        if (req.epoch != app.epoch ||
+            ((req.type == MSG_MOTION || req.type == MSG_SERVO) &&
+             req.session != app.safety.session)) {
+            Frame stale;
+            debug_nak(&stale, req.sequence, ACK_STATE);
+            push_reply(req.source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &stale);
+            continue;
+        }
         /* Saving the parameter block erases a flash sector and stalls this task
          * for up to two seconds. Cut the outputs first: no PWM, no relay, and
          * the sequencer reset so the next power request starts from zero. */
@@ -528,6 +599,12 @@ static void control_step(uint32_t now)
         push_reply(req.source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &reply);
         safety_step(&app.safety, in, now);
     }
+    if (!active_before_requests && safety_active(&app.safety)) {
+        motor_fault_clear(now);       /* fresh ARM: clear local latch */
+    } else if (active_before_requests && !safety_active(&app.safety)) {
+        motor_fault_clear(now);
+        invalidate_requests();
+    }
 
     const bool armed = safety_active(&app.safety) && CHEN_REAL_OUTPUTS;
     const bool power_closed = board_power_ready();
@@ -543,24 +620,48 @@ static void control_step(uint32_t now)
     servo_step(&app.servo);
     const uint16_t pulse = servo_output_us(&app.servo);
 
-    /* Drive: closed loop when enabled *and* the measurement is trustworthy,
-     * open loop otherwise (speed_loop_step handles the fallback). */
-    int16_t target_left = armed ? app.safety.left : 0;
-    int16_t target_right = armed ? app.safety.right : 0;
+    /* Motor drive. The final gate is re-evaluated after power/relay updates;
+     * invalid supply, an open monitored e-stop, a local motor latch or a
+     * failed driver forces STBY low before the command is cleared. */
+    if (safety_active(&app.safety) && app.motor_faults == 0u &&
+        (app.safety.left != 0 || app.safety.right != 0) &&
+        (!in.voltage_valid || !in.power_ok ||
+         (in.estop_monitored && in.estop))) {
+        /* Latch rather than silently resuming the old motion when the
+         * supply/e-stop condition clears. STOP/ARM is required. */
+        motor_fault_set(FAULT_STALL);
+    }
+    bool motor_permit = chassis_motor_permit(armed, power_closed, in.voltage_valid,
+                                             in.power_ok, in.estop_monitored, in.estop,
+                                             app.motor_faults != 0u);
+    int16_t target_left = motor_permit ? app.safety.left : 0;
+    int16_t target_right = motor_permit ? app.safety.right : 0;
+    const int16_t requested_left = target_left;
+    const int16_t requested_right = target_right;
     const uint32_t dt_ms = CHEN_CONTROL_PERIOD_MS;
     target_left = speed_loop_step(&app.speed[0], target_left, app.rpm[0],
                                   app.rpm_valid[0], dt_ms);
     target_right = speed_loop_step(&app.speed[1], target_right, app.rpm[1],
                                    app.rpm_valid[1], dt_ms);
-
-    /* The chassis always ramps, even to zero: STBY is what actually cuts the
-     * bridge, and a ramp keeps the gearbox happy. */
-    (void)chassis_set_wheels_at(&app.chassis, target_left, target_right, true, now);
-    const int16_t left = chassis_wheel(&app.chassis, 0u);
-    const int16_t right = chassis_wheel(&app.chassis, 1u);
-    if (chassis_stall_tripped(&app.chassis)) {
-        safety_soft_fault(&app.safety, FAULT_STALL);
+    if (app.speed_loop_on &&
+        ((requested_left != 0 && speed_loop_invalid(&app.speed[0])) ||
+         (requested_right != 0 && speed_loop_invalid(&app.speed[1])))) {
+        motor_fault_set(FAULT_ENCODER);
+        motor_permit = false;
     }
+    if (!motor_permit) {
+        target_left = 0;
+        target_right = 0;
+    }
+
+    /* The chassis ramps while permitted; STOP/fault/not-ready immediately
+     * zeros it. */
+    (void)chassis_set_wheels_at(&app.chassis, target_left, target_right,
+                                motor_permit, now);
+    if (chassis_stall_tripped(&app.chassis)) {
+        motor_fault_set(FAULT_STALL);
+    }
+    encoder_watch(now);
 
     /* Power stage: the request comes from the safety machine, never from a
      * command frame. */
@@ -571,17 +672,40 @@ static void control_step(uint32_t now)
         }
     }
     const bool power_ready = board_power_ready();
-    const bool motion_ok = armed && power_ready;
-
-    if (app.devices.motor != NULL) {
-        (void)app.devices.motor(app.devices.context, left, right);
+    const bool final_permit = chassis_motor_permit(
+        armed, power_ready, in.voltage_valid, in.power_ok, in.estop_monitored,
+        in.estop, app.motor_faults != 0u);
+    int16_t left = final_permit ? chassis_wheel(&app.chassis, 0u) : 0;
+    int16_t right = final_permit ? chassis_wheel(&app.chassis, 1u) : 0;
+    bool motor_output_ok = false;
+    if (final_permit) {
+        DeviceResult motor_result = DEV_UNAVAILABLE;
+        if (app.devices.motor != NULL) {
+            motor_result = app.devices.motor(app.devices.context, left, right);
+        }
+        if (motor_result == DEV_OK && board_motor_enable(true)) {
+            motor_output_ok = true;
+        } else {
+            (void)board_motor_enable(false);
+            if (app.devices.motor != NULL) {
+                (void)app.devices.motor(app.devices.context, 0, 0);
+            }
+            motor_fault_set(FAULT_STALL);
+            left = 0;
+            right = 0;
+        }
     }
-    board_motor_enable(motion_ok);
+    if (!motor_output_ok) {
+        (void)board_motor_enable(false);
+        if (app.devices.motor != NULL) {
+            (void)app.devices.motor(app.devices.context, 0, 0);
+        }
+        left = 0;
+        right = 0;
+    }
     if (app.devices.servo != NULL && CHEN_REAL_OUTPUTS) {
         (void)app.devices.servo(app.devices.context, pulse);
     }
-
-    encoder_watch(now);
 
     /* Relay contact inference from the two sense channels. */
     for (unsigned relay = 0; relay < 2u; ++relay) {
@@ -594,16 +718,24 @@ static void control_step(uint32_t now)
         }
     }
 
+    BoardMotorState motor_state;
+    board_motor_get_state(&motor_state);
+
     snap.state = app.safety.state;
     snap.owner = app.safety.owner;
     snap.faults = app.safety.faults;
     snap.session = app.safety.session;
     snap.arm_count = app.safety.arm_count;
-    snap.motion_permitted = app.safety.motion_permitted && motion_ok;
+    snap.motion_permitted = safety_active(&app.safety) && motor_output_ok;
     snap.left_cmd = app.safety.left;
     snap.right_cmd = app.safety.right;
     snap.left_out = left;
     snap.right_out = right;
+    snap.motor_enabled = motor_state.enabled;
+    snap.left_pwm_ccr = motor_state.left_ccr;
+    snap.right_pwm_ccr = motor_state.right_ccr;
+    snap.left_dir = motor_state.left_dir;
+    snap.right_dir = motor_state.right_dir;
     snap.servo_us = pulse;
     snap.servo_mdeg = servo_command_mdeg(&app.servo);
     snap.power_enabled = power_ready || board_power_closed();
@@ -636,6 +768,14 @@ static void control_step(uint32_t now)
     snap.boot_count = (uint16_t)board_boot_count();
     publish(&snap);
 }
+
+#ifdef CHEN_HOST_TEST
+void app_control_tick(uint32_t now) { control_step(now); }
+void app_test_frame(Owner source, const Frame *request)
+{
+    on_frame((void *)(uintptr_t)source, request);
+}
+#endif
 
 /* -------------------------------------------------------------------- tasks */
 
@@ -707,6 +847,9 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_MOTOR_CMD_R] = value_of(snap.right_cmd, true);
     out->fields[HMI_MOTOR_PWM_L] = value_of(snap.left_out, true);
     out->fields[HMI_MOTOR_PWM_R] = value_of(snap.right_out, true);
+    out->fields[HMI_MOTOR_DIRECTION_L] = value_of(snap.left_dir, true);
+    out->fields[HMI_MOTOR_DIRECTION_R] = value_of(snap.right_dir, true);
+    out->fields[HMI_MOTOR_ENABLED] = value_of(snap.motor_enabled ? 1 : 0, true);
     out->fields[HMI_MOTOR_RPM_L] = value_of(snap.wheel_rpm[0].value, snap.wheel_rpm[0].valid);
     out->fields[HMI_MOTOR_RPM_R] = value_of(snap.wheel_rpm[1].value, snap.wheel_rpm[1].valid);
     out->fields[HMI_SERVO_TARGET_MDEG] = value_of(snap.servo_mdeg, true);
