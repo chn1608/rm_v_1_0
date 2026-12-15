@@ -36,7 +36,7 @@ STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵�
 5. **ADC 诊断**：保持 PC4/PA5、固定 rank、分压与阈值；增加 start/超时/OVR/EOS/rank 错误计数、raw、年龄、连续有效/无效计数；失败不更新缓存。  
 6. **启动可达性**：PWM 失败不再全机 panic；LCD/PC/BLE/app 仍启动、ARM 拒绝；`board_panic` 超过 3 次进入安全 park；栈增大；保留硬件急停/停止/断链/限幅/看门狗。  
 7. **诊断/兼容**：SYS_DIAG 64 B layout 1（feature bit15）；STATUS 48/36 B 与 VERSION 12 B 不变；PC/Android bit15 门控；PC/Android 策略提示区分 PE2/电源实时条件与硬故障 PE3。  
-8. **测试**：主机 BENCH/RUN/SIM + fake-BSP APP 集成；PC 74 项；Android 协议/向量/BLE 策略；ARM 三 profile；Keil 0 Error/0 Warning（详见 `docs/V1.5.4.2_TEST_REPORT.md`）。
+8. **测试**：主机 BENCH/RUN/SIM + fake-BSP APP 集成；PC 75 项；Android 协议/向量/BLE 策略；ARM 三 profile；Keil 0 Error/0 Warning（详见 `docs/V1.5.4.2_TEST_REPORT.md`）。
 
 ## 三、实际测试/构建命令
 
@@ -53,7 +53,7 @@ cd ..\android
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-已实际通过：主机全量（含 `tests_app.exe`）、PC 74 项、Android V1.5.4.2 协议/向量/BLE 策略、Android APK 构建、ARM 三 profile、Keil RUN。  
+已实际通过：主机全量（含 `tests_app.exe`）、PC 75 项、Android V1.5.4.2 协议/向量/BLE 策略、Android APK 构建、ARM 三 profile、Keil RUN。  
 **未执行**：真实电池/电源/ADC/SWD/LCD/急停/舵机/电机/带载/温升/30 min/真机 Android；不要把这些写成通过。
 
 ## 四、必须现场确认的阻断项（未关闭）
