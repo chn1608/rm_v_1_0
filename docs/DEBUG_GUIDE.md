@@ -302,6 +302,9 @@ K1/K2 无回读通道（V3.2 C01），没有这两项标定；STATUS 40/42 恒 `
   `left/right_budget` 是高占空/预算；`left/right_stall_ms` 是连续高占空计时（不是反馈堵转静默时间）；RPM 有效位只表示已攒满
   20 ms 窗口，零速也有效。详细字段语义见 PROTOCOL §14.1。
 - 旧主机不发送新查询即可兼容；若收到未知 `0x8F`/`0x92` 应忽略/记录。新主机不得把查询应答误当命令 ACK。
+- **只读参数/故障查询（V1.5.4 排障用）**：关闭 PC GUI/Android 串口占用后运行
+  `cd pc_host; python read_params.py --port COM10 --params key`。它只发送 `VERSION/STATUS/FAULTS/PARAM_GET`，**不发送 ARM/MOTION/SERVO/PARAM_SET/PARAM_SAVE**；输出 `vbus_gain_milli`、`vbus_offset_mv`、`vbat_min/max`、`params_revision`、母线电压和故障字。
+  用于排查“V1.5.3 电压正常、V1.5.4 电压异常”是否由 NVM 校准参数被首次应用引起；该工具尚未在真实硬件上执行，首次运行需负责人确认串口/端口。
 
 ### 5.3 故障判读表（V1.5.4）
 

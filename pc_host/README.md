@@ -16,6 +16,8 @@ python gui.py            # 图形界面，标题应为 “chen_bot V1.5.4 上位
 python gui.py --demo     # 无硬件，本地造数
 python monitor.py --list-ports
 python monitor.py --serial COM7 --samples 20 --period-ms 50
+# 只读排障：先关闭 GUI，再查 VERSION/STATUS/FAULTS/关键参数（不写、不 ARM）
+python read_params.py --port COM10 --params key
 ```
 
 1. 先关闭所有旧 GUI，再启动 V1.5.4；连接后确认顶部 `固件 1.5.4 · RUN`。
@@ -37,6 +39,7 @@ python monitor.py --serial COM7 --samples 20 --period-ms 50
 | `monitor.py` | 命令行采集：JSON、`--csv`、`--record`、`--replay`（**未改**；`servo_mdeg` 仍为毫度；不解析新诊断） |
 | `protocol.py` | 帧编解码；48/36 B STATUS、12 B VERSION、HEALTH/ACK；**V1.5.4 新增** `0x0F/0x12` 常量、`decode_motor_diag`（64 B）、`decode_build_info`（16 B）、`capabilities()` 与 feature 名 |
 | `serial_link.py` | pyserial 薄封装与串口枚举（**未改**） |
+| `read_params.py` | 只读排障工具：`VERSION/STATUS/FAULTS/PARAM_GET`；不发送 ARM/MOTION/SERVO/PARAM_SET/PARAM_SAVE。用于核对 `vbus_gain_milli`/`vbus_offset_mv`/`params_revision` 与电压异常；尚未做真机测试 |
 | `test_protocol.py` | 协议/向量/解码 33 项（含 0x0F/0x12、signed i16 setpoint、features 门控、BUILD_INFO/旧 36 B 兼容） |
 | `test_vectors.py` | 7 条共享向量校验（旧 5 条字节不变 + 追加 2 条） |
 | `test_gui_rx.py` | 显示/UI 22 项（角度、左右指令、诊断/构建版本、feature 门控、PE3/联锁提示回归、ARM/keepalive/STOP、断线/关闭） |
