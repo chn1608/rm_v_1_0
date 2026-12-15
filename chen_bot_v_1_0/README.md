@@ -1,17 +1,20 @@
-# 固件工程 chen_bot_v_1_0（V1.5.3）
+# 固件工程 chen_bot_v_1_0（V1.5.4.3 候选）
 
 STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 工程、主机单元测试与
 图纸生成脚本都在这里；工程文档统一放在仓库根目录的 [`../docs`](../docs)。
 
-> **V1.5.3M1/M1a 未改固件**：本目录源码、HEX、版本字符串 `1.5.3` 与 keil 工程保持成功基线不变；
-> 维护分支只改 PC 工具、Android 源码/APK 与文档。M1/M1a **不需要重新烧录**，不要重命名或重造 M1 HEX。
+> **V1.5.4.3 电机专项候选**：从成功 tag `servo-release-20261215`（0949ca7）新建独立分支；只改电机 BSP/驱动、
+> 速度环失效处理、编码器反馈/局部电机保护、请求失效/输出仲裁和版本显示。ADC/NVM/继电器/舵机/通信与 PC/Android
+> 成功基线不改。VERSION 三段仍 1/5/4；LCD/HEX/构建清单显示完整 1.5.4.3。旧 PC V1.5.3M1 与 Android M1a 直接复用。
+> 新候选 `MDK-ARM/chen_bot_v1.5.4.3.hex` 需负责人人工验证后使用；原成功 `chen_bot_v1.5.3.hex` **不要覆盖**。
 
 ## 入口
 
 | 内容 | 路径 |
 |---|---|
 | Keil 工程 | `MDK-ARM/chen_bot_v_1_0.uvprojx`（ST-Link V2 / 1 MB @ 0x08000000） |
-| 正式镜像 | `MDK-ARM/chen_bot_v1.5.3.hex` |
+| 原成功镜像（保留） | `MDK-ARM/chen_bot_v1.5.3.hex`（SHA-256 `A9B82E41...6E3A08`） |
+| 本轮候选镜像 | `MDK-ARM/chen_bot_v1.5.4.3.hex`（哈希见 `docs/V1.5.4.3_RELEASE_MANIFEST.md`） |
 | 版本唯一来源 | `Firmware/Config/version.h` |
 | 引脚与常量 | `Firmware/Config/board_config.h` |
 | 功能开关 | `Firmware/Config/features.h` |

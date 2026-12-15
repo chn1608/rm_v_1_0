@@ -1,5 +1,11 @@
 # 软件架构 V1.5.3
 
+> **V1.5.4.3 增补（2026-12-15）**：仅电机域变化——`board_motor_set/enable` 可观察失败 + 状态/CCR preload、自由运行编码器差值、
+> `speed_loop` 无效反馈返回 0/invalid、`app.c` 局部电机锁存（stall/encoder/driver/供电/PE2）、最终输出仲裁（STBY 先低/再清零）、
+> 请求 epoch/session/STOP 清队列、每拍 8 条、LCD 实际电机状态。ADC/NVM/继电器/舵机/通信与 PC/Android 成功路径保持；
+> 不引入 V1.5.4 的 PowerMonitor/MOTOR_DIAG/SYS_DIAG/NVM 改造或全局电机故障域。PE2 仍是成功版历史台架显示/硬件 NC1/NC2，
+> 加上本轮电机局部门控；不是 V3.2 整车级最终安全方案。实际控制链/风险见 `V1.5.4.3_MOTOR_AUDIT.md`。
+
 ## 1. 分层
 
 ```

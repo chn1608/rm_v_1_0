@@ -1,5 +1,8 @@
 # 安卓遥控 V1.5.3 / V1.5.3M1a 维护
 
+> **V1.5.4.3 增补（2026-12-15）**：Android 代码/APK 未改；旧 M1a（code 12）与 V1.5.4.3 固件协议兼容；顶部固件显示三段 1.5.4。
+> 本轮仅 JVM 协议向量/BLE 策略回归通过；未重编 APK、未真机；不重新分发已撤回的 M1 code 11。
+
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`、`BleSessionPolicy`）
 产物：
 

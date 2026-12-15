@@ -1,5 +1,8 @@
 # 外设与资源占用 V1.5.3
 
+> **V1.5.4.3 增补（2026-12-15）**：外设分配未改；TIM5（PA0/PA2，20 kHz）双路电机、TIM3/TIM4 编码器、TIM1 舵机、TIM6 HAL 时基保持。
+> 仅 TIM5 比较预装载使能（CCMR1/CCMR2）；未新增 DMA/NVIC/协议诊断资源。真实电流/温升/最坏栈和定时器占用未重新实测。
+
 时钟：HSE 24 MHz → PLL1 480 MHz SYSCLK，AHB 240 MHz，APB1/2/3/4 = 120 MHz（定时器 240 MHz）。
 HAL 时基为 TIM6（1 ms）。
 

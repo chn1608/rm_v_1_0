@@ -1,5 +1,11 @@
 # 构建、烧录与调试指南 V1.5.3 / V1.5.3M1 / Android M1a（PC + Android 维护）
 
+> **V1.5.4.3 增补（2026-12-15）**：本工程从 tag `servo-release-20261215`（0949ca7）重建；构建命令仍为
+> `python Tools\build.py host`、`python Tools\build.py arm --profile all`、Keil `UV4 -r`，host 新增 `tests_motor_app.exe`。
+> Keil `ListingPath` 已改到工作树 `build\keil\chen_bot_v_1_0\`，避免 MAP 落到用户目录。产物识别：VERSION 1/5/4 + LCD V1.5.4.3。
+> **AI 不烧录/不擦除/不上电/不 ARM/不驱动真实电机舵机**；烧录/读档/SWD/电池独立测量/PE2/PE3/K1/K2/电机验证由负责人按
+> `V1.5.4.3_MANUAL_VERIFICATION.md` 执行。失败立即回滚原成功 V1.5.3 组合；详见 `V1.5.4.3_MOTOR_AUDIT.md`。
+
 > **AI 不烧录、不带载、不做实测。** 本文只给可复现的步骤；所有实物操作由负责人执行。
 
 > **V1.5.3M1 范围**：PC 上位机维护 + Android BLE/UI 维护。固件、HEX、协议、接线、参数未改，**不需要重新烧录固件**；

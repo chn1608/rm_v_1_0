@@ -268,3 +268,60 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 6. **生命周期**：ARM 后切后台/回前台，确认行为（自己拥有会话时 DISARM，回前台重新 ARM）；监视 PC 会话时切后台不应误断 PC。
 7. 保存 PC 事件日志、手机型号/Android 版本；若仍出现蓝牙连接/断开循环，记录发生时段和是否处于 App 前台。
    **本次没有真机结果，不能把构建/策略测试当作 BLE 真机通过。**
+
+## 9. V1.5.4.3 电机重启（2026-12-15，以 0949ca7 为唯一母版）
+
+### 9.1 工作树与冻结基线
+
+- 新 worktree/分支：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean` / `motor/v1.5.4.3-clean`；父提交 `0949ca7`（V1.5.3 成功冻结源码）。
+- 成功基线复建（冻结源码 + 成功备份 hard1）：host 通过；ARM SIM/BENCH/RUN 通过；Keil RUN **0 Error/0 Warning**，`Code=63304 RO=10896 RW=164 ZI=25140`；重建 HEX 与冻结成功 HEX **SHA-256 完全一致** `A9B82E41...6E3A08`。
+- 成功归档 ZIP 重新 SHA-256 核对 `FB2C584B...FFB123`；bundle `739769D1...71A8D`，`git bundle verify` 通过；关键 HEX/PC/Android 哈希均匹配。
+- 本地 reflog/分支/tag/文件搜索未发现可确认的 V1.5.4.1 独立身份，记录为“待追溯”，未使用。
+
+### 9.2 实际修改（仅电机范围）
+
+- 版本：`1.5.4.3`；VERSION 三段保持 1/5/4；LCD 四段显示 V1.5.4.3；无新协议命令，PC M1/Android M1a 直接复用。
+- BSP：`board_motor_set/enable` 可返回失败；CCR 预装载；自由运行编码器差值/回绕；CCR/方向/STBY/状态诊断；翻转防护；SIM 不启动 TIM5/TIM1 电机/舵机输出。
+- 速度环：关闭时显式开环透传；开启但反馈无效/未就绪返回 0 + invalid，不再静默开环。
+- 控制：按轮 encoder watch；stall/encoder/driver/supply/e-stop 局部锁存，只停电机保留舵机；STOP/ARM 清局部；请求 epoch/session、STOP/失权清队列、每拍 8 条；电机输出在最终仲裁后先 STBY 低再清零；最终供电/PE2/故障门控。
+- **未改**：ADC init/poll/EOS/分压/阈值、NVM/param_store、继电器/舵机 PWM/斜坡/限位、通信/协议、PC/Android 源码、全局 PE2/PE3 状态机、`VERSION`/STATUS/VERSION 字节布局。
+- 新增测试：`Tests/test_core.c` 的 motor contract/HAL EOS 桩/speed loop/局部 latch；`Tests/test_motor_app.c`（`Tests/fake_motor_bsp.c` + fakes）覆盖输出顺序、局部故障、供电/PE2 latch、旧 session/STOP 队列。
+
+### 9.3 实际执行结果
+
+| 项目 | 命令 | 实际结果 |
+|---|---|---|
+| Host | `python Tools\build.py host` | `tests.exe`、`tests_sim.exe`、`tests_motor_app.exe` 全部通过 |
+| ARM | `python Tools\build.py arm --profile all` | SIM/BENCH/RUN 全部通过 |
+| Keil RUN | `UV4.exe -r MDK-ARM\...uvprojx -j0` | **0 Error/0 Warning**；`Code=64984 RO=10896 RW=176 ZI=25352` |
+| HEX | Keil FromELF | 见 `V1.5.4.3_RELEASE_MANIFEST.md` 的 SHA-256/大小 |
+| PC | `cd pc_host; python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive` | 冻结 M1 40 项通过（未改 PC） |
+| Android | JVM `ProtocolVectorTest`、`BleSessionPolicyTest` | 5 向量通过；BLE 策略通过（未改 APK/未真机） |
+| 真机/实物 | 负责人 | **未执行**；见 T17/T18 人工清单 |
+
+### 9.4 T01–T18 映射
+
+| 编号 | 本轮软件证据 | 状态/边界 |
+|---|---|---|
+| T01 | 冻结基线与重建 HEX 哈希一致；成功归档/恢复包可读 | 软件通过；现场未执行 |
+| T02 | actual HAL poll 语义桩：两次 poll 成功但 EOS 被清；V1.5.4.2 postcheck 会误拒；本版 ADC 原样 | 软件证据；现场波待测 |
+| T03 | `tests_motor_app` 供电无效/PE2 开路：电机停/锁存、舵机保留；`chassis_motor_permit` 组合 | 软件通过；真实 ADC 正常/无效/越界待测 |
+| T04 | ADC/NVM 冻结域未改；V1.5.4.2 差异审计 | 软件审计；现场参数读取待负责人 |
+| T05 | 原成功 STOP/重组/控制权测试保留；新增旧 session/STOP 队列测试 | 软件通过 |
+| T06 | 继电器/电源代码未改；成功基线重建一致；时序需实物 | 软件审计/无动力待负责人 |
+| T07 | `board_motor_permille_to_ccr`/direction/range 与 16 位编码器回绕测试；实际 BSP 范围/失败返回代码 | 部分软件；无动力 PWM 待负责人 |
+| T08 | `speed_loop` 开环/闭环、invalid 停止、回绕、局部 latch 控制器测试 | 软件通过；真实编码器待标定 |
+| T09 | app fake-board：先 STBY 低再 CCR 清零；局部/供电/PE2/驱动失败；STOP/ARM 清锁存 | 软件通过；波形/真实负载待负责人 |
+| T10 | 500 ms/10 s 原安全测试保留；SIM PWM 隔离代码；成功/候选构建 | 软件/构建通过；真实断链/看门狗待负责人 |
+| T11 | 速度环 invalid、编码器自由运行回绕；旧速度残留边界 | 软件；低速/复位/真实符号待负责人 |
+| T12 | 局部锁存保留舵机（safety_motion 拒绝、safety_servo 接受、app servo 继续） | 软件通过；实物舵机待负责人 |
+| T13 | 旧 PC M1 协议/向量/接收/UI 测试 40 项；旧 Android 向量/策略 | 软件通过；未真机 |
+| T14 | 旧 Android APK 未改；编译兼容/协议测试；无新 APK | 软件通过；真机未执行 |
+| T15 | 迭代/故障/告警不阻断；成功源与候选构建/仿真 | 软件/构建通过；现场实物未执行 |
+| T16 | host/ARM/Keil/PC/Android 实际构建与日志 | 通过；未烧录 |
+| T17 | 冻结成功组合读档复核 | **仅负责人执行** |
+| T18 | 候选无动力/单轮/双轮/反馈/STOP | **仅负责人执行** |
+
+### 9.5 未闭合项
+
+真机实物（电池/电源独立测量、ST-Link/SWD、PWM/方向/STBY 波形、继电器、舵机、电机、编码器/RPM、温升/30 min、Android 真机）均未由本轮验证；PE2 全局策略仍为成功版历史台架行为 + 本轮电机局部门控；硬件 PB4/PB5/PB6/PB7、PC13–15、编码器电平/掉电、TB6612 端子顺序仍是带载阻断项。详见 `V1.5.4.3_MOTOR_AUDIT.md`。

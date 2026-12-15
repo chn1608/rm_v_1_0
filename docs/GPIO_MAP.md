@@ -1,5 +1,9 @@
 # GPIO 与引脚分配 V1.5.3
 
+> **V1.5.4.3 增补（2026-12-15）**：GPIO 表未改；硬件依据 V3.2 勘误优先。PA0/PA2 TIM5 20 kHz、PE13/PE14、PC12/PC11、PC10 STBY、
+> PB4/PB5 TIM3、PB6/PB7 TIM4、PE9 TIM1、PC4/PA5 等保持。**PB5=CAN2_RX 与 PB4=LCD SPI1_MISO 的争用、PB6/PB7 连接器、
+> PC13–15 供电、TB6612 端子顺序未确认前不电机带载、不拆收发器/不换脚。** 详见 `V1.5.4.3_MOTOR_AUDIT.md` §7。
+
 来源：`Firmware/Config/board_config.h`（唯一常量来源）+ V3.0 §5 引脚定版表。
 证据级别：**L0** 板载固定；**L1** 人工接线并确认；**L2** 规划未接线。
 

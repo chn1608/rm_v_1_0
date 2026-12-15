@@ -1,5 +1,9 @@
 # 安卓遥控 V1.5.3 / V1.5.3M1a 维护
 
+**V1.5.4.3 电机专项沿用本 Android 源码/APK 未改**：协议/命令/STATUS 布局不变，旧 M1a（code 12）可连接并控制舵机/发送
+MOTION；VERSION 三段显示仍为 `1.5.4`，完整 `1.5.4.3` 见 LCD/HEX 名/构建清单。本轮仅运行协议向量/BLE 策略回归，
+**未重编 APK、未真机**；不重新分发已撤回的 M1 code 11。
+
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`、`BleSessionPolicy`）
 成功基线 APK：`android/chen_bot_v1.5.3.apk`（versionName 1.5.3 / versionCode 10，保留不覆盖）
 维护 APK：`android/chen_bot_v1.5.3m1a.apk`（versionName 1.5.3M1a / versionCode 12，2026-12-14）

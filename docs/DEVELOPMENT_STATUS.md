@@ -1,5 +1,11 @@
 # 开发状态 V1.5.3M1（含历史）
 
+> **V1.5.4.3 增补（2026-12-15）**：从成功冻结源码 `0949ca7` 新建独立工作树/分支做最小电机专项。
+> 已完成 BSP/驱动可观察失败、CCR preload、自由运行编码器、速度环失效处理、按轮 encoder watch、局部电机锁存、
+> 请求 epoch/session、STOP/失权清队列、SIM 电机/舵机输出隔离、LCD 完整 V1.5.4.3；host（含真实 app.c + fake board）、ARM 三 profile、
+> Keil、PC M1/Android M1a 软件回归通过。实物 T17/T18 及电源/电池独立测量、PWM/STBY/继电器/舵机/电机/编码器/温升仍未执行。
+> **现行状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准；本文以下为历史。**
+
 本文记录 V1.5.0 这一轮按 V1.5.MD §14 的九个阶段各自做了什么、证据在哪、还剩什么。
 §9 记录 2026-12-14 V1.5.3 舵机实物里程碑与成功基线冻结，§10 记录 V1.5.3M1 的 PC 维护部分，§11 记录 Android BLE/UI 初版，§12 记录 M1a 启动兼容性热修。
 **当前状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准**，本文只补充"怎么走到这一步"。
