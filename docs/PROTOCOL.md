@@ -1,5 +1,11 @@
 # 通信协议 V1.5.3（三端共用；V1.5.3M1 不改协议）
 
+> **V1.5.4.2 现行补充（2026-12-15）**：帧版本仍 `0x10`，STATUS 48/36 B、VERSION 12 B、MOTOR_DIAG 64 B、BUILD_INFO 16 B 全部不变。
+> 新增 **SYS_DIAG 0x13 → 0x93，64 B layout 1**，由 `VERSION` feature bit15 (`0x8000`) 门控；旧主机不得盲发。
+> `VERSION` 仍只回 1/5/4；完整串 `1.5.4.2` 由 `BUILD_INFO` 返回。V1.5.4.2 RUN 的 features 目标为 `0xFF37`（V1.5.4 为 `0x7F37`）。
+> 安全语义：PE2/电源是实时条件；PE3 只清硬故障；上电/STOP/PE2 释放/电压恢复不要求 PE3；故障域新增电机局部 `FAULT_MOTOR` bit15。
+> 完整字段与判读见本文件 §15（若旧 §14 后无此节，以 `pc_host/protocol.py` 的 `SYS_DIAG_LAYOUT` 和 `snapshot_encode_sys_diag()` 为准）。
+
 帧格式自 V1.0 起未变；V1.5.0 扩展过载荷，V1.5.1/V1.5.3 不改帧结构。协议版本（帧内 `0x10`）与产品版本（1.5.3）
 独立管理：产品升级不得无意义地改帧结构。V1.5.3 只改变控制策略（急停仅显示、ARM 不再要求 PE3、
 200 ms 运动死手仅在非零运动指令期间生效、`(0,0)` 清除、空闲不超时），STATUS/VERSION 的字节布局不变。
@@ -285,3 +291,45 @@ VERSION 应答（0x8B，12 字节）：`major, minor, patch, profile, protocol, 
 - **目标滑块与遥测的区别**：滑块是本地目标、松开发送 SERVO；遥测来自最近 STATUS。两者不同不表示协议丢帧；
   M1 已用“目标脉宽”“指令角度”“输出脉宽”分开显示。历史 NAK/code 5 仍会原样显示，不被过滤。
 - 以上仅为 PC 显示/接收与文档澄清；帧格式、字段、协议版本 `0x10`、控制与保护均未改变。
+
+## 14. V1.5.4 / V1.5.4.2 只读诊断
+
+- `0x0F MOTOR_DIAG → 0x8F`（64 B layout 1）、`0x12 BUILD_INFO → 0x92`（16 B layout 1）为 V1.5.4 增加；
+  V1.5.4.2 保留，VERSION 功能位 bit13/bit14 门控。
+- `0x13 SYS_DIAG → 0x93`（64 B layout 1）为 V1.5.4.2 增加，VERSION 功能位 **bit15 = 0x8000** 门控。
+  命令无载荷；应答只读，不改变 ARM/参数/NVM/输出。布局与 `Firmware/Service/snapshot.c:snapshot_encode_sys_diag()` 一致：
+
+| 偏移 | 类型 | 内容 |
+|---:|---|---|
+| 0 | u8 | layout=1 |
+| 1 | u8 | flags：bit0 adc_ready, bit1 refresh_ok, bit2 voltage_valid, bit3 power_ok, bit4 power_wait, bit5 power_stable, bit6 power_bad, bit7 outputs_ready |
+| 2 | u8 | flags2：bit0 overvoltage, bit1 undervoltage, bit2 adc_calibrated, bit3 nvm_calibration_ignored, bit4 pwm_ready, bit5 analog_ready, bit6 nvm_ok, bit7 filtered_valid |
+| 3 | u8 | battery source（`SOURCES` 枚举） |
+| 4 | u8 | safety state（`STATES` 枚举） |
+| 5 | u8 | NVM load status：0 blank,1 ok,2 legacy,3 invalid,4 full,5 legacy-full,6 no-flash |
+| 6–7 | u8 | consecutive valid / consecutive invalid |
+| 8–9 | u16 | raw_bus |
+| 10–11 | u16 | raw_key |
+| 12–19 | u16×4 | ADC timeout / overrun / start_error / rank_error 计数 |
+| 20–27 | i32×2 | applied gain_milli / offset_mv |
+| 28–35 | i32×2 | computed (unfiltered) mv / filtered mv（显示/诊断） |
+| 36–39 | u32 | battery age ms（无有效样本为 0xFFFFFFFF） |
+| 40–43 | u32 | first_fault（bit 定义同 FAULTS；bit15=motor） |
+| 44–47 | u32 | current faults |
+| 48–49 | u16 | trip_count（有界） |
+| 50–53 | u32 | params revision |
+| 54–59 | u16×3 | vbat_min / effective_max / param max |
+| 60–61 | u16 | current faults low 16 bit |
+| 62–63 | u16 | reserved（0） |
+
+**V1.5.4.2 安全/故障位**：`FAULT_MOTOR=0x8000` 是电机局部故障；`FAULT_POWER/ESTOP` 是实时条件；
+`FAULT_LINK/WATCHDOG/DEVICE/SELF_TEST/...` 为硬故障。`first_fault` 只记录首次，`trip_count` 饱和。
+旧 V1.5.3/V1.5.4 不会回 SYS_DIAG；主机必须按 bit15 门控，不可对旧固件盲发。
+
+## 15. V1.5.4.2 控制策略更正（覆盖 §11.2 的 V1.5.3 历史说明）
+
+- PE2 是实时联锁：分断立即 ESTOP、断电、撤权；释放自动回 STANDBY（不自动 ARM、无需 PE3）。
+- PE3 只清硬故障（IWDG/boot、10 s 断链、设备/自检）；普通 STOP、上电、PE2 释放、电压恢复不需要 PE3。
+- 电压无效/越界立即撤销输出；20 ms 无效宽限、100 ms 稳定恢复；启动 500 ms 有界等待；恢复不自动 ARM。
+- 200 ms 非零 MOTION 死手、300 ms 舵机保持、500 ms/10 s 断链语义保持；10 s 断链仍为 PE3 硬故障。
+- 电机 stall/encoder/驱动局部故障只停电机/底盘，不撤健康舵机；STOP/ARM 清局部锁存。

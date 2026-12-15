@@ -1,5 +1,10 @@
 # FreeRTOS 任务与实时性 V1.5.3
 
+> **V1.5.4.2 更新**：control 栈 1024 words (4096 B)、comm 640 (2560 B)、hmi 1024 (4096 B)、telemetry 512 (2048 B)、
+> diag 512 (2048 B)；目的是降低 V1.5.4 app 增长后的栈风险，**真实高水位仍未测**，需负责人用现有 diag 高水位记录确认。
+> 另新增主机 fake-BSP/FreeRTOS 集成入口 `app_control_tick()` / `app_test_frame()`；仅测试使用，不改变生产任务语义。
+> V1.5.4.2 不再用无限 WFI/关中断作为普通启动失败出口；PWM 初始化失败仍启动 app、ARM 拒绝。真实 IWDG/HardFault 待实物验证。
+
 ## 1. 任务表（与 `Firmware/APP/app.c`、`Config/profile.h` 一致）
 
 | 任务 | 函数 | 周期 | 优先级 | 栈（字/字节） | 职责 | 健康窗口 |

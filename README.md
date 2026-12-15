@@ -1,119 +1,85 @@
-# 机甲杯机器人电控 V1.5.4 电机专项基础更新（冻结舵机基线 V1.5.3M1 / Android M1a）
+# 机甲杯机器人电控 V1.5.4.2 严重回归修复与主控恢复候选
 
-STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵机的完整电控工程：
-固件、安卓遥控、PC 上位机、接线与配电资料、测试报告。
+STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵机的完整电控工程：固件、安卓遥控、PC 上位机、接线/配电资料、测试与事故调查。  
+**当前是软件整改候选，不是已恢复的实物系统。** 真实电池/电源、ADC raw、ST-Link、舵机/电机实物均待负责人按恢复清单验证。
 
-> **先看这里**：V1.5.4 是**电机专项基础审查与更新版**，已推送远程 `motor/v1.5.4` 分支，**未合并 `main`**。
-> 它恢复了 V3.2 要求的 PE2 急停联锁、PE3 再使能、电压 fail-closed，并补上电机堵转/编码器/诊断/参数生效等基础；
-> **没有做电机带载、编码器标定、闭环、温升或 30 min 实测**，且硬件引脚/供电仍有阻断项（见下）。
-> 舵机成功基线保持冻结，不被本版覆盖。正式现场结论以 [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md) 与
-> [`docs/V1.5.4_MOTOR_AUDIT.md`](docs/V1.5.4_MOTOR_AUDIT.md) 为准。
+> **先看这里**
+> - 成功冻结基线（不可移动/覆盖）：`servo-release-20261215` → `0949ca7`；固件 V1.5.3、PC V1.5.3M1、Android V1.5.3M1a(code 12)。
+> - 故障版本：`motor/v1.5.4` → `c4d1c52`；现场报告见 `docs/INCIDENT_V1.5.4_REGRESSION.md`。
+> - 本轮分支：`motor/v1.5.4.2-recovery`（从冻结源码重建，逐项移植，未合并 `main`）。
+> - 当前状态以 [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)；事故调查 [`docs/INCIDENT_V1.5.4_REGRESSION.md`](docs/INCIDENT_V1.5.4_REGRESSION.md)；现场恢复步骤 [`docs/V1.5.4.2_RECOVERY_OPERATIONS.md`](docs/V1.5.4.2_RECOVERY_OPERATIONS.md)；交付清单 [`docs/V1.5.4.2_RELEASE_MANIFEST.md`](docs/V1.5.4.2_RELEASE_MANIFEST.md)。
+> - 事故根因分层：软件上已确认“电压故障每 5 ms 重锁、启动/急停 PE3 强制、电机局部故障全局化、旧 NVM 自动应用/启动压缩、PWM 失败全机 panic”；**真实约 12 V→4 V 缓降、最终 LCD/SWD 失能、ST-Link 不能烧录没有被证实为纯软件原因**，必须先独立测电池/电源，不得反复带电试错。
 
-## 当前版本与冻结记录
+## 一、版本身份与冻结记录（2026-12-15）
 
-- **开发版本**：固件 `1.5.4`（VERSION 仍 3 字节 1/5/4，完整字符串由 `BUILD_INFO` 返回）；PC `V1.5.4`；Android `1.5.4` / versionCode 13。
-- **开发分支**：`motor/v1.5.4`；后续迭代统一 `V1.5.4.1`、`V1.5.4.2`……。
-- **舵机成功冻结（2026-12-15）**：tag `servo-release-20261215` → 源码 `0949ca7`；冻结文档提交 `6511747`，
-  当前远程 `main` 与 `maintenance/v1.5.3m1` 指向 `6511747`（tag 本身仍 `0949ca7`）。冻结 tag、旧 HEX/APK、旧图不移动、不覆盖。
-- **冻结组合**：固件 `1.5.3`（HEX `A9B82E...6E3A08`）+ PC `V1.5.3M1` + Android `1.5.3M1a`（code 12）；
-  负责人报告 2026-12-14 完成 V1.5.3 舵机实物角度控制，随后 PC 有线与 Android BLE 远程舵机控制成功。
-  现场为负责人报告，仓库无独立手机/PC 真机日志；板载镜像/已装 APK 与文件的一致性不能由软件证明。
-- **本地完整归档**：`C:\Users\33515\Desktop\rm_v_1_0_archives\rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`
-  （4,425,899,653 B，SHA-256 `FB2C584B6BB28567336303788641339E8372ECFA8E7CB3850565028776FFB123`，4206 文件；不入 Git）。
-  同目录有 `.bundle`、`FREEZE_MANIFEST`、`VERIFICATION_REPORT`、`SHA256SUMS`。
-- **前序成功基线**：`v1.5.3-servo-pass-20261214`（`ead9f73`）；原 `chen_bot_v1.5.3.hex`、`chen_bot_v1.5.3.apk` 保留。
-- **硬件依据**：[`硬件方案 V3.2`](机甲杯电控_硬件选型与架构方案_软件同学最终交付版V3.2.md)
-  （SHA-256 `1C8358F3...5DBEA94`；V3.0 文件保留为历史）。V3.2 未改一字；差异/勘误见 `docs/V1.5.4_MOTOR_AUDIT.md`。
-- **官方中期提交**：截止 **2026-12-20 23:59**；需视频、技术文档、代码与仓库地址；三方向至少两方向 B 级。AI 不自行评分。
-- **工程规范**：[`V_1.2.md`](V_1.2.md)；当前状态：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)。
+| 项目 | 版本/身份 | 说明 |
+|---|---|---|
+| 成功基线固件 | V1.5.3 | `chen_bot_v_1.5.3.hex` SHA-256 `A9B82E41437A0A0D1154C58D5E890756E305C2C558C3FFA5FC9AB9D6AD6E3A08` |
+| 成功基线 PC | V1.5.3M1 | `pc_host/gui.py`（LF 内容 SHA-256 `388E54B95E372A2D960293D27BE9159DA38ED53385D88E98D0A97104B3340B1A`） |
+| 成功基线 Android | 1.5.3M1a / code 12 | `android/chen_bot_v1.5.3m1a.apk` |
+| 故障版本 | V1.5.4 / `c4d1c52` | 仅在 `motor/v1.5.4`、故障备份和归档中保留 |
+| **本轮候选** | **固件 1.5.4.2 / PC V1.5.4.2 / Android 1.5.4.2(code 15)** | 新产物不覆盖旧成功产物 |
+| 协议 | 0x10 | STATUS 48/36 B、MOTOR_DIAG、BUILD_INFO 保留；新增只读 SYS_DIAG 0x13→0x93 |
+| 硬件依据 | V3.2 | SHA-256 `1C8358F3F74EC96053F60FC2D50E20E9F43141CD2B1DCF68883A23CFF5DBEA94`，未改 |
 
-## V1.5.4 实际更新（代码/测试层面，非实物验证）
+- `main` 基线（任务下达时）：`6511747ba389e76641ecdd7823b98f9ad4f508f9`；`motor/v1.5.4`：`c4d1c522c666163219fe57c288743977ff7df81c`；远程未见完整 V1.5.4.1。  
+- **成功归档**：`C:\Users\33515\Desktop\rm_v_1_0_archives\rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`（4,425,899,653 B，SHA-256 `FB2C584B6BB28567336303788641339E8372ECFA8E7CB3850565028776FFB123`，4206 文件；未改）。  
+- **故障现场备份**：`...\V1.5.4_FAULT_SCENE_20261215_1605.zip`（5,664,550 B；SHA-256 `C3D51ADFCD6D77B2E42B11EC7FD80C268B7C1B59545BB58CA2176CA3371302E8`）；bundle 35,117,411 B（`2D79DC1A...CF74A73`）。  
+- **独立恢复包**：`...\V1.5.4.2_RESTORE_KIT_20261215_1605\`（原成功 HEX/APK/PC M1 + README/SHA256；V1.5.4.2 候选追加后由 MANIFEST 最终记录）。
 
-1. **安全策略恢复**：RUN/BENCH PE2 急停联锁；上电/复位、硬故障、长断链/重连、急停释放后必须 PE3；
-   普通 STOP 与软故障（超时/堵转/编码器）后可直接重新 ARM；电压无效/越界 fail-closed；PE3 在活动态被拒绝。
-2. **请求/STOP 纪律**：入队抓 session/epoch/rx_ms；STOP/故障/失权清空队列并递增 epoch；旧 session/epoch/超时请求 NAK；
-   每 tick 最多 8 条；本地 STOP 任意 owner 生效且不入环；本地按键不向 BLE 发应答；故障/失权同周期禁止新斜坡。
-3. **电机保护**：按轮反馈堵转（输出 ≥200‰、200 ms 启动/换向宽限、默认 2000 ms 零速/无效反馈）＋
-   共享高占空预算（700‰/10 s/5000 ms 双轮合计）；`stall_ms` 上限 2000、`reversal_ticks` 下限 1；
-   速度斜坡只在 armed+power ready 时推进；STOP/故障先断 STBY 再清零；方向切换有 STBY/UG 防御。
-4. **闭环**：默认关闭；使能后反馈无效返回 0 并报 `FAULT_ENCODER`，不再静默退回开环；编码器/方向/每圈计数仍未标定。
-5. **编码器/NVM/参数**：自由运行 16 位差值；CKD=DIV4 + 滤波 15（≈4.27 µs，按 RM 计算）；NVM load 真正回写、
-   脏槽追加、满扇区启动压缩；`motion_timeout` 接入；斜坡/舵机斜率/遥测窗口/停机参数重配；`PARAM_SAVE` 不再预切动力。
-6. **诊断/兼容**：新增只读 `MOTOR_DIAG 0x0F→0x8F`（64B）与 `BUILD_INFO 0x12→0x92`（16B）；feature bit13/14；
-   STATUS 48B/36B 与 VERSION 12B 不变；PC/Android 旧固件兼容；HMI 补方向/使能。
-7. **测试/构建**：主机 BENCH+RUN+SIM；ARM 三 profile 0 警告；Keil RUN 0 Error/0 Warning（Code=68220）；
-   PC 72 项；Android 构建/协议/BLE 策略；全部详见 `docs/TEST_REPORT.md` §10。
+## 二、V1.5.4.2 核心整改（软件层）
 
-## 必须先看的阻断与未验项
+1. **电源与 ADC 资格**：`PowerMonitor` 500 ms 有界启动等待、20 ms 无效宽限、100 ms 稳定恢复；严重越界即时 fault；不发布假有效；恢复不自动 ARM、不需要 PE3。  
+2. **恢复成功舵机路径**：PE2 实时联锁（释放自动 STANDBY，不自动 ARM）；PE3 仅清 IWDG/boot、10 s 断链、设备/自检等硬故障；普通 STOP/上电/PE2 释放/电压恢复无需 PE3；200 ms 非零 MOTION 死手、300 ms 舵机保持、500 ms/10 s 断链保持。  
+3. **故障域**：新增 `FAULT_MOTOR` 局部域；stall/encoder/电机驱动失败仅停电机/底盘，不撤健康舵机；电源/急停/10 s 断链/主控完整性仍全局。  
+4. **NVM 现场保护**：schema v3；v2 历史记录保留但不自动应用；禁用自动擦除/压缩；满扇区只读/拒绝保存；电压恢复名义 `gain=8864/offset=0`；旧/满状态需人工备份与维护。  
+5. **ADC 诊断**：保持 PC4/PA5、固定 rank、分压与阈值；增加 start/超时/OVR/EOS/rank 错误计数、raw、年龄、连续有效/无效计数；失败不更新缓存。  
+6. **启动可达性**：PWM 失败不再全机 panic；LCD/PC/BLE/app 仍启动、ARM 拒绝；`board_panic` 超过 3 次进入安全 park；栈增大；保留硬件急停/停止/断链/限幅/看门狗。  
+7. **诊断/兼容**：SYS_DIAG 64 B layout 1（feature bit15）；STATUS 48/36 B 与 VERSION 12 B 不变；PC/Android bit15 门控；PC/Android 策略提示区分 PE2/电源实时条件与硬故障 PE3。  
+8. **测试**：主机 BENCH/RUN/SIM + fake-BSP APP 集成；PC 74 项；Android 协议/向量/BLE 策略；ARM 三 profile；Keil 0 Error/0 Warning（详见 `docs/V1.5.4.2_TEST_REPORT.md`）。
 
-- **硬件阻断（未关闭）**：PB5=CAN2_RX（U3 收发器）与左编码器 E1B 冲突；PB4 与 LCD SPI1_MISO 共用；
-  PB6/PB7 与 CAN2/摄像头连接器未登记；PC13–15 可控 5V 与 BLE 供电路径未确认；编码器输出类型/掉电电平未测。
-  **在负责人完成无动力测量前，不进行电机带载测试。**
-- **电机未验**：K1/K2/VM/VCC/STBY、20 kHz 波形、方向、开环多档、堵转、断链/超时、编码器计数/RPM、闭环、
-  温升/电流、30 min 连续运行全部**未执行**；V3.2 §10.4 G1–G5、§12.1 A-01–A-04 未关闭。
-- **软件缺口**：没有 fake-BSP/FreeRTOS 的 APP 控制链集成测试；`board.c` 只做编译/代码审查；ADC/IMU 阻塞、
-  MSP 栈高水位、IWDG/WFI 异常路径、伺服/限位参数热应用、`arm_require_local` 语义等仍待 V1.5.4.1。
-- **舵机**：300 ms 行为保持冻结成功语义（不改为严格冻结当前脉宽）；PE9/TIM1/限位/速率/中心未改；无新硬件实测。
+## 三、实际测试/构建命令
 
-## 目录
+```powershell
+cd C:\Users\33515\Desktop\rm_v_1_0\chen_bot_v_1_0
+python Tools\build.py host
+python Tools\build.py arm --profile all
+# Keil RUN（不烧录）：
+D:\keil5\UV4\UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0 -o ..\..\build\keil_v1542_build.log
+
+cd ..\pc_host
+python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive
+cd ..\android
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+已实际通过：主机全量（含 `tests_app.exe`）、PC 74 项、Android V1.5.4.2 协议/向量/BLE 策略、Android APK 构建、ARM 三 profile、Keil RUN。  
+**未执行**：真实电池/电源/ADC/SWD/LCD/急停/舵机/电机/带载/温升/30 min/真机 Android；不要把这些写成通过。
+
+## 四、必须现场确认的阻断项（未关闭）
+
+- **电源**：电池总压/单节、XT30、U4、保险、5 V/3.3 V、PC4 分压、VDDA/参考、实际电流/温度；4S 若被独立测为约 4 V 属严重过放，停用并交专业人员。  
+- **调试**：NRST、SWD/NRST 连接、ST-Link 错误原文、目标电压、复位原因；LCD 背光/供电；不能把“LCD 不亮”都归为固件。  
+- **硬件**：PB4/PB5（LCD SPI1_MISO/CAN2 冲突）、PB6/PB7 连接器、PC13–15 可控 5V/BLE 供电、编码器输出类型/掉电、TB6612 与 V3.2 端子顺序；无动力逐针确认前不做电机带载。  
+- **控制**：真实 PE2/PE3、K1/K2 线圈/触点、舵机 5V/7.4V、TB6612 VM=5 V（4S 不得直连）、PWM 20 kHz/50 Hz、电流/温升/30 min。  
+- **软件未验**：真实 IWDG/HardFault、任务/MSP 栈高水位、ADC/IMU 阻塞预算、真实编码器 4680 计数/圈、RPM、闭环（默认仍关闭）。  
+- **合规**：电流传感器/舵机位置反馈不存在，不虚构电流或精确堵转；无单节采样不声称具备单节保护；未自动执行任何烧录/擦除/ARM/驱动。
+
+## 五、目录
 
 | 路径 | 内容 |
 |---|---|
-| `chen_bot_v_1_0/` | 唯一正式固件工程（V1.5.4 工作区；Keil MDK-ARM + 源码 + 工具 + 主机测试） |
-| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.4.hex` | V1.5.4 RUN 构建产物（新文件；不覆盖 `chen_bot_v1.5.3.hex`） |
-| `android/` | 安卓源码；V1.5.4 APK `chen_bot_v1.5.4.apk`（code 13）；旧 `chen_bot_v1.5.3*.apk` 保留 |
-| `pc_host/` | PC 上位机 V1.5.4（Python + pyserial；主动遥测、电机诊断、完整版本、有线遥控） |
-| `docs/` | 状态、协议、硬件接口、引脚、任务、验收、测试报告、V1.5.4 审计、PC/安卓说明 |
-| `diag_photo/` | `wiring_v1.5.4.*`、`power_distribution_v1.5.4.*`（新图）；旧 `v1.5.3` 图保留历史 |
-| `hard1/` | 原厂资料与厂商库（只读，不进 Git：HAL / CMSIS / FreeRTOS / 手册） |
+| `chen_bot_v_1_0/` | 唯一正式固件工程（V1.5.4.2 分支工作区；Keil + 源码 + Tools + 主机/fake-BSP 测试） |
+| `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.4.2.hex` | 本轮 RUN 候选（最终哈希/大小见 MANIFEST；不覆盖旧 HEX） |
+| `pc_host/` | PC 上位机 V1.5.4.2（SYS_DIAG、MOTOR_DIAG、BUILD_INFO、有线遥控、只读工具） |
+| `android/` | Android 1.5.4.2/code 15（debug 签名）；旧成功 APK 保留 |
+| `docs/` | CURRENT_STATE、INCIDENT、RECOVERY_OPERATIONS、RELEASE_MANIFEST、TEST_REPORT、PROTOCOL、硬件/调试等 |
+| `diag_photo/` | 既有 V1.5.4/V1.5.3 接线/配电图；本轮未改硬件/图纸 |
+| `hard1/` | 原厂资料与厂商库（只读，不进 Git） |
+| 归档目录 | `C:\Users\33515\Desktop\rm_v_1_0_archives\`（成功 ZIP、故障现场、恢复包、本轮包） |
 
-## 构建与测试（真实命令）
+## 六、后续顺序
 
-```powershell
-# 主机测试：BENCH + RUN + SIM（V1.5.4 新增 RUN 与反馈/诊断用例）
-cd chen_bot_v_1_0
-python Tools\build.py host
-
-# ARM 三 profile 编译（SIM/BENCH/RUN）
-python Tools\build.py arm --profile all
-
-# Keil RUN 重建（0 Error/0 Warning；不烧录）
-D:\keil5\UV4\UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0 -o C:\...\keil_v154.log
-
-# PC（72 项）
-cd ..\pc_host
-python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive -v
-
-# Android
-cd ..\android
-powershell -ExecutionPolicy Bypass -File .\build.ps1   # chen_bot_v1.5.4.apk / code 13 / 1.5.4
-# 协议向量/BLE 策略命令见 docs/ANDROID.md
-```
-
-> 构建依赖 `hard1/`（约 2.4 GB，未进 Git）；新克隆需放入原厂 `mc02_control`，见 `docs/DEBUG_GUIDE.md`。
-> 固件不自动烧录、不带载；烧录/电机/手机/台架验证由负责人执行。
-
-## 版本纪律与回滚
-
-- 固件版本唯一来源：`chen_bot_v_1_0/Firmware/Config/version.h`（1.5.4）；Keil define 与 `keil_project.py` 已同步 1.5.4。
-- V1.5.4 产物不覆盖冻结产物：`chen_bot_v1.5.4.hex`、`chen_bot_v1.5.4.apk` 为新文件；旧 `v1.5.3*` 保持原哈希。
-- 冻结 tag `servo-release-20261215`、`v1.5.3-servo-pass-20261214` 不移动；`main`/`maintenance/v1.5.3m1` 保持冻结文档提交 `6511747`。
-- V1.5.4 合并 `main` 前必须由负责人确认：硬件阻断、PE2/PE3 现场、舵机回归、PC/Android 真机与台架门禁。
-- 回滚：固件/APK 用旧 V1.5.3 产物；PC 用冻结 tag 的 `pc_host`；图纸用 `diag_photo/*v1.5.3*`。
-
-## V1.5.3M1 / M1a 冻结基线说明（历史，保留）
-
-- **PC M1**：只改接收/显示与 UI；主动遥测、回退查询、最新快照/事件分离、度显示、目标/输出区分；
-  100 ms keepalive、零/非零运动、STOP/DISARM、断线/关闭清理保留；40 项测试通过。
-- **Android M1a**：BLE 会话/UI 维护 + code 11 启动闪退兼容性热修（移除 API 29/30 类引用和 Manifest 主题，恢复平台默认主题）；
-  构建/协议向量/策略测试通过；**真机 BLE/启动仍需负责人复测**。
-- **M1/M1a 不重烧固件**：固件仍 `1.5.3`；PC 标题 `V1.5.3M1`、Android `1.5.3M1a`（code 12）。
-- **V1.5.3 台架策略（历史）**：PE2 仅显示、PE3 只清硬故障、无需 PE3 可 ARM；**该策略在 V1.5.4 已被替换，禁止当作实车安全设计**。
-- 完整冻结/归档记录见 `docs/CURRENT_STATE.md` §0 与 `docs/TEST_REPORT.md` §9。
-
-## 未闭合项入口
-
-[`docs/V1.5.4_MOTOR_AUDIT.md`](docs/V1.5.4_MOTOR_AUDIT.md)、[`docs/HARDWARE_TODO.md`](docs/HARDWARE_TODO.md)、
-[`docs/OPEN_QUESTIONS.md`](docs/OPEN_QUESTIONS.md)、[`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) §10。
-
-AI 不烧录、不带载、不伪造测试数据；所有现场数据与最终提交由负责人确认。
+**P0**：按 `V1.5.4.2_RECOVERY_OPERATIONS.md` 断电测电池/电源 → 只读 SWD/备份 → 恢复原 V1.5.3 + PC M1/Android M1a → 独立测量与只读诊断 → 再由负责人评估 V1.5.4.2 候选。  
+**P1**：无动力逐针核验、真实中断/看门狗/任务高水位、恢复包/归档/Git 核对。  
+**P2**：P0 复核通过后才进入电机速度专项、编码器/RPM、闭环、温升/30 min。  

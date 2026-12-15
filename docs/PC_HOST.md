@@ -1,4 +1,8 @@
-# PC 上位机 V1.5.3M1（维护版）
+﻿# PC 上位机 V1.5.3M1（维护版）
+
+> **V1.5.4.2 最新**：当前 PC 为 V1.5.4.2（`pc_host/gui.py`，标题 `chen_bot V1.5.4.2 上位机`），配合固件 V1.5.4.2；
+> 保留 V1.5.4 的 MOTOR_DIAG/BUILD_INFO，新增 feature bit15 门控的 SYS_DIAG 解码/显示；策略提示区分 PE2/电源实时条件与硬故障 PE3。
+> PC 75 项测试通过；未做真机串口现场验证。使用 `pc_host/README.md`；本文 V1.5.3M1 段落保留为历史。
 
 位置：`pc_host/`（Python 3 + pyserial，无需其他依赖）
 链路：PC ↔ USB-UART 桥（3.3 V TTL，桥的 VCC 不接）↔ MCU USART1（PA9/PA10，115200 8N1）
@@ -143,3 +147,4 @@ V1.5.1 起 PC 是**有线遥控**端（与 BLE 同级），同时保留监测与
 | 回滚旧上位机 | 见 §7；固件不重烧、PC 工具无需重装；Android M1a 修复需安装新 M1a APK，回滚可回装原 APK |
 
 详细协议/单位见 [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)；构建、烧录与故障判读见 [`../docs/DEBUG_GUIDE.md`](../docs/DEBUG_GUIDE.md)。
+

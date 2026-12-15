@@ -1,5 +1,8 @@
 # 外设与资源占用 V1.5.3
 
+> **V1.5.4.2 说明**：未改变 GPIO/定时器/ADC 通道/分压/引脚映射；新增 `PowerMonitor` 为纯软件模块，SYS_DIAG 为只读诊断；
+> 任务栈增大（见 `FREERTOS_TASKS.md`），实际 Flash/RAM 占用以最终 Keil map 为准。V1.5.4 的 PB4/PB5/PB6/PB7、PC13–15 等硬件疑问仍未关闭。
+
 时钟：HSE 24 MHz → PLL1 480 MHz SYSCLK，AHB 240 MHz，APB1/2/3/4 = 120 MHz（定时器 240 MHz）。
 HAL 时基为 TIM6（1 ms）。
 

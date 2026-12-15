@@ -1,5 +1,10 @@
 # 待确认问题（Q-01…Q-29）V1.5.3M1 / Android M1a
 
+> **V1.5.4.2 最新**：固件候选 1.5.4.2（VERSION 1/5/4；BUILD_INFO 1.5.4.2；SYS_DIAG feature bit15）、PC V1.5.4.2、Android 1.5.4.2/code 15。
+> 新增现场待确认：电池/XT30/5V/3.3V/NRST/SWD、PC4 raw/年龄/错误计数、NVM v2 legacy 是否保留、nvm_load_status/满扇区状态、
+> PE2/PE3 真实接触/极性/消抖、真实 ADC OVR/timeout/rank、真实 IWDG/HardFault、任务/MSP 高水位、编码器/RPM/电机带载。
+> 这些问题缺 E4 证据；详情见 `INCIDENT_V1.5.4_REGRESSION.md` 与 `V1.5.4.2_RECOVERY_OPERATIONS.md`。旧 Q-01..Q-29 仍有效但版本行已过时。
+
 更新：2026-12-14　｜　固件：**1.5.3（未改）**　｜　PC 工具：**V1.5.3M1**　｜　Android：原 **1.5.3/10** 保留，M1a **1.5.3M1a/12**
 
 > 规则：由负责人本人烧录，AI 不执行烧录；固件更新才同步 `version.h`/HEX，M1 只维护 PC/Android，不改固件版本。

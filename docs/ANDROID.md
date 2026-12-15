@@ -1,5 +1,9 @@
 # 安卓遥控 V1.5.3 / V1.5.3M1a 维护
 
+> **V1.5.4.2 最新**：当前候选 Android 1.5.4.2 / versionCode 15（debug 签名，`chen_bot_v1.5.4.2.apk`）；
+> 保留 V1.5.4 的 MOTOR_DIAG/BUILD_INFO，新增 feature bit15 门控 SYS_DIAG 解码/显示；PE2/电源实时条件与硬故障 PE3 的提示已对齐。
+> JVM 协议/向量/BLE 策略测试通过；**未上真机**（无 adb/设备）。本文 V1.5.3M1/M1a 段落保留为历史；旧 APK 不覆盖。
+
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`、`BleSessionPolicy`）
 产物：
 
