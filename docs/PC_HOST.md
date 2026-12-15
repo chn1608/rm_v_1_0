@@ -5,6 +5,10 @@
 配合固件：**V1.5.3（未改）**；PC 工具不重装、固件不重烧。Android 端另有 M1a 维护 APK
 `chen_bot_v1.5.3m1a.apk`（1.5.3M1a/12，原 APK 保留），详见 [`ANDROID.md`](ANDROID.md)。
 
+> **2026-12-15 舵机控制正式冻结**：负责人报告 PC 有线控制与 Android BLE 远程舵机控制均成功；冻结组合为固件 1.5.3 +
+> PC 1.5.3M1 + Android 1.5.3M1a；tag `servo-release-20261215` → `0949ca7`，归档验证见 `TEST_REPORT.md` §9。
+> 独立真机日志未提供；只按舵机功能冻结，不外推为整车/电机验收。
+
 **身份**：窗口标题/页脚为 `V1.5.3M1`；连接后顶部“固件”行只显示板载 `VERSION` 应答，仍为 `1.5.3 · RUN`。
 维护版不伪造 M1 固件版本。`protocol.py`、`serial_link.py`、`monitor.py` 和 CSV 字段（含 `servo_mdeg` 毫度）保持兼容，未改协议。
 

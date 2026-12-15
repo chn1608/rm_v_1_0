@@ -4,18 +4,23 @@ STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵�
 固件、安卓遥控、PC 上位机、接线与配电资料、测试报告。
 
 - **维护版本：PC `V1.5.3M1` + Android `V1.5.3M1a`（BLE/UI 维护 + 启动兼容性热修）**；固件 `1.5.3`、硬件/接线与 V1.5.3 相同。
-- **成功基线**：`v1.5.3-servo-pass-20261214`（`ead9f73`）；2026-12-14 负责人实测确认 PC 有线舵机角度控制子项成功
+- **舵机控制正式冻结（2026-12-15）**：固件 `1.5.3` + PC `V1.5.3M1` + Android `V1.5.3M1a`（code 12）；不可移动 tag
+  `servo-release-20261215` → `0949ca7`（远程已同步，`main` 已快进至该提交）。负责人报告：2026-12-14 完成 V1.5.3 舵机实物角度控制；
+  随后经两轮本地迭代，**PC 有线控制与 Android BLE 远程遥控舵机均成功**。这是**舵机功能正式冻结基线**，不是整车安全验收或全部中期考核完成；
+  现场为负责人报告，仓库无独立手机/PC 真机日志；板载镜像与文件、已装 APK 与文件的一致性不能由软件证明。
+  本地完整归档：`rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`（SHA-256 `FB2C584B...6FFB123`；绝对路径见交付报告/本机归档目录，不入 Git）。
+- **前序成功基线**：`v1.5.3-servo-pass-20261214`（`ead9f73`）；2026-12-14 负责人实测确认 PC 有线舵机角度控制子项成功
   （仅该子项；证据与边界见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) §5.1）。原成功产物
   `chen_bot_v1.5.3.hex`、`chen_bot_v1.5.3.apk` 保留，不覆盖。
-- **维护分支**：`maintenance/v1.5.3m1`；当前候选标签 `v1.5.3m1a-candidate`（`v1.5.3m1-candidate2` 的 Android code 11 启动闪退，已撤回；`v1.5.3m1-candidate` 为更早 PC-only 候选）。
-  M1/M1a 尚待负责人现场复测（PC + Android BLE/UI），未合并主线、未建正式 `v1.5.3m1` 标签。
+- **维护分支**：`maintenance/v1.5.3m1`；正式冻结标签 `servo-release-20261215`（`v1.5.3m1a-candidate` 同提交；`v1.5.3m1-candidate2` 的 Android code 11 启动闪退已撤回；`v1.5.3m1-candidate` 为更早 PC-only 候选）。
+  冻结后从该基线创建 `motor/v1.5.4` 开展电机专项；后续迭代为 V1.5.4.1、V1.5.4.2……。正式 `v1.5.3m1` 标签未建立。
 - **现状入口**：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)（唯一现行状态文档，冲突时以它为准）。
 - **硬件依据**：[`硬件方案 V3.0`](机甲杯电控_硬件选型与架构方案_软件同学最终交付版V3.0.md)（V3.2 勘误优先）；接线图仍为 V1.5.3。
 - **工程规范**：[`V_1.2.md`](V_1.2.md)。
 - **V1.5.3 台架策略**：PE2 急停仍显示但不再拦截 ARM；PE3 只用于清硬故障，不再是 ARM 前提；
   200 ms 运动死手仅在非零运动指令期间生效，收到 `(0,0)` 立即清除，空闲不会 timeout。**上实车前需重新评估。**
 
-> **重烧/重装说明**：**固件不重烧**（无任何固件/HEX/协议/接线/参数改动，成功后 `chen_bot_v1.5.3.hex` 继续用）。
+> **重烧/重装说明（冻结基线）**：**固件不重烧**（无任何固件/HEX/协议/接线/参数改动，成功后 `chen_bot_v1.5.3.hex` 继续用）。
 > PC 工具为 `V1.5.3M1`（无需重装，重启即可）。Android 端因 BLE 会话与顶部遮挡修复，需安装新的
 > `android/chen_bot_v1.5.3m1a.apk`（1.5.3M1a / versionCode 12）；原 `chen_bot_v1.5.3.apk` 保留可回退。
 > **M1a 是 code 11 启动闪退后的兼容性重建**：移除了 Android API 29/30 类引用和 Manifest 主题覆盖，改用平台默认主题 +
@@ -66,7 +71,7 @@ python Tools\build.py host               # 主机 17 组 + SIM
 Android 标签应为 `chen_bot 遥控`、版本 1.5.3M1a/12。Android 在 PC 占用控制权时按 ARM 会提示“释放并接管”，
 或先 DISARM 再 ARM。Android 的 BLE 控制与顶部布局**未在本次真机验证**，边界见 `docs/TEST_REPORT.md` §8。
 
-## V1.5.3M1 维护说明
+## V1.5.3M1 维护说明（舵机冻结基线）
 
 - **PC 只改接收/显示**：主动遥测连续读、回退查询、最新快照/事件分离、30 ms 数值/100 ms 曲线、度显示、目标/输出区分；
   100 ms keepalive、零/非零运动、STOP/DISARM、断线/关闭清理保留。
@@ -107,10 +112,9 @@ Android 标签应为 `chen_bot 遥控`、版本 1.5.3M1a/12。Android 在 PC 占
 见 [`docs/HARDWARE_TODO.md`](docs/HARDWARE_TODO.md)、[`docs/OPEN_QUESTIONS.md`](docs/OPEN_QUESTIONS.md) 与
 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) §5/§7/§8：
 
-- **M1 现场 A/B**：同一台 V1.5.3 RUN 板、同一安全行程，对比原 V1.5.3 与 M1 上位机的舵机动作、刷新、ACK/NAK、timeout 与 STOP；
-  **尚未执行**。PC M1 不是硬件验证通过。
-- **M1a 安卓真机**：安装 `chen_bot_v1.5.3m1a.apk`，验证能正常启动、BLE ARM/方向/舵机/STOP、PC 日志蓝牙连接稳定、PC owner 接管、
-  切后台/回前台、以及顶部不再被系统条遮挡；**尚未执行**。BLE 真机遥控仍不能算通过。
+- **舵机正式冻结**：负责人已报告 PC 有线与 Android BLE 远程舵机控制成功（2026-12-15 任务书）；现场报告已归档，未提供独立手机日志/视频；
+  不宣称实际角度精度、位置反馈、整车安全或电机通过。
+- **电机专项（V1.5.4）**：硬件与固件全链路审查、双轮开环/编码器/保护/诊断基础更新与主机验证；**实物电机、急停/再使能、K1/VM/PWM 波形、测速与闭环仍待负责人按 V3.2 门禁验证**。
 - 已有进展：PC 有线舵机角度控制子项已实测（2026-12-14）；PC 方向/STOP/断链、PE2 只显示/PE3 清硬故障实测、
   待机 ARM 与会话保持、底盘电机与编码器、IMU 读数、电压两点标定、堵转温升、30 min 连续运行等仍待验。
 - 现场实际 `servo_slew_us`、`telemetry_ms`、`link_timeout_ms`、舵机限位等参数未读取；上实车安全策略未恢复。

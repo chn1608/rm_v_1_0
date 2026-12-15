@@ -1,6 +1,6 @@
-# 测试报告 V1.5.3 / V1.5.3M1 / Android M1a
+# 测试报告 V1.5.3 / V1.5.3M1 / Android M1a（含 2026-12-15 舵机冻结）
 
-日期：2026-12-14　｜　版本：固件 1.5.3（成功基线）＋ PC 维护 V1.5.3M1 ＋ Android 维护 V1.5.3M1a（软件候选）
+日期：2026-12-15　｜　版本：固件 1.5.3（舵机冻结基线）＋ PC V1.5.3M1 ＋ Android V1.5.3M1a（code 12）
 环境：本机 Windows，Keil V5.06 update 5，GCC 8.1.0，
 Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35
 
@@ -8,7 +8,8 @@ Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35
 
 **范围**：§1–§5 是 2026-12-14 **V1.5.3 成功基线**的历史记录；§7 是 **V1.5.3M1 PC** 回归与模拟延迟对比；
 §8 是 **V1.5.3M1 → M1a Android BLE/UI 与启动兼容性**修复的构建与主机测试。M1/M1a 未修改固件/HEX；原成功 APK（1.5.3/10）保留，
-新增 Android M1a APK（1.5.3M1a/12）；M1 code 11 真机启动闪退已撤回；PC/Android 的现场真机复测均未执行。
+新增 Android M1a APK（1.5.3M1a/12）；M1 code 11 真机启动闪退已撤回。§9 是 2026-12-15 舵机控制正式冻结：
+负责人报告两轮迭代后 PC 有线控制与 Android BLE 远程舵机控制成功；归档/解压/构建验证已执行，独立真机日志未提供。
 
 成功基线：`v1.5.3-servo-pass-20261214`（`ead9f7333b5044529f66ca8c3a083e256b4d44bf`）。成功版固件/APK 与维护基线相同，详见 §5.1。
 
@@ -268,3 +269,44 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 6. **生命周期**：ARM 后切后台/回前台，确认行为（自己拥有会话时 DISARM，回前台重新 ARM）；监视 PC 会话时切后台不应误断 PC。
 7. 保存 PC 事件日志、手机型号/Android 版本；若仍出现蓝牙连接/断开循环，记录发生时段和是否处于 App 前台。
    **本次没有真机结果，不能把构建/策略测试当作 BLE 真机通过。**
+
+## 9. 2026-12-15 舵机控制正式冻结与现场报告
+
+### 9.1 现场报告（负责人提供，非本次自动化测试）
+
+- 2026-12-14：负责人实测确认 V1.5.3 PC 有线舵机角度控制子项成功（见 §5.1；前序 tag `v1.5.3-servo-pass-20261214`）。
+- 2026-12-15：负责人报告，经两轮本地迭代后，**PC 上位机有线控制**与 **Android 上位机 BLE 远程遥控舵机**均已成功实现。
+  对应本地维护分支的 PC M1（`pc_host/gui.py`）与 Android M1a（`code 12`，`chen_bot_v1.5.3m1a.apk`）；M1 code 11 启动闪退已撤回。
+- 证据边界：以上为**用户现场报告**；仓库未附本轮手机/PC 真机日志、视频或角度测量记录。它证明“负责人报告舵机控制可用”，
+  不证明实际角度精度、编码器/位置反馈、整车安全或电机旋转。板载镜像与 HEX、手机已装 APK 与本地 APK 的一致性也无法由软件独立证明。
+
+### 9.2 冻结与远程
+
+- 冻结组合：固件 `V1.5.3`（HEX `A9B82E41437A0A0D1154C58D5E890756E305C2C558C3FFA5FC9AB9D6AD6E3A08`）；
+  PC `V1.5.3M1`（`gui.py` `388E54B95E372A2D960293D27BE9159DA38ED53385D88E98D0A97104B3340B1A`）；
+  Android `V1.5.3M1a` / code 12（APK `B1C23512FDD32EBDFBE1E9963163463A1140210CD59E16971AC5B30814E1631C`）。
+  原 APK `1.5.3` / code 10 保留回退（`48EEDA...986681`）。
+- 冻结 tag：`servo-release-20261215`（annotated；对象 `7c17c0e9bd7f9d948b2b655615bd3b56faba987c`）→ 提交
+  `0949ca7658762f6aac0b690fa0044cd579b51ecf`（分支 `maintenance/v1.5.3m1`）。
+- 远程验证：`main` 与 `maintenance/v1.5.3m1` 均为 `0949ca7`；`development/v1.2` 保持 `ead9f73`；
+  旧 tag `v1.5.3-servo-pass-20261214` 未移动；tag `servo-release-20261215` 已推送。冻结记录文档提交在 tag 之后，不改源码/产物。
+
+### 9.3 归档与副本验证（实际执行）
+
+- 本地归档：`rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`（4,425,899,653 B；SHA-256
+  `FB2C584B6BB28567336303788641339E8372ECFA8E7CB3850565028776FFB123`；4206 文件；含 `.git`、`hard1/`、`build/`、
+  成功产物、未跟踪 `1.5.3back_up.zip` 与参考文件）。归档目录与 Git bundle 仅本地保存，不入公开仓库。
+- Git bundle：`rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.bundle`（32,190,764 B；SHA-256
+  `739769D1EB638A36ECD67AE5C436E5C7A2D9F9ACEC8ECF281BC46EBCE1714A8D`）；`git bundle verify` 通过，克隆后 tag/分支核对通过。
+- 解压验证：ZIP CRC 全通过；独立临时目录解压 4206 文件；`SHA256SUMS_ALL` 4204 项哈希全部匹配；0 额外/0 缺失；
+  关键 HEX/APK/PC 哈希匹配；解压副本 `git rev-parse HEAD`/tag/status 与冻结一致，`git fsck` 仅正常 dangling 对象。
+- 副本构建/测试（不改原成功产物）：
+  - 主机：`Tools/build.py host` 通过（17 组 + SIM 隔离检查）；
+  - ARM：`Tools/build.py arm --profile all`（SIM/BENCH/RUN）通过；
+  - Keil RUN 全量重建：**0 Error(s), 0 Warning(s)**，Code=63304 RO=10896 RW=164 ZI=25140；输出 HEX 与冻结 HEX 字节一致；
+  - PC：`python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive` 40/40 通过（直接运行及 cmd 重定向各一次）。
+    备注：首次用 PowerShell `*>` 重定向时 `test_latest_snapshot_coalescing_and_key_events` 的 Tk 中文日志断言出现编码乱码失败；
+    直接运行与改为 cmd 二进制重定向后均 40/40 通过，判断为重定向控制台编码假失败，记录供复测核对；
+  - Android：`build.ps1` 构建成功；重编译 APK 与冻结 APK 大小同为 33,171 B、`classes.dex` SHA-256 相同、清单/版本/标签相同；
+    APK 字节哈希不同（重编译 `D153F2D6...65DEC4`，冻结 `B1C235...E1631C`，签名字节/打包时间差异），**冻结产物仍以原文件为准**。
+- 未执行：真实硬件复测、独立手机/PC 日志采集、烧录/读回、带载、堵转、温升与 30 min 运行；V1.5.4 电机验证见后续记录。

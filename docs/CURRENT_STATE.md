@@ -1,12 +1,35 @@
-# 现行工程状态 · V1.5.3M1 / Android M1a（PC + Android 维护候选）
+# 现行工程状态 · 舵机控制冻结基线 V1.5.3M1 / Android M1a（V1.5.4 电机专项开发中）
 
-更新：2026-12-14　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
-成功基线：`v1.5.3-servo-pass-20261214`（`ead9f7333b5044529f66ca8c3a083e256b4d44bf`）；维护分支：`maintenance/v1.5.3m1`。
+更新：2026-12-15　｜　唯一现行状态文档：本文与其他文档冲突时，以本文为准。
+前序成功基线：`v1.5.3-servo-pass-20261214`（`ead9f7333b5044529f66ca8c3a083e256b4d44bf`，不移动）；
+舵机控制正式冻结标签：`servo-release-20261215`（解引用 `0949ca7`）；电机开发分支：`motor/v1.5.4`。
 配套：[`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md)、[`PROTOCOL.md`](PROTOCOL.md)、[`TEST_REPORT.md`](TEST_REPORT.md)、[`DEBUG_GUIDE.md`](DEBUG_GUIDE.md)、[`PC_HOST.md`](PC_HOST.md)、[`ANDROID.md`](ANDROID.md)。
+
+## 0. 2026-12-15 舵机控制正式冻结（当前结论）
+
+- **现场报告**：负责人已明确报告：2026-12-14 V1.5.3 完成舵机实物角度控制；此后经两轮本地迭代，**PC 上位机有线控制**与
+  **Android 上位机 BLE 远程遥控舵机**均成功实现（2026-12-15 任务书）。现场报告未附带独立手机/PC 日志或视频；
+  不据此声称实际角度精度、位置反馈、整车安全或电机验证。
+- **冻结组合**：固件 `V1.5.3`（`version.h` / Keil define；HEX `A9B82E...6E3A08`）；PC `V1.5.3M1`
+  （`pc_host/gui.py` 哈希 `388E54...3340B1A`）；Android `V1.5.3M1a`（code 12，APK 哈希 `B1C235...E1631C`）。
+  原 Android 1.5.3/code 10 APK（`48EEDA...986681`）保留回退；M1 code 11 因启动闪退已撤回。
+- **冻结提交 / 标签**：`0949ca7`（分支 `maintenance/v1.5.3m1`，annotated tag 对象 `7c17c0e`，解引用 `0949ca7`）。
+  远程已同步：`main` 与 `maintenance/v1.5.3m1` 均为 `0949ca7`；`development/v1.2` 保持 `ead9f73`；旧 tag
+  `v1.5.3-servo-pass-20261214` 未移动。冻结记录文档提交在本 tag 之后，不改变成功源码/产物。
+- **本地完整归档**：`rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`（4,425,899,653 B，SHA-256
+  `FB2C584B6BB28567336303788641339E8372ECFA8E7CB3850565028776FFB123`；4206 文件，含 `.git`、`hard1/`、`build/`、
+  原始 HEX/APK、`1.5.3back_up.zip` 与参考文件）。归档目录与 Git bundle 在负责人本机，不入公开仓库；绝对路径与解压验证见
+  `TEST_REPORT.md` §9 与交付报告。Git bundle 已 `verify`/克隆验证；解压后 4204 文件哈希全匹配、Keil 重建 0/0 且 HEX 字节一致、
+  主机/PC/Android 构建验证见 §9。
+- **边界**：冻结只覆盖舵机上位机有线控制与远程 BLE 控制的成功组合；**不是**整车安全验收、全部中期考核完成或电机成功。
+  板载镜像与 HEX、手机已安装 APK 与本地 APK 的一致性无法由软件独立证明（依赖负责人现场报告）；后续 V1.5.4 需按 V3.2
+  重新完成电机联动与安全核验。
+- **下一步**：从冻结基线创建 `motor/v1.5.4`；V1.5.4 为电机专项基础审查与更新版，之后按 V1.5.4.1、V1.5.4.2……迭代，
+  不提前宣称迭代成功。
 
 ## 1. 一句话状态
 
-**V1.5.3M1 / Android M1a 是 PC 上位机 + Android 蓝牙/UI 的维护候选版**：在已通过舵机实物验证的 V1.5.3 成功基线上，
+**V1.5.3M1 / Android M1a 是已冻结的舵机控制基线**（原为 PC 上位机 + Android 蓝牙/UI 的维护候选版）：在已通过舵机实物验证的 V1.5.3 成功基线上，
 PC 侧优化接收/显示延迟与度显示；Android 侧修复 BLE 会话被 500 ms 链路监督反复打断、控制权冲突无提示，以及顶部被系统/标题条遮挡。
 **M1 的 Android code 11 在真机点开即退出，已撤回；M1a（code 12）是移除 API 29/30 类引用与主题覆盖后的启动兼容性重建。**
 **固件、HEX、协议、接线、参数、控制与保护均未改变；不需要重新烧录固件。** PC 工具已是 M1；Android 需安装新 M1a APK
@@ -15,14 +38,15 @@ PC 侧优化接收/显示延迟与度显示；Android 侧修复 BLE 会话被 50
 - **2026-12-14 实物里程碑**：负责人实测确认 PC 有线舵机角度控制子项成功（见 §1.1、`TEST_REPORT.md` §5.1）。
 - 沿用 V1.5.3 台架策略：**PE2 急停仅显示、不锁存 `FAULT_ESTOP`、不阻止 ARM**；**PE3 不再是 ARM 前提**，只用于清除硬故障；
   **200 ms 运动死手只在非零运动指令期间运行**，收到 `(0,0)` 清除，空闲不 timeout。
-- M1a 现状：PC 软件回归/模拟延迟通过；Android M1a 构建、协议向量、BLE 策略测试、签名/API 引用核对通过；
-  **PC M1 现场 A/B 与 Android 真机 BLE/UI 复测均未执行**。未合并主线、未建立正式 `v1.5.3m1` 标签。
+- 冻结前测试：PC 软件回归/模拟延迟通过；Android M1a 构建、协议向量、BLE 策略测试、签名/API 引用核对通过；
+  **PC M1 现场 A/B 与 Android 真机 BLE/UI 的独立日志未提供**；负责人已报告现场成功（见 §0）。
 - 成功基线不移动；原 `chen_bot_v1.5.3.hex`/`chen_bot_v1.5.3.apk` 保留。PC 标题 `V1.5.3M1`、安卓 versionName `1.5.3M1a`；
   连接后顶部仍诚实显示固件 `1.5.3 · RUN`。
-- **M1a 现状**：已移除 Android API 29/30 类/方法引用（`Insets`、`WindowInsets.Type`、`WindowInsetsController`、
+- **M1a 实现**：已移除 Android API 29/30 类/方法引用（`Insets`、`WindowInsets.Type`、`WindowInsetsController`、
   `setDecorFitsSystemWindows`、状态栏/导航栏颜色设置）及 Manifest 主题覆盖；恢复平台默认主题 + `requestWindowFeature` 去旧标题条；
-  仅 Android 15+ 用旧版 `WindowInsets` getter 加安全区。**尚未真机启动/BLE/UI 复测**；若仍闪退需手机 Android 版本与 logcat。
-- 当前候选标签 `v1.5.3m1a-candidate`（`v1.5.3m1-candidate2` 的 Android code 11 启动闪退已撤回；更早 `v1.5.3m1-candidate` 为 PC-only 候选）；正式标签只在人工复测通过后建立。
+  仅 Android 15+ 用旧版 `WindowInsets` getter 加安全区。**负责人现场报告已成功；独立真机日志仍未提供**（见 §0）。
+- 标签：`servo-release-20261215` 为正式冻结；`v1.5.3m1a-candidate` 为同提交候选；`v1.5.3m1-candidate2` 的
+  Android code 11 启动闪退已撤回；更早 `v1.5.3m1-candidate` 为 PC-only 候选。正式 `v1.5.3m1` 标签未建立。
 
 > 本版仍属台架放宽版；上实车前必须重新恢复/评估急停与再使能策略。
 
@@ -74,8 +98,8 @@ PC 侧优化接收/显示延迟与度显示；Android 侧修复 BLE 会话被 50
 - **Android 根因/修复**：旧 App 的 500 ms 轮询恰好落在固件 500 ms 链路监督边界，且无 ARM 心跳 → 会话反复被 disarm；
   旧 UI 无 NoActionBar、标签乱码、targetSdk 35 边到边无 inset → 顶部被系统条遮挡；M1 code 11 的 API 29/30 引用/主题覆盖又导致启动闪退。
   修复见 §4.1 与 `ANDROID.md`。
-- **待办**：负责人用 M1 PC + 原 V1.5.3 固件做现场 A/B；安装 M1a APK 先确认真机能正常启动，再验证 BLE ARM/方向/舵机/STOP 与顶部安全区；
-  人工复测前不合并主线、不打正式 `v1.5.3m1` 标签。
+- **冻结后待补证**：负责人已报告 PC 有线与 Android BLE 远程舵机控制成功（§0）；独立现场 A/B 记录、手机/PC 日志、实际角度精度、
+  顶部布局截图等未提供，留待 V1.5.4 前/期间补充；不再以“未合并主线/候选”描述冻结状态。电机专项从 `motor/v1.5.4` 开始。
 
 ## 3. 报错码与“看不懂的状态词”（对截图）
 
@@ -174,7 +198,7 @@ Keil 0 Error/0 Warning、Code 63,304 / RO 10,896 / RW 164 / ZI 25,140；ARM SIM/
 | Android 协议向量 | `ProtocolVectorTest pc_host\vectors.txt` | **5 条通过** |
 | Android BLE 策略 | `BleSessionPolicyTest` | **通过**（500 ms 窗口、200 ms 轮询、100 ms 心跳、owner 判定） |
 | APK 清单/兼容性核对 | `aapt2 dump badging/xmltree`、`dexdump` | 包名 `com.chenbot.remote`、code 12、1.5.3M1a、label `chen_bot 遥控`；manifest 无自定义主题；dex 中 `WindowInsetsController`/`WindowInsets$Type`/`android/graphics/Insets`/`setDecorFitsSystemWindows`/`setStatusBarColor` 引用均为 0 |
-| 真机启动/BLE/UI | 负责人 | **未执行**；M1a 仍为软件维护候选；M1 code 11 已确认真机启动闪退并撤回 |
+| 真机启动/BLE/UI | 负责人 | 独立日志**未提供**；负责人已报告 M1a 后续可用于 BLE 远程舵机控制；M1 code 11 已确认真机启动闪退并撤回 |
 | PC 模拟延迟 | `bench_latency.py` | 40 样本/版本；详见 `TEST_REPORT.md` §7（**虚拟 MCU，非实物**） |
 
 模拟对比摘要（同一场景、各 40 样本；基线与 M1 分别为 V1.5.3 PC 与 M1）：
@@ -221,9 +245,8 @@ M1 新增/变更文件见维护分支历史：PC 侧 `test_gui_rx.py`、`test_m1
 
 1. **PC M1 现场 A/B**：负责人用同一台 V1.5.3 RUN 板、同一安全行程，分别运行原 V1.5.3 与 M1 上位机，
    对比舵机正/负/零角度动作、遥测刷新、STOP、是否出现 timeout/NAK；M1 目前只有软件模拟延迟与回归结果。
-2. **Android M1a 真机**：安装 M1a APK，**首先确认能启动、不闪退**；再验证 BLE 扫描/连接/ARM/方向/舵机/STOP；确认 PC 日志 BLE 链接稳定（不再反复连接/断开）；
-   PC 占用时“释放并接管”流程；离开前台/回前台；顶部不被系统栏/标题条遮挡；记录手机型号/Android 版本。
-   **在真机验证前，BLE 遥控不能算通过。若仍闪退，请提供手机型号/Android 版本、是否弹出“屡次停止运行”以及可用时的 logcat。**
+2. **Android M1a 现场报告与补证**：负责人已报告 M1a 后续可启动并完成 BLE 远程舵机控制；独立启动/BLE/PC 日志未提供。仍建议补记：
+   PC 日志 BLE 是否稳定、控制权接管、切后台、顶部安全区、手机型号/Android 版本；若再闪退请提供 logcat。
 3. PC 已显示 V1.5.3 RUN（2026-12-14）；LCD 版本、VERSION 应答 1/5/3、功能位 bit3（relay）= 0 的完整独立核对仍待做。
 4. PE2 断开时 LCD/PC 只显示急停触发、ARM 仍成功；PE3 不按也能 ARM、硬故障锁存后按 PE3 能清除。
 5. ARM 后受控空闲、发过 `(0,0)` 或松开方向超过 200 ms 仍保持；只有非零运动中断才报 0x8。
@@ -236,7 +259,8 @@ M1 新增/变更文件见维护分支历史：PC 侧 `test_gui_rx.py`、`test_m1
 
 - AI 不烧录、不带载、不伪造测试结果；现场 M1/Android 复测与烧录由负责人完成。
 - 2026-12-14 舵机实物成功只覆盖 PC 有线舵机指令响应子项；不得外推为无线对频、底盘、全行程精度或整车安全验收。
-- 成功基线 `v1.5.3-servo-pass-20261214` 不移动；M1 只在 `maintenance/v1.5.3m1`，未人工复测前不合并主线、不打正式 `v1.5.3m1` 标签、不覆盖成功产物。
+- 前序成功基线 `v1.5.3-servo-pass-20261214` 不移动；舵机冻结 tag `servo-release-20261215`（`0949ca7`）不移动；
+  `main`/`maintenance/v1.5.3m1` 已同步到冻结提交；电机开发在 `motor/v1.5.4`；正式 `v1.5.3m1` 标签未建立。
 - 备份与回滚：本机桌面 `rm_v_1_0_V1.5.3_SERVO_PASS_20261214_220207`（含 `.git`、`_SUCCESS_RESTORE`、`BACKUP_MANIFEST.txt`）。
 - 版本身份：PC 工具 `V1.5.3M1`、Android `V1.5.3M1a`；固件 `1.5.3`；原 APK 1.5.3/10 保留，新 M1a APK 1.5.3M1a/12；不得修改固件版本来伪造 M1 重编译。
 - V1.5.3 的急停/再使能放宽只针对台架；上实车前重新评估。

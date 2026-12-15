@@ -1,4 +1,4 @@
-# 待确认问题（Q-01…Q-29）V1.5.3M1 / Android M1a
+# 待确认问题（Q-01…Q-30）V1.5.3M1 / Android M1a（舵机冻结基线）
 
 更新：2026-12-14　｜　固件：**1.5.3（未改）**　｜　PC 工具：**V1.5.3M1**　｜　Android：原 **1.5.3/10** 保留，M1a **1.5.3M1a/12**
 
@@ -179,5 +179,16 @@ M1a 改为：恢复平台默认主题 + `requestWindowFeature(FEATURE_NO_TITLE)`
 M1 code 11 首次修复引入了 API 29/30 类/方法（`android.graphics.Insets`、`WindowInsets.Type`、`WindowInsetsController`、
 `setDecorFitsSystemWindows`、状态栏/导航栏颜色）并覆盖了 Manifest 主题；在真机上点开即退出。M1a（code 12）撤回并移除
 这些引用与主题覆盖，恢复平台默认主题 + `requestWindowFeature` 去标题条，且所有新 UI 调用加 try/catch；APK 已确认为
-`versionName=1.5.3M1a`、`versionCode=12`，dex 中上述 API 引用计数为 0。**M1a 是否在真机正常启动仍需负责人验证**；
-若仍闪退，请提供手机型号/Android 版本、系统弹窗文字，以及可用时的 `adb logcat -d -s AndroidRuntime:E`。
+`versionName=1.5.3M1a`、`versionCode=12`，dex 中上述 API 引用计数为 0。**负责人已报告后续 M1a 可用于 Android BLE 远程舵机控制**
+（2026-12-15 任务书）；未提供独立启动日志，若再闪退仍需手机型号/Android 版本/系统弹窗与 logcat。
+
+## Q-30 2026-12-15 舵机控制正式冻结了什么？归档与标签在哪
+
+- 冻结组合：固件 V1.5.3 + PC V1.5.3M1 + Android V1.5.3M1a（code 12）。负责人报告 2026-12-14 PC 舵机实物成功，
+  2026-12-15 报告两轮迭代后 PC 有线控制与 Android BLE 远程舵机控制均成功；仅指舵机功能，不含整车安全/全部考核/电机。
+- 标签与远程：`servo-release-20261215` → `0949ca7`；远程 `main` 与 `maintenance/v1.5.3m1` 均为 `0949ca7`；
+  前序 tag `v1.5.3-servo-pass-20261214` 未移动；`development/v1.2` 保持 `ead9f73`。
+- 本地归档：`rm_v_1_0_V1.5.3M1_SERVO_RELEASE_20261215.zip`（4,425,899,653 B，SHA-256 `FB2C584B...6FFB123`）、
+  `...bundle`（32,190,764 B，`739769D1...E1714A8D`）；绝对路径在负责人本机归档目录（不入公开仓库），
+  解压/哈希/Keil 重建/主机/PC/Android 验证结果见 `TEST_REPORT.md` §9。
+- 下一轮：从冻结基线创建 `motor/v1.5.4`；后续 V1.5.4.1、V1.5.4.2……，不提前宣称成功。

@@ -6,6 +6,9 @@
 > 原成功 APK `chen_bot_v1.5.3.apk` 保留，Android 需安装新 M1a APK `chen_bot_v1.5.3m1a.apk`（1.5.3M1a / code 12）；
 > PC 工具标题为 `V1.5.3M1`，无需重装。连接后顶部仍显示固件 `1.5.3 · RUN`；成功基线标签/备份不动。
 > M1 code 11 真机点开即退出已撤回；Android 使用 M1a `chen_bot_v1.5.3m1a.apk`（code 12）。
+>
+> **2026-12-15 舵机控制正式冻结**：负责人报告 PC 有线控制与 Android BLE 远程舵机控制成功；冻结 tag `servo-release-20261215`
+> → `0949ca7`；归档/解压/Keil 重建验证见 `TEST_REPORT.md` §9。后续电机专项从 `motor/v1.5.4` 开始。
 
 ## 0. 构建依赖（不在 Git 内）
 
