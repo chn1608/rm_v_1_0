@@ -7,7 +7,8 @@ STM32H723VGT6（达妙 MC02 / DM-MC-Board02）双轮底盘 + LD-220MG 转向舵�
 - **本轮分支**：`motor/v1.5.4.3-clean`；工作树：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean`。
 - **故障历史不继承**：V1.5.4 (`c4d1c52`)、V1.5.4.2 (`94f6978`) 保留审计；未合并/覆盖/批量 cherry-pick；V1.5.4.1 独立源码/产物未找到，记录待追溯。
 - **现场读档证据**：负责人重新烧录 V1.5.3 后，电池电压读取、继电器、舵机使能、舵机实际运动和状态回传全部恢复（F07–F10）；该事实强支持 V1.5.4 系列软件回归是当前失效的重要原因，但不替代电源/电池独立测量。
-- **本轮软件状态**：host（含真实 app.c + fake board 电机测试）、ARM SIM/BENCH/RUN、Keil RUN 0 Error/0 Warning、冻结 PC M1 40 项、冻结 Android 向量/BLE 策略通过。**真实电池/电源、ST-Link/SWD、PWM/方向/STBY 波形、继电器、舵机、电机、编码器、温升/30 min、Android 真机未验证。**
+- **本轮软件状态**：host（含真实 app.c + fake board 电机测试）、ARM SIM/BENCH/RUN、Keil RUN 0 Error/0 Warning、冻结 PC M1 40 项、冻结 Android 向量/BLE 策略通过。  
+- **2026-12-15 23:13 负责人现场确认（F12/F13）**：桌面新路径 V1.5.4.3 候选上，**遥控使能成功、舵机角度控制成功；电机仍无法运动**。此前基于旧根目录 V1.5.4.2 工程的负面测试已撤回。**电机门控/硬件原因待定位；仍禁止在未确认前带动力。**
 - **版本兼容**：固件 VERSION 三段保持 **1/5/4**；LCD 完整显示 **V1.5.4.3**；HEX 文件名/构建清单完整 1.5.4.3。PC V1.5.3M1 与 Android V1.5.3M1a **直接复用**（无新 APK/PC 功能变更），旧 IP 协议不变。
 - **唯一现行状态**：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)（冲突时以它为准）。
 - **审计/验证**：[`docs/V1.5.4.3_MOTOR_AUDIT.md`](docs/V1.5.4.3_MOTOR_AUDIT.md)、[`docs/V1.5.4.3_MANUAL_VERIFICATION.md`](docs/V1.5.4.3_MANUAL_VERIFICATION.md)、[`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) §9、[`docs/V1.5.4.3_RELEASE_MANIFEST.md`](docs/V1.5.4.3_RELEASE_MANIFEST.md)。

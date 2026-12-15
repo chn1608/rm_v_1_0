@@ -6,6 +6,9 @@
 > V3.2 阻断项仍有效（PB5=CAN2_RX、PB4=LCD SPI1_MISO、PB6/PB7 未登记、PC13–15 供电、编码器输出/掉电、TB6612 端子顺序）。
 > 未独立测电池/单节/滤波/主板 5 V/3.3 V、ST-Link/SWD/NRST、真实 K1/K2、PE2/PE3、舵机/电机电流、编码器、温升、30 min；
 > 不得用软件 host 测试替代。成功版 PE2 是历史台架策略，V1.5.4.3 仅有电机局部供电/PE2 门控，不是全车安全验收。
+> **2026-12-15 23:13 现场更新（F12/F13）**：桌面新路径 V1.5.4.3 候选已实测，遥控使能、舵机角度控制成功；**电机仍不动**。
+> 下一步先回读 STATUS/FAULTS 确认 `motion_permitted`、`faults`、`estop_active/estop_monitored`、`power_enabled`、left/right cmd/out、rpm.valid；
+> 若无门控阻断，再做无动力 PA0/PA2 TIM5、方向、PC10 STBY、TB6612 VM/VCC 和接线测量；未确认前不电机带载。
 
 > 状态总入口：[`CURRENT_STATE.md`](CURRENT_STATE.md)。本文若与它冲突，以 CURRENT_STATE 为准。
 

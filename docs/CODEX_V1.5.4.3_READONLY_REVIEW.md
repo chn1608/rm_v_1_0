@@ -7,7 +7,7 @@
 ## 1. 先看什么
 
 1. `git diff 0949ca7..HEAD -- chen_bot_v_1_0/Firmware`；确认没有 ADC/NVM/servo/relay/通信重构或 V1.5.4.2 PowerMonitor/SYS_DIAG 代码。
-2. `docs/V1.5.4.3_MOTOR_AUDIT.md`（F01–F11、差异矩阵、HAL EOS 机制、现场边界）。
+2. `docs/V1.5.4.3_MOTOR_AUDIT.md`（F01–F13、差异矩阵、HAL EOS 机制、现场边界）。
 3. `chen_bot_v_1_0/Firmware/APP/app.c`（局部锁存、最终输出仲裁、请求 epoch/session、STOP 清队列）。
 4. `chen_bot_v_1_0/Firmware/BSP/board.c`（motor set/enable 返回、STBY/CCR 顺序、自由运行编码器、SIM PWM 隔离）。
 5. `chen_bot_v_1_0/Tests/test_motor_app.c`、`Tests/test_core.c`、`Tests/fake_motor_bsp.c` 与 `Tools/build.py`。
@@ -33,6 +33,7 @@
 - **F05**：12 V→4 V 真实原因未闭合，不能断言是电池、ADC 或单纯显示；必须独立测量。  
 - **V1.5.4.1**：无独立可追溯源码/产物记录；不拿 V1.5.4.2 代替。  
 - **T17/T18**：真实烧录/上电/ARM/电机/舵机/PE2/K1/K2/SWD 未执行；任何“已通过”只指 host/ARM/Keil/PC/Android 软件层面。  
+- **2026-12-15 23:13 现场更正（F12/F13）**：桌面新路径 V1.5.4.3 候选已由负责人测试，遥控使能、舵机角度控制成功；**电机仍不动**。此前基于旧根目录 V1.5.4.2 工程的失败反馈已撤回；审查 V1.5.4.3 时不要把旧工程结果混入。  
 - 硬件阻断：PB5 CAN2_RX、PB4 LCD MISO、PB6/PB7、PC13–15、编码器输出/掉电、TB6612 端子顺序；在确认前不得电机带载。  
 - 本轮没有新增 `FAULT_MOTOR`/MOTOR_DIAG/BUILD_INFO/SYS_DIAG；旧 PC/Android 仅显示 VERSION 三段 1.5.4，完整 1.5.4.3 见 LCD/HEX/manifest。  
 - 未移植 V1.5.4 的 per-wheel stall guard；保留 chassis 共享高占空守卫，局部 encoder watch 已按轮修正。

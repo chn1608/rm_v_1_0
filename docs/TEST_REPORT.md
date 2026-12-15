@@ -276,6 +276,7 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 - 新 worktree/分支：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean` / `motor/v1.5.4.3-clean`；父提交 `0949ca7`（V1.5.3 成功冻结源码）。
 - 成功基线复建（冻结源码 + 成功备份 hard1）：host 通过；ARM SIM/BENCH/RUN 通过；Keil RUN **0 Error/0 Warning**，`Code=63304 RO=10896 RW=164 ZI=25140`；重建 HEX 与冻结成功 HEX **SHA-256 完全一致** `A9B82E41...6E3A08`。
 - 成功归档 ZIP 重新 SHA-256 核对 `FB2C584B...FFB123`；本轮从 ZIP 流式核对 `SHA256SUMS_ALL.txt` **4204 项全部匹配（0 missing/0 mismatch，4206 entries）**；bundle `739769D1...71A8D`，`git bundle verify` 通过；关键 HEX/PC/Android 哈希均匹配。旧 `_verify/extracted` 树被历史 Android 构建改写，不作为原件。
+- 2026-12-15 23:13 负责人更正：此前一次负面反馈基于旧根目录工程（`motor/v1.5.4.2-recovery`，HEX `14A94EAD...`）；负责人已撤回，旧工程结果不算 V1.5.4.3。实际 V1.5.4.3 候选在桌面新路径测试：**遥控使能成功、舵机角度控制成功、电机仍不动**（F12/F13）。
 - 本地 reflog/分支/tag/文件搜索未发现可确认的 V1.5.4.1 独立身份，记录为“待追溯”，未使用。
 
 ### 9.2 实际修改（仅电机范围）
@@ -297,7 +298,7 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 | HEX | Keil FromELF | 见 `V1.5.4.3_RELEASE_MANIFEST.md` 的 SHA-256/大小 |
 | PC | `cd pc_host; python -m unittest test_protocol test_vectors test_gui_rx test_m1_receive` | 冻结 M1 40 项通过（未改 PC） |
 | Android | JVM `ProtocolVectorTest`、`BleSessionPolicyTest` | 5 向量通过；BLE 策略通过（未改 APK/未真机） |
-| 真机/实物 | 负责人 | **未执行**；见 T17/T18 人工清单 |
+| 真机/实物（F12/F13） | 负责人 | 桌面新路径 V1.5.4.3 候选：**遥控使能成功、舵机角度控制成功；电机不动**；未提供 STATUS/FAULTS/烧录 SHA/波形；其余 T17/T18 未执行 |
 
 ### 9.4 T01–T18 映射
 
@@ -319,9 +320,9 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 | T14 | 旧 Android APK 未改；编译兼容/协议测试；无新 APK | 软件通过；真机未执行 |
 | T15 | 迭代/故障/告警不阻断；成功源与候选构建/仿真 | 软件/构建通过；现场实物未执行 |
 | T16 | host/ARM/Keil/PC/Android 实际构建与日志 | 通过；未烧录 |
-| T17 | 冻结成功组合读档复核 | **仅负责人执行** |
-| T18 | 候选无动力/单轮/双轮/反馈/STOP | **仅负责人执行** |
+| T17 | 冻结成功组合读档复核 | **负责人已现场确认部分**：F07–F10 电压/继电器/舵机/回传恢复；未提供独立测量细节 |
+| T18 | 候选无动力/单轮/双轮/反馈/STOP | **负责人部分执行**：F12 遥控使能/舵机成功；F13 电机仍不动；无动力 PWM/方向/STBY、单双轮、编码器、STOP 未验证 |
 
 ### 9.5 未闭合项
 
-真机实物（电池/电源独立测量、ST-Link/SWD、PWM/方向/STBY 波形、继电器、舵机、电机、编码器/RPM、温升/30 min、Android 真机）均未由本轮验证；PE2 全局策略仍为成功版历史台架行为 + 本轮电机局部门控；硬件 PB4/PB5/PB6/PB7、PC13–15、编码器电平/掉电、TB6612 端子顺序仍是带载阻断项。详见 `V1.5.4.3_MOTOR_AUDIT.md`。
+独立电池/电源测量、ST-Link/SWD、PWM/方向/STBY 波形、电机单双轮、编码器/RPM、温升/30 min、Android 真机仍待验证；F13 电机不动的门控/硬件原因尚未定位，优先回读 STATUS/FAULTS 与 PE2/供电状态。PE2 全局策略仍为成功版历史台架行为 + 本轮电机局部门控；硬件 PB4/PB5/PB6/PB7、PC13–15、编码器电平/掉电、TB6612 端子顺序仍是带载阻断项。详见 `V1.5.4.3_MOTOR_AUDIT.md`。
