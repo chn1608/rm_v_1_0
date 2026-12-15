@@ -1,13 +1,16 @@
-# 固件工程 chen_bot_v_1_0（V1.5.4）
+# 固件工程 chen_bot_v_1_0（V1.5.4.2 回归整改候选）
 
 STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 工程、主机单元测试与
 图纸生成脚本都在这里；工程文档统一放在仓库根目录的 [`../docs`](../docs)。
 
-> **V1.5.4 范围（当前，`motor/v1.5.4`，未合并 `main`）**：固件 `1.5.4`，PC `V1.5.4`，Android `1.5.4`/code 13。
-> 恢复 RUN/BENCH 的 PE2 急停联锁、PE3 再使能、电压 fail-closed、按轮反馈堵转/共享预算、编码器与参数/NVM 修复；
-> 新增只读 `MOTOR_DIAG`/`BUILD_INFO`。**没有做电机带载、编码器标定、闭环、温升、30 min 或烧录/实机验证；不得宣称电机专项通过。**
+> **V1.5.4.2 范围（当前，`motor/v1.5.4.2-recovery`，未合并 `main`）**：固件 `1.5.4.2`（VERSION 仍 1/5/4；BUILD_INFO 完整串 1.5.4.2），
+> PC `V1.5.4.2`，Android `1.5.4.2`/code 15。修复 V1.5.4 电压故障 5 ms 重锁、上电/急停 PE3 过度强制、NVM 自动回写/启动压缩、
+> 电机局部故障撤舵机、PWM 初始化失败全机 panic；恢复成功舵机链路；新增只读 `SYS_DIAG`（feature bit15）。
+> **没有做真实电池/电源/ADC/SWD/舵机/电机/带载/闭环/温升/30 min 或烧录验证；不得宣称主控/舵机/电机专项通过。**
 > 硬件阻断（PB5=CAN2_RX、PB4/LCD MISO、PC13–15/供电、编码器输出类型等）未关闭，确认前不做电机带载。
-> 详见 [`../docs/V1.5.4_MOTOR_AUDIT.md`](../docs/V1.5.4_MOTOR_AUDIT.md)、[`../docs/TEST_REPORT.md`](../docs/TEST_REPORT.md) §10。
+> 详见 [`../docs/INCIDENT_V1.5.4_REGRESSION.md`](../docs/INCIDENT_V1.5.4_REGRESSION.md)、
+> [`../docs/V1.5.4.2_RECOVERY_OPERATIONS.md`](../docs/V1.5.4.2_RECOVERY_OPERATIONS.md)、
+> [`../docs/V1.5.4.2_TEST_REPORT.md`](../docs/V1.5.4.2_TEST_REPORT.md)；V1.5.4 审计作为历史保留。
 
 > **冻结历史（不随 V1.5.4 改变）**：2026-12-15 舵机控制正式冻结，tag `servo-release-20261215` → 源码 `0949ca7`
 > （当前 `main`/`maintenance/v1.5.3m1` 为冻结文档提交 `6511747`）。冻结组合为固件 1.5.3 + PC V1.5.3M1 + Android 1.5.3M1a；
@@ -19,9 +22,9 @@ STM32H723VGT6 / 达妙 MC02 的正式固件工程。分层结构、Keil MDK-ARM 
 | 内容 | 路径 |
 |---|---|
 | Keil 工程 | `MDK-ARM/chen_bot_v_1_0.uvprojx`（ST-Link V2 / 1 MB @ 0x08000000） |
-| 正式镜像（V1.5.4） | `MDK-ARM/chen_bot_v1.5.4.hex`（新文件；223,178 B，SHA-256 `E0D089CC284A36F65596049C20196376C46909510BA33BF74231362152B4BF7D`） |
+| 候选镜像（V1.5.4.2） | `MDK-ARM/chen_bot_v1.5.4.2.hex`（最终哈希/大小见 `../docs/V1.5.4.2_RELEASE_MANIFEST.md`；不覆盖旧镜像） |
 | 冻结镜像（保留） | `MDK-ARM/chen_bot_v1.5.3.hex`（不覆盖，用于回滚） |
-| 版本唯一来源 | `Firmware/Config/version.h`（1.5.4；完整外部版本串 `CHEN_FW_FULL_VERSION_STR="1.5.4"`） |
+| 版本唯一来源 | `Firmware/Config/version.h`（1.5.4.2；完整外部版本串 `CHEN_FW_FULL_VERSION_STR="1.5.4.2"`） |
 | 引脚与常量 | `Firmware/Config/board_config.h` |
 | 功能开关与位图 | `Firmware/Config/features.h` |
 | 任务与周期 | `Firmware/Config/profile.h` |
