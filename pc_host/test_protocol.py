@@ -1,4 +1,4 @@
-﻿"""Golden-vector tests for the V1.0 framing, V1.5.0 status layout and V1.5.4
+"""Golden-vector tests for the V1.0 framing, V1.5.0 status layout and V1.5.4
 motor-diagnostic / build-info replies.
 
 These run without hardware and without any serial dependency, so they are the
@@ -10,11 +10,12 @@ import unittest
 from protocol import (Decoder, Frame, STATUS, STATUS_REPLY, STATUS_BYTES,
                       STATUS_BYTES_V1, STATUS_LAYOUT, ABSENT_MV, decode_status,
                       decode_version, decode_ack, decode_motor_diag,
-                      decode_build_info, capabilities, NAK, ACK,
+                      decode_build_info, decode_sys_diag, capabilities, NAK, ACK,
                       MSG_MOTOR_DIAG, MSG_BUILD_INFO, MOTOR_DIAG_REPLY,
                       BUILD_INFO_REPLY, MOTOR_DIAG_BYTES, BUILD_INFO_BYTES,
                       MOTOR_DIAG_LAYOUT, BUILD_INFO_LAYOUT, FEATURE_MOTOR_DIAG,
-                      FEATURE_BUILD_INFO)
+                      FEATURE_BUILD_INFO, FEATURE_SYS_DIAG, SYS_DIAG_REPLY,
+                      SYS_DIAG_BYTES, SYS_DIAG_LAYOUT, MSG_SYS_DIAG)
 
 
 def crc16(data: bytes) -> int:
@@ -364,17 +365,19 @@ class BuildInfoTests(unittest.TestCase):
 class CapabilityTests(unittest.TestCase):
     def test_feature_bits(self):
         self.assertEqual(capabilities(0),
-                         {"motor_diag": False, "build_info": False})
+                         {"motor_diag": False, "build_info": False, "sys_diag": False})
         self.assertEqual(capabilities(None),
-                         {"motor_diag": False, "build_info": False})
+                         {"motor_diag": False, "build_info": False, "sys_diag": False})
         self.assertEqual(capabilities(FEATURE_MOTOR_DIAG),
-                         {"motor_diag": True, "build_info": False})
+                         {"motor_diag": True, "build_info": False, "sys_diag": False})
         self.assertEqual(capabilities(FEATURE_BUILD_INFO),
-                         {"motor_diag": False, "build_info": True})
+                         {"motor_diag": False, "build_info": True, "sys_diag": False})
         self.assertEqual(capabilities(0x7F37),
-                         {"motor_diag": True, "build_info": True})
+                         {"motor_diag": True, "build_info": True, "sys_diag": False})
         self.assertEqual(capabilities(0x1F37),
-                         {"motor_diag": False, "build_info": False})
+                         {"motor_diag": False, "build_info": False, "sys_diag": False})
+        self.assertEqual(capabilities(0xFF37),
+                         {"motor_diag": True, "build_info": True, "sys_diag": True})
 
 
 class VersionTests(unittest.TestCase):
@@ -398,6 +401,7 @@ class VersionTests(unittest.TestCase):
         self.assertIn("build-info", info["feature_names"])
         self.assertTrue(capabilities(info["features"])["motor_diag"])
         self.assertTrue(capabilities(info["features"])["build_info"])
+        self.assertFalse(capabilities(info["features"])["sys_diag"])
 
     def test_v153_version_has_no_v154_features(self):
         payload = bytes([1, 5, 3, 3, 0x10]) + (2).to_bytes(4, "little") + \
@@ -408,7 +412,7 @@ class VersionTests(unittest.TestCase):
         self.assertNotIn("motor-diag", info["feature_names"])
         self.assertNotIn("build-info", info["feature_names"])
         self.assertEqual(capabilities(info["features"]),
-                         {"motor_diag": False, "build_info": False})
+                         {"motor_diag": False, "build_info": False, "sys_diag": False})
 
     def test_pre_u24_version_has_no_capabilities(self):
         payload = bytes([1, 4, 2, 3, 0x10]) + (1).to_bytes(4, "little")
@@ -416,7 +420,7 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(info["version"], "1.4.2")
         self.assertEqual(info["features"], 0)
         self.assertEqual(capabilities(info["features"]),
-                         {"motor_diag": False, "build_info": False})
+                         {"motor_diag": False, "build_info": False, "sys_diag": False})
 
 
 class AckTests(unittest.TestCase):
@@ -425,6 +429,36 @@ class AckTests(unittest.TestCase):
         self.assertFalse(info["ok"])
         self.assertEqual(info["reason"], "reenable")
         self.assertEqual(info["sequence"], 5)
+
+
+class SysDiagTests(unittest.TestCase):
+    def test_v1542_sys_diag_capability(self):
+        self.assertTrue(capabilities(FEATURE_SYS_DIAG)["sys_diag"])
+        self.assertEqual(MSG_SYS_DIAG, 0x13)
+        self.assertEqual(SYS_DIAG_REPLY, 0x93)
+        self.assertEqual(SYS_DIAG_BYTES, 64)
+
+    def test_sys_diag_decode(self):
+        # Same layout as snapshot_encode_sys_diag, layout 1.
+        body = SYS_DIAG_LAYOUT.pack(
+            1, 0x53, 0x08, 6, 5, 2, 3, 4,
+            603, 2000, 1, 2, 3, 4,
+            8864, 0, 5350, 5400,
+            5, 0x20, 0x20, 1, 7,
+            12000, 17400, 17400, 0x20, 0)
+        info = decode_sys_diag(Frame(SYS_DIAG_REPLY, 1, body))
+        self.assertEqual(info["raw_bus"], 603)
+        self.assertEqual(info["computed_mv"], 5350)
+        self.assertEqual(info["adc_gain_milli"], 8864)
+        self.assertEqual(info["adc_timeout_count"], 1)
+        self.assertEqual(info["adc_rank_error_count"], 4)
+        self.assertEqual(info["nvm_load_status"], 2)
+        self.assertEqual(info["first_fault"], 0x20)
+        self.assertEqual(info["first_fault_names"], ["estop"])
+        self.assertEqual(info["faults"], 0x20)
+        self.assertEqual(info["trip_count"], 1)
+        self.assertTrue(info["power_bad"])
+        self.assertFalse(info["power_stable"])
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ public final class Protocol {
     public static final int MSG_PARAM_SAVE = 0x0D;
     public static final int MSG_MOTOR_DIAG = 0x0F;
     public static final int MSG_BUILD_INFO = 0x12;
+    public static final int MSG_SYS_DIAG = 0x13;
 
     public static final int MSG_STATUS_REPLY = 0x82;
     public static final int MSG_PARAM_REPLY = 0x83;
@@ -40,6 +41,7 @@ public final class Protocol {
     public static final int MSG_ACK = 0x90;
     public static final int MSG_NAK = 0x91;
     public static final int MSG_BUILD_INFO_REPLY = 0x92;
+    public static final int MSG_SYS_DIAG_REPLY = 0x93;
 
     /* Status payload layout 2 (V1.5.0) is 48 bytes. A firmware that still sends
      * the 36 byte layout 1 must decode, so only the fields past byte 35 are
@@ -54,6 +56,8 @@ public final class Protocol {
     public static final int BUILD_INFO_BYTES = 16;
     public static final int BUILD_INFO_LAYOUT = 1;
     public static final int BUILD_VERSION_MAX = 12;
+    public static final int SYS_DIAG_BYTES = 64;
+    public static final int SYS_DIAG_LAYOUT = 1;
 
     /* Status flags (byte 3). */
     /* STATUS offsets 40/42: 0xFFFF means the relay sense channel is not
@@ -85,6 +89,7 @@ public final class Protocol {
     public static final int FEATURE_IWDG = 0x0020;
     public static final int FEATURE_MOTOR_DIAG = 0x2000;
     public static final int FEATURE_BUILD_INFO = 0x4000;
+    public static final int FEATURE_SYS_DIAG = 0x8000;
 
     /* Status state/owner enum values (STATUS bytes 1 and 2). */
     public static final int STATE_STANDBY = 2;
@@ -139,6 +144,7 @@ public final class Protocol {
     public static final int FAULT_LINK = 1 << 2;
     public static final int FAULT_TIMEOUT = 1 << 3;
     public static final int FAULT_STALL = 1 << 11;
+    public static final int FAULT_MOTOR = 1 << 15;
 
     private Protocol() {
     }
@@ -462,6 +468,82 @@ public final class Protocol {
             }
             return new BuildInfo(layout, text.toString());
         }
+    }
+
+    /**
+     * Decoded SYS_DIAG reply (0x93, 64 bytes, layout 1, V1.5.4.2): raw ADC,
+     * computed/filtered voltage, ADC error counters, NVM load status and the
+     * first fault. Read-only diagnostic data; never a scope measurement.
+     */
+    public static final class SysDiag {
+        public final int layout;
+        public final int flags;
+        public final int flags2;
+        public final int source;
+        public final int state;
+        public final int nvmLoadStatus;
+        public final int rawBus;
+        public final int rawKey;
+        public final int timeoutCount;
+        public final int overrunCount;
+        public final int startErrorCount;
+        public final int rankErrorCount;
+        public final int gainMilli;
+        public final int offsetMv;
+        public final int computedMv;
+        public final int filteredMv;
+        public final long batteryAgeMs;
+        public final long firstFault;
+        public final long faults;
+        public final int tripCount;
+        public final long paramsRevision;
+        public final int vbatMinMv;
+        public final int vbatMaxMv;
+
+        private SysDiag(byte[] p) {
+            layout = readU8(p, 0);
+            flags = readU8(p, 1);
+            flags2 = readU8(p, 2);
+            source = readU8(p, 3);
+            state = readU8(p, 4);
+            nvmLoadStatus = readU8(p, 5);
+            rawBus = readU16(p, 8);
+            rawKey = readU16(p, 10);
+            timeoutCount = readU16(p, 12);
+            overrunCount = readU16(p, 14);
+            startErrorCount = readU16(p, 16);
+            rankErrorCount = readU16(p, 18);
+            gainMilli = readS32(p, 20);
+            offsetMv = readS32(p, 24);
+            computedMv = readS32(p, 28);
+            filteredMv = readS32(p, 32);
+            batteryAgeMs = readU32(p, 36);
+            firstFault = readU32(p, 40);
+            faults = readU32(p, 44);
+            tripCount = readU16(p, 48);
+            paramsRevision = readU32(p, 50);
+            vbatMinMv = readU16(p, 54);
+            vbatMaxMv = readU16(p, 58);
+        }
+
+        public static SysDiag decode(byte[] payload) {
+            if (payload == null) {
+                throw new IllegalArgumentException("SYS_DIAG payload is null");
+            }
+            if (payload.length != SYS_DIAG_BYTES) {
+                throw new IllegalArgumentException("SYS_DIAG payload must be "
+                        + SYS_DIAG_BYTES + " bytes, got " + payload.length);
+            }
+            int layout = readU8(payload, 0);
+            if (layout != SYS_DIAG_LAYOUT) {
+                throw new IllegalArgumentException("SYS_DIAG layout " + layout + " unsupported");
+            }
+            return new SysDiag(payload);
+        }
+
+        public boolean powerBad() { return (flags & 0x40) != 0; }
+        public boolean powerStable() { return (flags & 0x20) != 0; }
+        public boolean powerWait() { return (flags & 0x10) != 0; }
     }
 
     /**

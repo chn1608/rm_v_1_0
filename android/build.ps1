@@ -1,8 +1,9 @@
 ﻿# Build the Android maintenance APK without Gradle.
 #
-# V1.5.4: read-only MOTOR_DIAG/BUILD_INFO telemetry on top of the M1a BLE/UI
-# fixes.  The verified V1.5.3 APK (code 10) and M1a APK (code 12) are kept
-# untouched; this script builds chen_bot_v1.5.4.apk (code 13 / 1.5.4).
+# V1.5.4.2: recovery build with SYS_DIAG (feature bit15) on top of the
+# V1.5.4 MOTOR_DIAG/BUILD_INFO telemetry and M1a BLE/UI fixes. The verified
+# V1.5.3 APK (code 10) and M1a APK (code 12) are kept untouched. The old
+# V1.5.4 APK (code 13) is also not overwritten; this builds code 15 / 1.5.4.2.
 #
 # Uses only the Android SDK command line tools:
 #   aapt2 link -> javac -> d8 -> zip merge -> zipalign -> apksigner
@@ -10,9 +11,9 @@
 
 param(
     [string]$Sdk = "C:\Android\sdk",
-    [string]$Out = "chen_bot_v1.5.4.apk",
-    [int]$VersionCode = 13,
-    [string]$VersionName = "1.5.4"
+    [string]$Out = "chen_bot_v1.5.4.2.apk",
+    [int]$VersionCode = 15,
+    [string]$VersionName = "1.5.4.2"
 )
 
 $ErrorActionPreference = "Continue"

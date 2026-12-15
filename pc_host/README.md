@@ -1,18 +1,18 @@
-# PC 上位机 V1.5.4（电机诊断适配）
+# PC 上位机 V1.5.4.2（回归整改；SYS_DIAG/MOTOR_DIAG/BUILD_INFO 只读）
 
 Python 3 + pyserial；图形界面与命令行两种用法。链路为 USART1（PA9/PA10，115200 8N1）。
-**配合固件 V1.5.4 使用**；对 V1.5.3 固件按 `VERSION` 功能位自动降级（新诊断不发送）。Android 端见
-[`../docs/ANDROID.md`](../docs/ANDROID.md)（V1.5.4 APK，code 13）。协议版本仍 `0x10`，STATUS 48 B/36 B、VERSION 12 B 不变。
+**配合固件 V1.5.4.2 使用**；对 V1.5.3/V1.5.4 固件按 `VERSION` 功能位自动降级（新查询不发送）。Android 端见
+[`../docs/ANDROID.md`](../docs/ANDROID.md)（V1.5.4.2 APK，code 15）。协议版本仍 `0x10`，STATUS 48 B/36 B、VERSION 12 B 不变。
 
-> 窗口标题/页脚：`V1.5.4`。连接后顶部固件行来自板载 `VERSION`（1.5.4）；`BUILD_INFO` 完整版本显示在页脚/日志。
+> 窗口标题/页脚：`V1.5.4.2`。连接后顶部固件行来自板载 `VERSION`（1.5.4）；`BUILD_INFO` 完整版本显示在页脚/日志；feature bit15 时 SYS_DIAG 显示 raw/年龄/错误计数/NVM/首因。
 > 冻结基线 tag `servo-release-20261215` → `0949ca7`（PC V1.5.3M1 + 固件 1.5.3 + Android 1.5.3M1a）保持可恢复；
-> V1.5.4 未合并 `main`，旧 PC/APK/HEX/图不覆盖。V1.5.4 未做 PC 真机/现场验证，不得把主机测试当硬件结论。
+> V1.5.4.2 未合并 `main`，旧 PC/APK/HEX/图不覆盖。V1.5.4.2 未做 PC 真机/现场验证，不得把主机测试当硬件结论。
 
 ## 快速开始
 
 ```powershell
 pip install pyserial
-python gui.py            # 图形界面，标题应为 “chen_bot V1.5.4 上位机”
+python gui.py            # 图形界面，标题应为 “chen_bot V1.5.4.2 上位机”
 python gui.py --demo     # 无硬件，本地造数
 python monitor.py --list-ports
 python monitor.py --serial COM7 --samples 20 --period-ms 50
@@ -21,11 +21,12 @@ python read_params.py --port COM10 --params key
 ```
 
 1. 先关闭所有旧 GUI，再启动 V1.5.4；连接后确认顶部 `固件 1.5.4 · RUN`。
-2. **PE3**：V1.5.4 固件上电/复位、硬故障、急停释放、长断链/链路恢复后需先按 PE3 再 ARM；普通 STOP 与软故障（超时/堵转/编码器）
-   后可直接 ARM。V1.5.4 GUI 显示“急停触发（联锁）”与 STANDBY 提示“普通 STOP/软故障可直接 ARM；上电/硬故障/断链/急停恢复需先按 PE3”；
-   旧固件 1.5.2/1.5.3 才显示旧的“仅显示/无需 PE3”提示。
-3. 新诊断：`features` bit13（`0x2000`）时自动查询一次 `MOTOR_DIAG`，可点“查询电机诊断”刷新；bit14（`0x4000`）时查询 `BUILD_INFO`。
-   旧固件自动禁用/降级。判读说明见 [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md) §14。
+2. **PE2/PE3**：V1.5.4.2 为实时联锁：PE2 分断立即 ESTOP，释放自动回 STANDBY（不自动 ARM、无需 PE3）；电压故障/恢复同样无需 PE3；
+   PE3 仅用于 IWDG/boot、10 s 断链、设备/自检等硬故障，且不自动 ARM。普通 STOP/软故障后可直接 ARM。
+   旧固件 1.5.2/1.5.3 显示旧的“仅显示/无需 PE3”提示；V1.5.4 仍按历史硬故障/上电 PE3 提示。
+3. 新诊断：`features` bit13（`0x2000`）时自动查询一次 `MOTOR_DIAG`，可点“查询电机诊断”刷新；bit14（`0x4000`）时查询 `BUILD_INFO`；
+   bit15（`0x8000`）时查询只读 SYS_DIAG（ADC raw/年龄/错误计数/NVM/首因/电源状态）。
+   旧固件自动禁用/降级。判读说明见 [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md)。
 4. 舵机滑块是“目标脉宽（松开发送）”；“舵机指令角度 (°)”与“舵机输出脉宽 (µs，软件计算)”是两个字段，短时不同可能来自
    本地未发送目标、斜坡或保持。**线上角度单位是 0.01°（百分度）**，PC 变量名 `servo_decideg` 为历史误名；`servo_mdeg = 线上值 × 10`。
 5. 左/右轮指令（STATUS 4/6）与左/右轮输出（8/10）分列显示；电机诊断摘要给出 CCR/方向/STBY/堵转/预算/编码器/RPM 有效/闭环等只读信息。

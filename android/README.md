@@ -1,4 +1,4 @@
-# 安卓遥控 V1.5.4 维护（基于 V1.5.3M1a 兼容基线）
+# 安卓遥控 V1.5.4.2 回归整改候选（基于 V1.5.3M1a 兼容基线）
 
 源码：`android/src/com/chenbot/remote/`（`MainActivity`、`BleLink`、`Protocol`、`BleSessionPolicy`）
 测试：`android/test/com/chenbot/remote/`（`ProtocolVectorTest`、`ProtocolV154Test`、`BleSessionPolicyTest`）
@@ -7,13 +7,14 @@
 |---|---|---|---|
 | 成功基线（保留） | `android/chen_bot_v1.5.3.apk` | 1.5.3 / 10 | 不改；可回退安装 |
 | M1a 冻结基线（保留） | `android/chen_bot_v1.5.3m1a.apk` | 1.5.3M1a / 12 | 不改；BLE 控制/舵机冻结版，可回退 |
-| **V1.5.4 新增** | `android/chen_bot_v1.5.4.apk` | **1.5.4 / 13** | 2026-12-15；V1.5.4 只读诊断/版本遥测；同 debug 签名 |
-| 固件 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.4.hex` | 1.5.4 / RUN | 由固件/C 端交付；本目录未改固件 |
+| 历史故障候选（保留） | `android/chen_bot_v1.5.4.apk`（若本地归档中存在） | 1.5.4 / 13 | 不复用为恢复源 |
+| **V1.5.4.2 候选** | `android/chen_bot_v1.5.4.2.apk` | **1.5.4.2 / 15** | 2026-12-15；增加只读 SYS_DIAG/bit15/回归策略提示；同 debug 签名；**未真机验证** |
+| 固件候选 | `chen_bot_v_1_0/MDK-ARM/chen_bot_v1.5.4.2.hex` | 1.5.4.2 / RUN | 完整串 1.5.4.2；最终哈希见 MANIFEST；本目录未改固件 |
 
-> **V1.5.4 安卓改动**：在 V1.5.3M1a 已验证的 BLE 保持会话/接管/生命周期与启动兼容性基础上，增加只读 `MOTOR_DIAG`、
-> `BUILD_INFO` 查询和对应遥测；`STATUS` 增加指令/堵转/编码器/速度闭环显示。所有新查询按 `VERSION` 功能位门控，
-> 旧固件（V1.5.3）自动关闭查询并正常操控。**PE2/PE3 提示已对齐固件**：`relaxedPolicy` 只对 1.5.2/1.5.3 生效，V1.5.4 显示
-> “急停 触发（联锁）”；上电/硬故障/急停释放/长断链/链路恢复后需先按 PE3，普通 STOP/软故障可直接 ARM。
+> **V1.5.4.2 安卓改动**：在 V1.5.3M1a 的 BLE 保持会话/接管/生命周期与启动兼容性基础上，保留 V1.5.4 的只读 `MOTOR_DIAG`、
+> `BUILD_INFO` 与 `STATUS` 显示，新增只读 `SYS_DIAG`（feature bit15）并显示 raw/年龄/错误计数/NVM/首因/电源状态。
+> 成功基线 V1.5.3/V1.5.4 按功能位降级，不盲发新查询。**策略提示已对齐 V1.5.4.2**：PE2/电源是实时条件，PE3 只清硬故障
+> （IWDG/boot、10 s 断链、设备/自检），不把上电/普通 STOP/PE2 释放误报为必须 PE3。
 > **未在真机上验证启动、BLE、布局或诊断显示**；本机无 adb/设备。
 > 原 `chen_bot_v1.5.3.apk`、`chen_bot_v1.5.3m1a.apk` 均未覆盖；新包使用同一 debug 证书，可直接覆盖安装。
 >

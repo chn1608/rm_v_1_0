@@ -318,7 +318,7 @@ class ReceiveTests(unittest.TestCase):
             self.assertNotIn("motor-diag", version["feature_names"])
             self.assertNotIn("build-info", version["feature_names"])
             self.assertEqual(capabilities(version["features"]),
-                             {"motor_diag": False, "build_info": False})
+                             {"motor_diag": False, "build_info": False, "sys_diag": False})
             sent = {frame.kind for frame in link.frames()}
             self.assertNotIn(MSG_MOTOR_DIAG, sent)
             self.assertNotIn(MSG_BUILD_INFO, sent)

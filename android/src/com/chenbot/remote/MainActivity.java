@@ -48,7 +48,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private static final int REQUEST_PERMISSIONS = 1;
     private static final int SPEED_PERMILLE = 300;
-    private static final String APP_VERSION = "V1.5.4";
+    private static final String APP_VERSION = "V1.5.4.2";
     private static final int DIAG_POLL_MS = 1000;
 
     /* Firmware V1.5.3 supervises a BLE owner by the last valid application
@@ -72,6 +72,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private TextView versionText;
     private TextView telemetryView;
     private TextView diagView;
+    private TextView sysdiagView;
     private TextView logView;
     private TextView servoLabel;
     private ListView deviceList;
@@ -109,6 +110,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private boolean diagPolling;
     private boolean diagDataShown;
     private String diagLogKey = "";
+    private boolean sysDiagSupported;
+    private long lastSysDiagRequestMs;
+    private String sysDiagForVersion = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -276,6 +280,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
         diagView.setTextColor(0xFF455A64);
         diagView.setText("电机诊断：--");
         root.addView(diagView);
+        sysdiagView = new TextView(this);
+        sysdiagView.setTextSize(12);
+        sysdiagView.setTextColor(0xFF455A64);
+        sysdiagView.setText("SYS_DIAG：--");
+        root.addView(sysdiagView);
 
         /* ---- controls (disabled until ready) ---- */
         controls = new LinearLayout(this);
@@ -547,7 +556,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
         return type == Protocol.MSG_ARM || type == Protocol.MSG_DISARM
                 || type == Protocol.MSG_STOP || type == Protocol.MSG_MOTION
                 || type == Protocol.MSG_SERVO || type == Protocol.MSG_PING
-                || type == Protocol.MSG_MOTOR_DIAG || type == Protocol.MSG_BUILD_INFO;
+                || type == Protocol.MSG_MOTOR_DIAG || type == Protocol.MSG_BUILD_INFO
+                || type == Protocol.MSG_SYS_DIAG;
     }
 
     private int removePending(int sequence) {
@@ -568,6 +578,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
             case Protocol.MSG_VERSION: return "VERSION";
             case Protocol.MSG_MOTOR_DIAG: return "MOTOR_DIAG";
             case Protocol.MSG_BUILD_INFO: return "BUILD_INFO";
+            case Protocol.MSG_SYS_DIAG: return "SYS_DIAG";
             default: return String.format(Locale.US, "0x%02X", type);
         }
     }
@@ -681,9 +692,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
             pendingCommands.clear();
             telemetryView.setText("等待状态帧…");
             diagView.setText("电机诊断：--");
+            sysdiagView.setText("SYS_DIAG：--");
             diagDataShown = false;
             diagLogKey = "";
             motorDiagSupported = false;
+            sysDiagSupported = false;
             if (state == BleLink.STATE_IDLE || state == BleLink.STATE_ERROR) {
                 resetFirmwareIdentity();
                 versionText.setText("固件：--");
@@ -838,6 +851,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 removePending(frame.sequence);
                 showBuildInfo(frame);
                 break;
+            case Protocol.MSG_SYS_DIAG_REPLY:
+                removePending(frame.sequence);
+                showSysDiag(frame);
+                break;
             case Protocol.MSG_MOTION_REPLY:
                 /* Successful MOTION replies echo the sequence but are not
                  * ACKs. Keep the silent heartbeat from filling the log. */
@@ -857,7 +874,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private void handleAck(Protocol.Frame frame) {
         int type = removePending(frame.sequence);
-        if (type != Protocol.MSG_MOTOR_DIAG && type != Protocol.MSG_BUILD_INFO) {
+        if (type != Protocol.MSG_MOTOR_DIAG && type != Protocol.MSG_BUILD_INFO
+                && type != Protocol.MSG_SYS_DIAG) {
             log("ACK " + (type >= 0 ? commandName(type) : "#" + frame.sequence));
         }
         if (type == Protocol.MSG_ARM) {
@@ -896,6 +914,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
             buildInfoForVersion = versionKey;
             renderVersionText();
             log("固件不支持构建信息查询，已降级显示");
+        } else if (type == Protocol.MSG_SYS_DIAG) {
+            sysDiagSupported = false;
+            sysdiagView.setText("SYS_DIAG：固件不支持（NAK " + reason + "）");
+            log("固件不支持 SYS_DIAG 查询，已降级显示");
         }
     }
 
@@ -923,7 +945,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
             case Protocol.ACK_REENABLE:
                 text = relaxedPolicy
                         ? "硬故障锁存：排除后按车上 PE3 清除，再 ARM"
-                        : "需要先按车上【再使能】按钮，再 ARM";
+                        : (sysDiagSupported
+                           ? "硬故障锁存（看门狗/10s断链/设备）：排除后按 PE3 清除再 ARM；电源/急停为实时联锁"
+                           : "需要先按车上【再使能】按钮，再 ARM");
                 break;
             default:
                 text = "NAK " + reason;
@@ -960,22 +984,26 @@ public class MainActivity extends Activity implements BleLink.Listener {
             diagDataShown = false;
             motorDiagSupported = false;
             buildInfoSupported = false;
+            sysDiagSupported = false;
+            sysDiagForVersion = "";
         }
         motorDiagSupported = Protocol.hasFeature(features, Protocol.FEATURE_MOTOR_DIAG);
         buildInfoSupported = Protocol.hasFeature(features, Protocol.FEATURE_BUILD_INFO);
+        sysDiagSupported = Protocol.hasFeature(features, Protocol.FEATURE_SYS_DIAG);
         if (!buildInfoSupported) {
             buildInfoVersion = "";
             buildInfoForVersion = "";
             buildInfoLogged = false;
         }
         versionBase = String.format(Locale.US,
-                "固件 V%d.%d.%d · %s · 协议 0x%02X\n功能 0x%06X%s%s%s%s%s",
+                "固件 V%d.%d.%d · %s · 协议 0x%02X\n功能 0x%06X%s%s%s%s%s%s",
                 major, minor, patch, profileName(profile), protocol, features,
                 (features & Protocol.FEATURE_ACTUATION) != 0 ? " 动力" : "",
                 (features & Protocol.FEATURE_ENCODER) != 0 ? " 编码器" : "",
                 (features & Protocol.FEATURE_IWDG) != 0 ? " 看门狗" : "",
                 (features & Protocol.FEATURE_MOTOR_DIAG) != 0 ? " 电机诊断" : "",
-                (features & Protocol.FEATURE_BUILD_INFO) != 0 ? " 构建信息" : "");
+                (features & Protocol.FEATURE_BUILD_INFO) != 0 ? " 构建信息" : "",
+                (features & Protocol.FEATURE_SYS_DIAG) != 0 ? " 系统诊断" : "");
         if (buildInfoSupported && buildInfoVersion.isEmpty()) {
             long now = System.currentTimeMillis();
             if (!key.equals(buildInfoForVersion) || now - lastBuildInfoRequestMs > 3000) {
@@ -993,6 +1021,16 @@ public class MainActivity extends Activity implements BleLink.Listener {
             stopDiagPoll();
             diagDataShown = false;
             diagView.setText("电机诊断：当前固件不支持（需 V1.5.4+）");
+        }
+        if (sysDiagSupported) {
+            long now = System.currentTimeMillis();
+            if (!key.equals(sysDiagForVersion) || now - lastSysDiagRequestMs > 3000) {
+                sysDiagForVersion = key;
+                lastSysDiagRequestMs = now;
+                send(Protocol.MSG_SYS_DIAG, null);
+            }
+        } else {
+            sysdiagView.setText("SYS_DIAG：当前固件不支持（需 V1.5.4.2+）");
         }
         renderVersionText();
     }
@@ -1024,6 +1062,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
         motorDiagSupported = false;
         diagLogKey = "";
         diagDataShown = false;
+        sysDiagSupported = false;
+        sysDiagForVersion = "";
+        lastSysDiagRequestMs = 0;
+        sysdiagView.setText("SYS_DIAG：--");
         relaxedPolicy = false;
     }
 
@@ -1096,6 +1138,26 @@ public class MainActivity extends Activity implements BleLink.Listener {
                     diag.leftEncTotal, diag.rightEncTotal,
                     diag.leftRpmValid() ? "是" : "否", diag.rightRpmValid() ? "是" : "否"));
         }
+    }
+
+    private void showSysDiag(Protocol.Frame f) {
+        Protocol.SysDiag diag;
+        try {
+            diag = Protocol.SysDiag.decode(f.payload);
+        } catch (IllegalArgumentException error) {
+            log("忽略异常 SYS_DIAG 帧：" + error.getMessage());
+            return;
+        }
+        String summary = String.format(Locale.US,
+                "SYS raw=%d key=%d mv=%d 年龄=%dms 超时=%d 溢出=%d 启动错=%d rank错=%d "
+                + "NVM=%d 首因=0x%04X 故障=0x%04X 计数=%d 等待=%s 稳定=%s 电源故障=%s",
+                diag.rawBus, diag.rawKey, diag.computedMv, diag.batteryAgeMs,
+                diag.timeoutCount, diag.overrunCount, diag.startErrorCount,
+                diag.rankErrorCount, diag.nvmLoadStatus, diag.firstFault,
+                diag.faults, diag.tripCount, diag.powerWait() ? "Y" : "N",
+                diag.powerStable() ? "Y" : "N", diag.powerBad() ? "Y" : "N");
+        sysdiagView.setText(summary);
+        log("系统诊断 " + summary);
     }
 
     private String denyName(int code) {

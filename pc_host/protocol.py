@@ -1,4 +1,4 @@
-﻿"""chen_bot_v_1_0 protocol, V1.5.4.
+"""chen_bot_v_1_0 protocol, V1.5.4.2.
 
 Framing (unchanged since V1.0, shared with the firmware and the Android app):
 
@@ -12,10 +12,12 @@ unusable after a rollback. The layout must stay identical to
 docs/PROTOCOL.md.
 
 V1.5.4 adds two read-only queries without changing the frame version, the
-STATUS layout or any earlier decoder:
+STATUS layout or any earlier decoder. V1.5.4.2 adds SYS_DIAG (bit15):
 
     0x0F MOTOR_DIAG -> 0x8F, 64-byte layout 1 (motor diagnostic snapshot)
     0x12 BUILD_INFO -> 0x92, 16-byte layout 1 (full version / iteration string)
+    0x13 SYS_DIAG -> 0x93, 64-byte layout 1 (ADC raw/age/counters, NVM status,
+          first fault, startup/power state; read-only)
 
 Hosts must gate those queries on the VERSION feature bits 0x2000/0x4000, so a
 V1.5.3 (or older) firmware simply never receives them.
@@ -46,9 +48,11 @@ HEALTH_REPLY = 0x8A
 FAULTS_REPLY = 0x8C
 MOTOR_DIAG_REPLY = 0x8F
 BUILD_INFO_REPLY = 0x92
+SYS_DIAG_REPLY = 0x93
 MSG_PARAM_SAVE = 0x0D   # V1.5.0: persist the parameter block
 MSG_MOTOR_DIAG = 0x0F   # V1.5.4: read-only motor diagnostic snapshot
 MSG_BUILD_INFO = 0x12   # V1.5.4: full version / iteration string
+MSG_SYS_DIAG = 0x13     # V1.5.4.2: read-only system/ADC/NVM diagnostics
 ACK = 0x90
 NAK = 0x91
 
@@ -68,6 +72,12 @@ BUILD_INFO_LAYOUT = struct.Struct("<BB12sH")
 BUILD_INFO_BYTES = BUILD_INFO_LAYOUT.size        # 16
 BUILD_INFO_LAYOUT_VERSION = 1
 BUILD_INFO_VERSION_MAX = 12
+
+# 0x93 layout 1, 64 bytes (see snapshot_encode_sys_diag). Offsets 20..35 are
+# signed; computed/filtered are i32. No value is a scope measurement.
+SYS_DIAG_LAYOUT = struct.Struct("<BBBBBBBBHHHHHHiiiiIIIHIHHHHH")
+SYS_DIAG_BYTES = SYS_DIAG_LAYOUT.size
+SYS_DIAG_LAYOUT_VERSION = 1
 
 SOURCES = ("invalid", "measured", "command", "estimated", "simulated",
            "absent", "uncalibrated", "stale")
@@ -95,7 +105,7 @@ FLAG2_NVM = 0x80
 
 FAULT_NAMES = ("self-test", "interlock", "link", "timeout", "device", "estop",
                "power", "param", "comm", "watchdog", "overrun", "stall",
-               "encoder", "relay", "nvm")
+               "encoder", "relay", "nvm", "motor")
 
 ACK_CODES = {0: "ok", 1: "denied", 2: "range", 3: "unknown", 4: "length",
              5: "not-armed", 6: "state", 7: "reenable"}
@@ -107,11 +117,13 @@ FEATURE_NAMES = {0x0001: "actuation", 0x0002: "encoder", 0x0004: "estop",
                  0x0008: "relay-fb", 0x0010: "param-nvm", 0x0020: "iwdg",
                  0x0040: "current", 0x0080: "servo-fb", 0x0100: "ble",
                  0x0200: "pc-uart", 0x0400: "lcd", 0x0800: "keys",
-                 0x1000: "imu", 0x2000: "motor-diag", 0x4000: "build-info"}
+                 0x1000: "imu", 0x2000: "motor-diag", 0x4000: "build-info",
+                 0x8000: "sys-diag"}
 
 # V1.5.4 optional query capabilities advertised in the VERSION feature u24.
 FEATURE_MOTOR_DIAG = 0x2000
 FEATURE_BUILD_INFO = 0x4000
+FEATURE_SYS_DIAG = 0x8000
 
 MOTOR_DIAG_LAST_DENY_NONE = 0xFF
 LINK_STAGES = ("ok", "degraded", "lost")
@@ -314,7 +326,62 @@ def capabilities(features: int) -> dict:
     """
     features = int(features or 0)
     return dict(motor_diag=bool(features & FEATURE_MOTOR_DIAG),
-                build_info=bool(features & FEATURE_BUILD_INFO))
+                build_info=bool(features & FEATURE_BUILD_INFO),
+                sys_diag=bool(features & FEATURE_SYS_DIAG))
+
+
+def decode_sys_diag(frame) -> dict:
+    """0x93: V1.5.4.2 read-only ADC/power/NVM/first-fault diagnostics."""
+    if frame.kind != SYS_DIAG_REPLY:
+        raise ValueError("invalid sys diag response")
+    if len(frame.payload) != SYS_DIAG_BYTES:
+        raise ValueError("invalid sys diag length %d" % len(frame.payload))
+    values = SYS_DIAG_LAYOUT.unpack(frame.payload)
+    (layout, flags, flags2, source, state, nvm_status, consecutive_valid,
+     consecutive_invalid, raw_bus, raw_key, timeouts, overruns, start_errors,
+     rank_errors, gain_milli, offset_mv, computed_mv, filtered_mv,
+     battery_age_ms, first_fault, faults, trip_count, params_revision,
+     vbat_min_mv, vbat_effective_max_mv, vbat_max_mv, faults_low,
+     reserved) = values
+    if layout != SYS_DIAG_LAYOUT_VERSION:
+        raise ValueError("invalid sys diag layout %d" % layout)
+    return dict(
+        layout=layout,
+        analog_ready=bool(flags & 0x01),
+        refresh_ok=bool(flags & 0x02),
+        voltage_valid=bool(flags & 0x04),
+        power_ok=bool(flags & 0x08),
+        power_wait=bool(flags & 0x10),
+        power_stable=bool(flags & 0x20),
+        power_bad=bool(flags & 0x40),
+        outputs_ready=bool(flags & 0x80),
+        overvoltage=bool(flags2 & 0x01),
+        undervoltage=bool(flags2 & 0x02),
+        adc_calibrated=bool(flags2 & 0x04),
+        nvm_calibration_ignored=bool(flags2 & 0x08),
+        pwm_ready=bool(flags2 & 0x10),
+        analog_ready_flag=bool(flags2 & 0x20),
+        nvm_ok=bool(flags2 & 0x40),
+        filtered_valid=bool(flags2 & 0x80),
+        source=SOURCES[source] if source < len(SOURCES) else "src-%d" % source,
+        state=STATES[state] if state < len(STATES) else "state-%d" % state,
+        nvm_load_status=nvm_status,
+        consecutive_valid=consecutive_valid,
+        consecutive_invalid=consecutive_invalid,
+        raw_bus=raw_bus, raw_key=raw_key,
+        adc_timeout_count=timeouts, adc_overrun_count=overruns,
+        adc_start_error_count=start_errors, adc_rank_error_count=rank_errors,
+        adc_gain_milli=gain_milli, adc_offset_mv=offset_mv,
+        computed_mv=computed_mv, filtered_mv=filtered_mv,
+        battery_age_ms=battery_age_ms,
+        first_fault=first_fault, first_fault_names=fault_names(first_fault),
+        faults=faults, fault_names=fault_names(faults),
+        trip_count=trip_count, params_revision=params_revision,
+        vbat_min_mv=vbat_min_mv,
+        vbat_effective_max_mv=vbat_effective_max_mv,
+        vbat_max_mv=vbat_max_mv,
+        reserved=reserved,
+    )
 
 
 def decode_motor_diag(frame) -> dict:

@@ -1,4 +1,4 @@
-"""chen_bot_v_1_0 上位机 V1.5.4（UART 版，含有线遥控；V1.5.4 电机诊断适配）。
+"""chen_bot_v_1_0 上位机 V1.5.4.2（UART 版，含有线遥控；V1.5.4.2 系统诊断适配）。
 
 链路：PC ↔ USB-UART 桥（任意 3.3 V USB-TTL）↔ MCU USART1（PA9/PA10，115200 8N1）。
 V1.5.1 起，本软件既做监测，也是与蓝牙同级的**有线遥控**操作端：
@@ -13,6 +13,9 @@ V1.5.4：配合固件 V1.5.4——指标区增加左/右轮指令（‰）；VER
 bit13/bit14（0x2000/0x4000）置位时自动查询 MOTOR_DIAG(0x0F) 与
 BUILD_INFO(0x12)，并把只读电机诊断/完整版本显示在界面与日志中；旧固件
 （如 V1.5.3）无对应功能位时不发送新查询并自动降级，协议版本仍为 0x10。
+V1.5.4.2 增加 SYS_DIAG(0x13/0x93，VERSION bit15) 只读解码：ADC raw/年龄/
+错误计数、首因、NVM 加载状态、启动等待与功率监控状态；PC 不再把上电/普通
+STOP/PE2 释放误报为必须按 PE3。
 
 tkinter 实现，无需额外安装（仅需 pyserial）。
     python gui.py
@@ -35,13 +38,15 @@ from tkinter import messagebox, ttk
 from protocol import (Decoder, Frame, STATUS, STATUS_REPLY, MSG_VERSION, VERSION_REPLY,
                       MSG_HEALTH, HEALTH_REPLY, MSG_PING, MSG_STOP, MSG_ARM,
                       MSG_DISARM, MSG_MOTION, MSG_SERVO, MSG_MOTOR_DIAG,
-                      MSG_BUILD_INFO, ACK, NAK, MOTOR_DIAG_REPLY, BUILD_INFO_REPLY,
+                      MSG_BUILD_INFO, MSG_SYS_DIAG, ACK, NAK, MOTOR_DIAG_REPLY,
+                      BUILD_INFO_REPLY, SYS_DIAG_REPLY,
                       decode_status, decode_version, decode_ack,
-                      decode_motor_diag, decode_build_info, capabilities)
+                      decode_motor_diag, decode_build_info, decode_sys_diag,
+                      capabilities)
 
 MUTEX_NAME = "Global\\chen_bot_v1_0_gui"
-PC_VERSION = "V1.5.4"
-WINDOW_TITLE = "chen_bot V1.5.4 上位机"
+PC_VERSION = "V1.5.4.2"
+WINDOW_TITLE = "chen_bot V1.5.4.2 上位机"
 # Previous PC releases that may still own the single-instance mutex.
 LEGACY_WINDOW_TITLE = "chen_bot V1.5.3M1 上位机"
 LEGACY_WINDOW_TITLES = (LEGACY_WINDOW_TITLE, "chen_bot V1.5.3 上位机")
@@ -78,7 +83,7 @@ STATE_TEXT = {"boot": "启动", "self-test": "自检", "standby": "待机",
 REASON_TEXT = {"ok": "成功", "denied": "拒绝", "range": "参数越界",
                "unknown": "未知命令", "length": "长度错误",
                "not-armed": "尚未 ARM（先点 ARM）", "state": "当前状态不允许",
-               "reenable": "需要按 PE3 清除故障"}
+               "reenable": "硬故障锁存：排除后按 PE3 清除，再 ARM"}
 LINK_STAGE_TEXT = {"ok": "正常", "degraded": "降级", "lost": "丢失"}
 GUARD_MODE_TEXT = {"disabled": "关闭", "per-wheel+shared": "单轮反馈+共用预算"}
 
@@ -179,6 +184,39 @@ def format_motor_diag_detail(info: dict) -> str:
                  int(info.get("shared_budget_ms") or 0), link, deny, guard_mode,
                  int(info.get("loop_max_rpm") or 0)))
     return "；".join((wheel("左", "left"), wheel("右", "right"), common))
+
+
+NVM_LOAD_TEXT = ("空白(默认)", "已加载(OK)", "旧版记录(保留未应用)",
+                 "无效/脏(默认)", "扇区满(仍可读)", "满+旧版/无效",
+                 "无 Flash 后端")
+
+
+def format_sys_diag_summary(info: dict) -> str:
+    """Compact read-only SYS_DIAG summary; raw/age/counters are diagnostics."""
+    nvm = int(info.get("nvm_load_status") or 0)
+    nvm_text = NVM_LOAD_TEXT[nvm] if nvm < len(NVM_LOAD_TEXT) else "状态%d" % nvm
+    age = int(info.get("battery_age_ms") or 0)
+    age_text = "未知" if age == 0xFFFFFFFF else "%dms" % age
+    return ("SYS raw=%d key=%d mv=%d/滤波%d 年龄=%s ADC就绪=%s 校准=%s "
+            "超时=%d 溢出=%d 启动错=%d rank错=%d NVM=%s 首因=0x%04X(%s) "
+            "故障=0x%04X(低0x%04X) 计数=%d 启动等待=%s 稳定=%s 电源故障=%s"
+            % (int(info.get("raw_bus") or 0), int(info.get("raw_key") or 0),
+               int(info.get("computed_mv") or 0),
+               int(info.get("filtered_mv") or 0), age_text,
+               "Y" if info.get("analog_ready") else "N",
+               "Y" if info.get("adc_calibrated") else "N(名义)",
+               int(info.get("adc_timeout_count") or 0),
+               int(info.get("adc_overrun_count") or 0),
+               int(info.get("adc_start_error_count") or 0),
+               int(info.get("adc_rank_error_count") or 0), nvm_text,
+               int(info.get("first_fault") or 0),
+               ",".join(info.get("first_fault_names") or []) or "none",
+               int(info.get("faults") or 0),
+               int(info.get("faults") or 0) & 0xFFFF,
+               int(info.get("trip_count") or 0),
+               "Y" if info.get("power_wait") else "N",
+               "Y" if info.get("power_stable") else "N",
+               "Y" if info.get("power_bad") else "N"))
 
 
 def claim_single_instance():
@@ -438,6 +476,13 @@ class DataWorker(threading.Thread):
                 self._warn("decode_build_info", "BUILD_INFO 帧解码失败：%s" % exc)
                 return
             self._emit("build_info", info)
+        elif kind == SYS_DIAG_REPLY:
+            try:
+                info = decode_sys_diag(frame)
+            except Exception as exc:                       # noqa: BLE001
+                self._warn("decode_sys_diag", "SYS_DIAG 帧解码失败：%s" % exc)
+                return
+            self._emit("sys_diag", info)
         elif kind in (ACK, NAK):
             try:
                 info = decode_ack(frame)
@@ -562,10 +607,11 @@ class App(ttk.Frame):
         self.fw_tuple = None
         self.profile = None
         self._features = 0
-        self._caps = {"motor_diag": False, "build_info": False}
+        self._caps = {"motor_diag": False, "build_info": False, "sys_diag": False}
         self._build_version = None
         self._build_auto_requested = False
         self._diag_auto_requested = False
+        self._sysdiag_auto_requested = False
         self._capability_notice_sent = False
         self._motion = None
         self._motion_after = None
@@ -701,6 +747,10 @@ class App(ttk.Frame):
         self.diag_var = tk.StringVar(value="电机诊断：--")
         ttk.Label(diag, textvariable=self.diag_var, font=FONT_SMALL,
                   foreground="#333333").pack(side="left", padx=8)
+        # SYS_DIAG is a second, independent read-only line (V1.5.4.2 bit15).
+        self.sysdiag_var = tk.StringVar(value="SYS_DIAG：--")
+        ttk.Label(diag, textvariable=self.sysdiag_var, font=FONT_SMALL,
+                  foreground="#555555").pack(side="left", padx=8)
 
         low = ttk.Frame(self)
         low.grid(row=5, column=0, sticky="nsew", pady=(8, 0))
@@ -741,13 +791,15 @@ class App(ttk.Frame):
         self.fw_tuple = None
         self.profile = None
         self._features = 0
-        self._caps = {"motor_diag": False, "build_info": False}
+        self._caps = {"motor_diag": False, "build_info": False, "sys_diag": False}
         self._build_version = None
         self._build_auto_requested = False
         self._diag_auto_requested = False
+        self._sysdiag_auto_requested = False
         self._capability_notice_sent = False
         self._set_diag_enabled(False)
         self.diag_var.set("电机诊断：--")
+        self.sysdiag_var.set("SYS_DIAG：--")
         self.footer_var.set(self._footer_text())
 
     # ------------------------------------------------------------- actions
@@ -930,6 +982,8 @@ class App(ttk.Frame):
             self._show_motor_diag(payload)
         elif kind == "build_info":
             self._show_build_info(payload)
+        elif kind == "sys_diag":
+            self._show_sys_diag(payload)
         elif kind == "ack":
             seq = payload.get("sequence")
             label = self._labels.pop(seq, "") if seq is not None else ""
@@ -945,7 +999,7 @@ class App(ttk.Frame):
             else:
                 reason = REASON_TEXT.get(payload["reason"], payload["reason"])
                 if payload["reason"] == "reenable" and not self._fw_relaxed():
-                    reason = "需要先按 PE3 再使能"
+                    reason = "硬故障锁存：排除后按 PE3 清除，再 ARM"
                 self._log("%s：%s（code %d）" % (prefix, reason, payload["code"]))
                 if label == "MOTOR_DIAG":
                     self.diag_var.set("电机诊断：固件拒绝（%s）" % reason)
@@ -973,13 +1027,14 @@ class App(ttk.Frame):
 
     # -------------------------------------------------- V1.5.4 diagnostics
     def _apply_firmware_capabilities(self) -> None:
-        """Query new diagnostics only when VERSION advertises feature bits 13/14.
+        """Query new diagnostics only when VERSION advertises bits 13/14/15.
 
         V1.5.3 and older report neither bit, so they are never probed with an
         unknown command; the button stays disabled and the UI degrades cleanly.
         """
         motor_diag = bool(self._caps.get("motor_diag"))
         build_info = bool(self._caps.get("build_info"))
+        sys_diag = bool(self._caps.get("sys_diag"))
         self._set_diag_enabled(motor_diag)
         if motor_diag:
             if self.link is not None and not self._diag_auto_requested:
@@ -993,10 +1048,15 @@ class App(ttk.Frame):
         if build_info and self.link is not None and not self._build_auto_requested:
             self._build_auto_requested = True
             self._write(MSG_BUILD_INFO, label="BUILD_INFO")
-        if not motor_diag and not build_info and not self._capability_notice_sent:
+        if sys_diag and self.link is not None and not self._sysdiag_auto_requested:
+            self._sysdiag_auto_requested = True
+            self.sysdiag_var.set("SYS_DIAG：已请求，等待应答…")
+            self._write(MSG_SYS_DIAG, label="SYS_DIAG")
+        if (not motor_diag and not build_info and not sys_diag
+                and not self._capability_notice_sent):
             self._capability_notice_sent = True
             self._log("当前固件未提供电机诊断/完整版本查询"
-                      "（VERSION 功能位 bit13/bit14 未置位），已跳过")
+                      "（VERSION 功能位 bit13/bit14/bit15 未置位），已跳过")
 
     def _show_motor_diag(self, info: dict) -> None:
         self.diag_var.set(format_motor_diag_summary(info))
@@ -1010,6 +1070,10 @@ class App(ttk.Frame):
         self._build_version = version
         self.footer_var.set(self._footer_text())
         self._log("固件完整版本：%s" % version)
+
+    def _show_sys_diag(self, info: dict) -> None:
+        self.sysdiag_var.set(format_sys_diag_summary(info))
+        self._log("系统诊断：" + format_sys_diag_summary(info))
 
     def _handle_status_event(self, ev: dict) -> None:
         kind = ev.get("kind")
@@ -1104,7 +1168,15 @@ class App(ttk.Frame):
             else:
                 hint = "控制权：%s" % OWNER_TEXT.get(raw_owner, raw_owner)
         else:
-            if row.get("reenable_pending"):
+            recovery = bool(self._caps.get("sys_diag"))
+            if recovery and raw_state == "fault":
+                hint = ("硬故障锁存：排除后按 PE3 清除再 ARM；电源/急停为实时"
+                        "联锁，恢复后无需 PE3")
+            elif recovery and raw_state == "estop":
+                hint = "PE2 实时急停：闭合后自动回待机（不自动 ARM、无需 PE3）"
+            elif recovery and raw_state == "standby":
+                hint = "STANDBY：电源有效稳定即可 ARM；上电/普通 STOP/急停释放无需 PE3"
+            elif row.get("reenable_pending"):
                 hint = "再使能已确认（60 s 内有效），可以 ARM"
             elif raw_state in ("estop", "fault"):
                 hint = "急停/故障锁存：排除后按 PE3 再使能"

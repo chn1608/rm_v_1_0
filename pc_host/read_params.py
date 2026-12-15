@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Read-only V1.5.4 diagnostics: VERSION/STATUS/FAULTS and NVM parameters.
+"""Read-only V1.5.4.2 diagnostics: VERSION/STATUS/FAULTS, optional SYS_DIAG/
+BUILD_INFO, and NVM parameters.
 
 This tool is SAFE for the robot: it never sends ARM, MOTION, SERVO, PARAM_SET
 or PARAM_SAVE; it only reads. Close the PC GUI (or any other owner of the COM
@@ -9,11 +10,10 @@ Usage:
     python read_params.py --port COM10
     python read_params.py --port COM10 --json
 
-Why this exists: V1.5.4 fixed param_store_load() so a valid NVM record is now
-applied to the live Params block (V1.5.3 silently ignored it). If the board
-holds an old/non-default vbus_gain_milli or vbus_offset_mv, the voltage shown
-by V1.5.4 can differ from V1.5.3. This read-only query shows whether that is the
-case before changing any firmware.
+Why this exists: V1.5.4.2 preserves legacy/v2 NVM records but does NOT apply
+them automatically; the bus uses the nominal divider until an explicit
+maintenance procedure. SYS_DIAG exposes raw ADC/age/counters, first fault and
+the load status without inventing a voltage. Nothing here writes NVM or arms.
 """
 import argparse
 import json
@@ -56,11 +56,15 @@ MSG_PARAM_GET = 0x03
 MSG_VERSION = 0x0B
 MSG_STATUS = 0x02
 MSG_FAULTS = 0x0C
+MSG_BUILD_INFO = 0x12
+MSG_SYS_DIAG = 0x13
 REPLY_KINDS = {
     MSG_VERSION: 0x8B,
     MSG_STATUS: 0x82,
     MSG_FAULTS: 0x8C,
     MSG_PARAM_GET: MSG_PARAM_REPLY,
+    MSG_BUILD_INFO: 0x92,
+    MSG_SYS_DIAG: 0x93,
 }
 
 
@@ -143,6 +147,20 @@ def read_faults(session):
             "arm_count": arms, "trip_count": trips}
 
 
+def read_sys_diag(session):
+    state, reply = session.request(MSG_SYS_DIAG)
+    if state != "ok":
+        return {"error": "sys_diag %s" % state}
+    return protocol.decode_sys_diag(reply)
+
+
+def read_build_info(session):
+    state, reply = session.request(MSG_BUILD_INFO)
+    if state != "ok":
+        return {"error": "build_info %s" % state}
+    return protocol.decode_build_info(reply)
+
+
 def read_param(session, index):
     state, reply = session.request(MSG_PARAM_GET, bytes([index]))
     if state != "ok":
@@ -181,11 +199,15 @@ def main():
     link = open_link(args.port, args.baud)
     try:
         session = Session(link)
+        version = read_version(session)
+        caps = protocol.capabilities(version.get("features", 0)) if "error" not in version else {}
         result = {
             "port": args.port,
-            "version": read_version(session),
+            "version": version,
             "status": read_status(session),
             "faults": read_faults(session),
+            "sys_diag": read_sys_diag(session) if caps.get("sys_diag") else None,
+            "build_info": read_build_info(session) if caps.get("build_info") else None,
             "params": [read_param(session, i) for i in indexes],
         }
     finally:
@@ -205,8 +227,21 @@ def main():
         print("VERSION: %s  profile=%s  protocol=0x%02X  params_revision=%s" % (
             v.get("version"), v.get("profile"), v.get("protocol", 0), v.get("params_revision")))
         print("features:", ", ".join(v.get("features_list", [])))
-        if v.get("build_version"):
-            print("build_version:", v["build_version"])
+        if result.get("build_info") and "error" not in result["build_info"]:
+            print("build_version:", result["build_info"].get("version"))
+        if result.get("sys_diag") and "error" not in result["sys_diag"]:
+            d = result["sys_diag"]
+            print("SYS_DIAG: raw=%s computed=%smV filtered=%smV age=%sms "
+                  "timeouts=%s overruns=%s start_err=%s rank_err=%s nvm=%s "
+                  "first=0x%04X faults=0x%08X trips=%s" % (
+                      d.get("raw_bus"), d.get("computed_mv"), d.get("filtered_mv"),
+                      d.get("battery_age_ms"), d.get("adc_timeout_count"),
+                      d.get("adc_overrun_count"), d.get("adc_start_error_count"),
+                      d.get("adc_rank_error_count"), d.get("nvm_load_status"),
+                      d.get("first_fault", 0), d.get("faults", 0),
+                      d.get("trip_count", 0)))
+        elif result.get("sys_diag") and "error" in result["sys_diag"]:
+            print("SYS_DIAG:", result["sys_diag"]["error"])
     s = result["status"]
     if "error" in s:
         print("STATUS:", s["error"])

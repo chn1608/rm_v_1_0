@@ -13,6 +13,7 @@ from unittest import mock
 
 from protocol import (ACK, NAK, Frame, MSG_ARM, MSG_DISARM, MSG_MOTION,
                       MSG_SERVO, MSG_STOP, MSG_MOTOR_DIAG, MSG_BUILD_INFO,
+                      MSG_SYS_DIAG,
                       Decoder, decode_ack, decode_status, decode_version,
                       decode_build_info, decode_motor_diag)
 import gui
@@ -46,8 +47,8 @@ class AngleDisplayTests(unittest.TestCase):
         self.assertEqual(units["right_cmd"], "‰")
 
     def test_pc_identity_is_v154(self):
-        self.assertEqual(gui.PC_VERSION, "V1.5.4")
-        self.assertEqual(gui.WINDOW_TITLE, "chen_bot V1.5.4 上位机")
+        self.assertEqual(gui.PC_VERSION, "V1.5.4.2")
+        self.assertEqual(gui.WINDOW_TITLE, "chen_bot V1.5.4.2 上位机")
         # Old windows can still be focused by the single-instance guard.
         self.assertIn("chen_bot V1.5.3M1 上位机", gui.LEGACY_WINDOW_TITLES)
         self.assertIn("chen_bot V1.5.3 上位机", gui.LEGACY_WINDOW_TITLES)
@@ -192,6 +193,23 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(kinds.count(MSG_MOTOR_DIAG), 1)
         self.assertEqual(kinds.count(MSG_BUILD_INFO), 1)
 
+    def test_v1542_sys_diag_query_is_bit15_gated(self):
+        app = self.make_app()
+        link = CaptureLink()
+        app.link = link
+        app.queue.put(("version", decode_version(
+            version_frame(version=(1, 5, 4), features=0xFF37))))
+        app._drain()
+        kinds = [frame.kind for frame in link.frames()]
+        self.assertEqual(kinds.count(MSG_SYS_DIAG), 1)
+        self.assertIn("sys-diag", app.fw_version.get())
+        # A duplicate VERSION must not re-issue the one-shot SYS_DIAG.
+        app.queue.put(("version", decode_version(
+            version_frame(version=(1, 5, 4), features=0xFF37))))
+        app._drain()
+        kinds = [frame.kind for frame in link.frames()]
+        self.assertEqual(kinds.count(MSG_SYS_DIAG), 1)
+
     def test_v154_partial_feature_gating(self):
         # Feature bits are gated independently: bit13 alone enables only
         # MOTOR_DIAG, bit14 alone enables only BUILD_INFO.
@@ -269,13 +287,13 @@ class GuiTests(unittest.TestCase):
 
     def test_build_info_updates_footer_and_log(self):
         app = self.make_app()
-        self.assertIn("上位机 V1.5.4", app.footer_var.get())
+        self.assertIn("上位机 V1.5.4.2", app.footer_var.get())
         self.assertNotIn("固件完整版本", app.footer_var.get())
         app.queue.put(("build_info",
                        decode_build_info(build_info_frame(version="1.5.4.1"))))
         app._drain()
         self.assertIn("固件完整版本 1.5.4.1 ·", app.footer_var.get())
-        self.assertIn("上位机 V1.5.4", app.footer_var.get())
+        self.assertIn("上位机 V1.5.4.2", app.footer_var.get())
         self.assertIn("固件完整版本：1.5.4.1", app.log.get("1.0", "end"))
 
         app.queue.put(("build_info",

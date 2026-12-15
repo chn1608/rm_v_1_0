@@ -25,6 +25,7 @@ public final class ProtocolV154Test {
         testFeatureGating();
         testMotorDiag();
         testBuildInfo();
+        testV1542SysDiag();
         testStatusLayouts();
         testNewCommandFrames();
 
@@ -32,8 +33,8 @@ public final class ProtocolV154Test {
             System.out.println("FAILED " + failures);
             System.exit(1);
         }
-        System.out.println("android V1.5.4 protocol tests ok "
-                + "(MOTOR_DIAG/BUILD_INFO/features/STATUS 36B-48B)");
+        System.out.println("android V1.5.4.2 protocol tests ok "
+                + "(SYS_DIAG/MOTOR_DIAG/BUILD_INFO/features/STATUS 36B-48B)");
     }
 
     private static void testCommandIds() {
@@ -71,11 +72,16 @@ public final class ProtocolV154Test {
         check("BUILD_INFO payload 16 B", Protocol.BUILD_INFO_BYTES == 16);
         check("BUILD_INFO layout 1", Protocol.BUILD_INFO_LAYOUT == 1);
         check("BUILD version string max 12", Protocol.BUILD_VERSION_MAX == 12);
+        check("SYS_DIAG is 0x13", Protocol.MSG_SYS_DIAG == 0x13);
+        check("SYS_DIAG_REPLY is 0x93", Protocol.MSG_SYS_DIAG_REPLY == 0x93);
+        check("SYS_DIAG payload 64 B", Protocol.SYS_DIAG_BYTES == 64);
+        check("SYS_DIAG layout 1", Protocol.SYS_DIAG_LAYOUT == 1);
     }
 
     private static void testFeatureGating() {
         check("FEATURE_MOTOR_DIAG == 0x2000", Protocol.FEATURE_MOTOR_DIAG == 0x2000);
         check("FEATURE_BUILD_INFO == 0x4000", Protocol.FEATURE_BUILD_INFO == 0x4000);
+        check("FEATURE_SYS_DIAG == 0x8000", Protocol.FEATURE_SYS_DIAG == 0x8000);
 
         byte[] v153 = versionPayload(1, 5, 3, 0x001F37L);
         byte[] v154 = versionPayload(1, 5, 4, 0x007F37L);
@@ -83,6 +89,13 @@ public final class ProtocolV154Test {
         long f154 = Protocol.versionFeatures(v154);
         check("V1.5.3 RUN features 0x001F37", f153 == 0x001F37L);
         check("V1.5.4 RUN features 0x007F37", f154 == 0x007F37L);
+        byte[] v1542 = versionPayload(1, 5, 4, 0x00FF37L);
+        long f1542 = Protocol.versionFeatures(v1542);
+        check("V1.5.4.2 RUN features 0x00FF37", f1542 == 0x00FF37L);
+        check("V1.5.4.2 advertises SYS_DIAG",
+                Protocol.hasFeature(f1542, Protocol.FEATURE_SYS_DIAG));
+        check("V1.5.4 does not advertise SYS_DIAG",
+                !Protocol.hasFeature(f154, Protocol.FEATURE_SYS_DIAG));
         check("V1.5.3 does not advertise MOTOR_DIAG",
                 !Protocol.hasFeature(f153, Protocol.FEATURE_MOTOR_DIAG));
         check("V1.5.3 does not advertise BUILD_INFO",
@@ -173,6 +186,46 @@ public final class ProtocolV154Test {
         byte[] wrongLayout = motorDiagPayload();
         wrongLayout[0] = 2;
         expectReject("reject MOTOR_DIAG layout 2", Protocol.MotorDiag::decode, wrongLayout);
+    }
+
+    private static void testV1542SysDiag() {
+        byte[] p = new byte[Protocol.SYS_DIAG_BYTES];
+        p[0] = 1;
+        p[1] = 0x53;                       /* analog/refresh/wait/bad */
+        p[2] = 0x08;                       /* calibration ignored */
+        p[3] = 6;                          /* uncalibrated */
+        p[4] = 5;                          /* fault */
+        p[5] = 2;                          /* legacy NVM */
+        p[6] = 3;
+        p[7] = 4;
+        putU16(p, 8, 603);
+        putU16(p, 10, 2000);
+        putU16(p, 12, 1);
+        putU16(p, 14, 2);
+        putU16(p, 16, 3);
+        putU16(p, 18, 4);
+        putS32(p, 20, 8864);
+        putS32(p, 24, 0);
+        putS32(p, 28, 5350);
+        putS32(p, 32, 5400);
+        putU32(p, 36, 5);
+        putU32(p, 40, 0x20L);
+        putU32(p, 44, 0x20L);
+        putU16(p, 48, 1);
+        putU32(p, 50, 7);
+        putU16(p, 54, 12000);
+        putU16(p, 56, 17400);
+        putU16(p, 58, 17400);
+        Protocol.SysDiag d = Protocol.SysDiag.decode(p);
+        check("sys layout", d.layout == 1);
+        check("sys raw", d.rawBus == 603 && d.rawKey == 2000);
+        check("sys gain/offset", d.gainMilli == 8864 && d.offsetMv == 0);
+        check("sys computed/filtered", d.computedMv == 5350 && d.filteredMv == 5400);
+        check("sys counters", d.timeoutCount == 1 && d.overrunCount == 2
+                && d.startErrorCount == 3 && d.rankErrorCount == 4);
+        check("sys nvm/first/fault", d.nvmLoadStatus == 2
+                && d.firstFault == 0x20L && d.faults == 0x20L);
+        check("sys power flags", d.powerBad() && !d.powerStable() && d.powerWait());
     }
 
     private static void testBuildInfo() {
