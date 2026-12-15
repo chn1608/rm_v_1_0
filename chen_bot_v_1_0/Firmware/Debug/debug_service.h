@@ -7,7 +7,7 @@
 #include "safety.h"
 #include "snapshot.h"
 
-/* Protocol application layer, V1.5.2.
+/* Protocol application layer, V1.5.4.
  *
  * The task model matters here (V1.5.0 §7.2): only the control task may change
  * motion, authority or the power request. The service is therefore split.
@@ -24,18 +24,21 @@
  *
  *   source        status/health/version   param get   param set      arm/motion   servo
  *   OWNER_PC      yes                     yes         runtime only   yes          yes
- *   OWNER_BLE     yes                     yes         no             yes          yes
+ *   OWNER_BLE     yes                     yes         runtime only   yes          yes
  *   OWNER_LOCAL   yes                     yes         maintenance    yes          yes
  *
- * V1.5.1: the PC link is a wired remote (it has the same ARM/MOTION/SERVO/STOP
- * rights as BLE, still gated by physical re-enable, command timeout and the
- * PC-link supervision). Safety/calibration parameter writes stay local-only.
+ * V1.5.1/V1.5.4: the PC link is a wired remote (same ARM/MOTION/SERVO/STOP
+ * rights as BLE, still gated by PE2 estop, PE3 re-enable policy, command
+ * timeout and PC-link supervision). Safety/calibration parameter writes stay
+ * local-only; runtime values may be tuned from PC. V1.5.4 deliberately keeps
+ * PC/BLE remote ownership although V3.2 §6.2 describes a single remote owner.
  * STOP/DISARM are accepted from every source and never wait behind the queue.
  */
 typedef struct {
     Params *params;
     Safety *safety;
     Snapshot *snapshot;
+    void (*read_snapshot)(Snapshot *out); /* atomic copy; NULL falls back to snapshot */
     uint8_t version_major;
     uint8_t version_minor;
     uint8_t version_patch;
@@ -45,7 +48,8 @@ typedef struct {
     uint32_t bad_length;
 } DebugService;
 
-void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *snapshot);
+void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *snapshot,
+                void (*read_snapshot)(Snapshot *out));
 
 /* True when the command may be answered directly from the snapshot. */
 bool debug_is_inline(uint8_t type);

@@ -142,8 +142,26 @@ bool param_store_load(Params *params)
         }
         scan = 0u;
     }
-    next_slot = found ? last : scan;
-    if (next_slot >= PARAM_STORE_SLOTS) next_slot = PARAM_STORE_SLOTS;  /* compact next boot */
+    /* V1.5.4: the selected record must actually become the live parameter
+     * block. V1.5.3 only set store_ok/next_slot and silently kept defaults. */
+    if (found) *params = best;
+    /* The first erased slot is the only safe append target. A dirty slot after
+     * the last valid record must not be overwritten in place. */
+    next_slot = scan;
+    if (found && next_slot >= PARAM_STORE_SLOTS) {
+        /* Sector full of valid records: compact at boot, before the scheduler
+         * and IWDG start, so saving is not permanently disabled. */
+        if (!flash_erase_sector()) {
+            store_ok = false;
+            return found;
+        }
+        next_slot = 0u;
+        if (!param_store_save(&best)) {
+            store_ok = false;
+            return found;
+        }
+    }
+    (void)last;
     store_ok = found;
     return found;
 }

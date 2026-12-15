@@ -69,7 +69,7 @@
 #define BOARD_MOTOR_BIN1_PIN 12u      /* PC12 */
 #define BOARD_MOTOR_BIN2_PIN 11u      /* PC11 */
 #define BOARD_MOTOR_STBY_PIN 10u      /* PC10 (PA1 is W25Q64, forbidden) */
-#define BOARD_MOTOR_PWM_PERIOD_TICKS 1000u  /* 20 kHz from 200 MHz / 1000 */
+#define BOARD_MOTOR_PWM_PERIOD_TICKS 1000u  /* TIM5: 240 MHz / (11+1) / (999+1) = 20 kHz */
 
 /* ---- L1: steering servo (LD-220MG) ------------------------------------ */
 #define BOARD_SERVO_TIM_CHANNEL 1u    /* PE9  TIM1_CH1 */
@@ -110,6 +110,11 @@
 #define BOARD_ENCODER_GEAR 90u        /* 1:90 gearbox */
 #define BOARD_ENCODER_COUNTS_PER_REV (BOARD_ENCODER_LINES * BOARD_ENCODER_GEAR * 4u) /* 4680 */
 #define BOARD_WHEEL_DIAMETER_MM 65u   /* planned TT wheel, NOT measured: rpm only */
+/* TIM3/TIM4 input filter. The encoder timers run at 240 MHz with
+ * CKD=DIV4 (tDTS=16.67 ns); filter code 15 (fDTS/32, N=8) gives ~4.27 us,
+ * matching the original ~4 us intent (the frozen code used filter 4, ~50 ns).
+ * Hardware bench confirmation of the filter and A/B edges is still required. */
+#define BOARD_ENCODER_INPUT_FILTER 15u
 
 /* ---- motor datasheet (松甲 V1.0) --------------------------------------- */
 #define BOARD_MOTOR_RATED_MV 6000
@@ -118,9 +123,12 @@
 #define BOARD_MOTOR_SUPPLY_MV 5000    /* TB6612 VM is the 5V rail in V3.0 */
 
 /* ---- stall guard (V3.0 §7.3, §9.1) ------------------------------------ */
-/* TB6612 has no current sense, so a stall is inferred from duty and time.
- * Full duty for longer than the window means the wheel is not following the
- * command: clamp the output and ask for a re-arm. */
+/* TB6612 has no current sense, so stall protection combines two things:
+ *   - high-duty time / rolling budget (protects the 5 V buck and TB6612), and
+ *   - per-wheel feedback stall: commanded output above a floor, after a
+ *     start/reversal grace period, with valid RPM stuck near zero.
+ * Defaults stay at the frozen thresholds; do not raise them to make a motor
+ * spin. Physical calibration is a bench item (V3.2 §9.1/§10.4). */
 #define BOARD_STALL_PWM_PERMILLE 700
 #define BOARD_STALL_MS 2000u
 #define BOARD_STALL_RECOVER_MS 500u
@@ -128,6 +136,12 @@
  * 10 s window, which is what actually protects the 4A 5V buck. */
 #define BOARD_STALL_WINDOW_MS 10000u
 #define BOARD_STALL_BUDGET_MS 5000u
+/* Feedback-stall floor and start/reversal grace (V1.5.4). A low-duty wheel is
+ * still monitored once it is actually driven; do not mistake a low PWM for a
+ * healthy wheel. */
+#define BOARD_STALL_FEEDBACK_MIN_PERMILLE 200u
+#define BOARD_STALL_FEEDBACK_GRACE_MS 200u
+#define BOARD_STALL_RPM_EPSILON 5
 
 /* ---- L0: board indicators --------------------------------------------- */
 #define BOARD_BUZZER_PIN 15u          /* PB15 */

@@ -1,4 +1,4 @@
-﻿"""chen_bot_v_1_0 protocol, V1.5.3.
+﻿"""chen_bot_v_1_0 protocol, V1.5.4.
 
 Framing (unchanged since V1.0, shared with the firmware and the Android app):
 
@@ -10,6 +10,15 @@ accepts both, because refusing an older frame is how a monitoring tool ends up
 unusable after a rollback. The layout must stay identical to
 `snapshot_encode_status()` in `Firmware/Service/snapshot.c` and to
 docs/PROTOCOL.md.
+
+V1.5.4 adds two read-only queries without changing the frame version, the
+STATUS layout or any earlier decoder:
+
+    0x0F MOTOR_DIAG -> 0x8F, 64-byte layout 1 (motor diagnostic snapshot)
+    0x12 BUILD_INFO -> 0x92, 16-byte layout 1 (full version / iteration string)
+
+Hosts must gate those queries on the VERSION feature bits 0x2000/0x4000, so a
+V1.5.3 (or older) firmware simply never receives them.
 """
 from dataclasses import dataclass
 import binascii
@@ -35,7 +44,11 @@ MOTION_REPLY = 0x88
 VERSION_REPLY = 0x8B
 HEALTH_REPLY = 0x8A
 FAULTS_REPLY = 0x8C
+MOTOR_DIAG_REPLY = 0x8F
+BUILD_INFO_REPLY = 0x92
 MSG_PARAM_SAVE = 0x0D   # V1.5.0: persist the parameter block
+MSG_MOTOR_DIAG = 0x0F   # V1.5.4: read-only motor diagnostic snapshot
+MSG_BUILD_INFO = 0x12   # V1.5.4: full version / iteration string
 ACK = 0x90
 NAK = 0x91
 
@@ -43,6 +56,18 @@ STATUS_LAYOUT = struct.Struct("<BBBBhhhhHhHHIIHHHBBhhHHHBB")
 STATUS_LAYOUT_V1 = struct.Struct("<BBBBhhhhHhHHIIHHHBB")
 STATUS_BYTES = STATUS_LAYOUT.size        # 48
 STATUS_BYTES_V1 = STATUS_LAYOUT_V1.size  # 36
+
+# 0x8F layout 1, 64 bytes. Offsets 42/44 (setpoint rpm) are signed i16: a
+# reverse speed-loop target is negative.
+MOTOR_DIAG_LAYOUT = struct.Struct("<BBBBhhhhHHbbBBhhhhiiHHHhhhhiiHHBB")
+MOTOR_DIAG_BYTES = MOTOR_DIAG_LAYOUT.size        # 64
+MOTOR_DIAG_LAYOUT_VERSION = 1
+
+# 0x92 layout 1, 16 bytes: u8 layout, u8 length, 12 ASCII bytes, u16 reserved.
+BUILD_INFO_LAYOUT = struct.Struct("<BB12sH")
+BUILD_INFO_BYTES = BUILD_INFO_LAYOUT.size        # 16
+BUILD_INFO_LAYOUT_VERSION = 1
+BUILD_INFO_VERSION_MAX = 12
 
 SOURCES = ("invalid", "measured", "command", "estimated", "simulated",
            "absent", "uncalibrated", "stale")
@@ -82,7 +107,35 @@ FEATURE_NAMES = {0x0001: "actuation", 0x0002: "encoder", 0x0004: "estop",
                  0x0008: "relay-fb", 0x0010: "param-nvm", 0x0020: "iwdg",
                  0x0040: "current", 0x0080: "servo-fb", 0x0100: "ble",
                  0x0200: "pc-uart", 0x0400: "lcd", 0x0800: "keys",
-                 0x1000: "imu"}
+                 0x1000: "imu", 0x2000: "motor-diag", 0x4000: "build-info"}
+
+# V1.5.4 optional query capabilities advertised in the VERSION feature u24.
+FEATURE_MOTOR_DIAG = 0x2000
+FEATURE_BUILD_INFO = 0x4000
+
+MOTOR_DIAG_LAST_DENY_NONE = 0xFF
+LINK_STAGES = ("ok", "degraded", "lost")
+GUARD_MODES = {0: "disabled", 2: "per-wheel+shared"}
+
+# 0x8F flags (offset 1).
+MOTOR_FLAG_MOTION_PERMITTED = 0x01
+MOTOR_FLAG_MOTOR_ENABLED = 0x02
+MOTOR_FLAG_K1_CMD = 0x04
+MOTOR_FLAG_K2_CMD = 0x08
+MOTOR_FLAG_SPEED_LOOP_ENABLED = 0x10
+MOTOR_FLAG_SPEED_LOOP_ENGAGED = 0x20
+MOTOR_FLAG_LEFT_RPM_VALID = 0x40
+MOTOR_FLAG_RIGHT_RPM_VALID = 0x80
+
+# 0x8F flags3 (offset 18).
+MOTOR_GUARD_TRIPPED = 0x01
+MOTOR_LEFT_STALL = 0x02
+MOTOR_RIGHT_STALL = 0x04
+MOTOR_LEFT_BUDGET = 0x08
+MOTOR_RIGHT_BUDGET = 0x10
+MOTOR_ENCODER_READY = 0x20
+MOTOR_LEFT_ENCODER_INVALID = 0x40
+MOTOR_RIGHT_ENCODER_INVALID = 0x80
 
 RESET_BITS = ((0x01, "power-on"), (0x02, "pin"), (0x04, "iwdg"), (0x08, "wwdg"),
               (0x10, "software"), (0x20, "brown-out"), (0x40, "panic"),
@@ -251,3 +304,119 @@ def decode_ack(frame) -> dict:
     return dict(ok=frame.kind == ACK, code=code,
                 reason=ACK_CODES.get(code, "code-%d" % code), detail=detail,
                 sequence=frame.sequence)
+
+
+def capabilities(features: int) -> dict:
+    """Named V1.5.4 query capabilities advertised by the VERSION feature u24.
+
+    A V1.5.3 (or older) firmware never reports 0x2000/0x4000, so both flags are
+    false and the host must not send MOTOR_DIAG/BUILD_INFO to it.
+    """
+    features = int(features or 0)
+    return dict(motor_diag=bool(features & FEATURE_MOTOR_DIAG),
+                build_info=bool(features & FEATURE_BUILD_INFO))
+
+
+def decode_motor_diag(frame) -> dict:
+    """0x8F: V1.5.4 read-only motor diagnostic snapshot (layout 1, 64 bytes).
+
+    Offsets follow docs/PROTOCOL.md and the V1.5.4 contract. Only the length and
+    the layout magic are rejected; enum fields fall back to a readable string so
+    a future extension within layout 1 cannot crash the monitor.
+    """
+    if frame.kind != MOTOR_DIAG_REPLY:
+        raise ValueError("invalid motor diag response")
+    length = len(frame.payload)
+    if length != MOTOR_DIAG_BYTES:
+        raise ValueError("invalid motor diag length %d" % length)
+    values = MOTOR_DIAG_LAYOUT.unpack(frame.payload)
+    (layout, flags, owner, last_deny, left_cmd, right_cmd, left_out, right_out,
+     left_pwm_ccr, right_pwm_ccr, left_dir, right_dir, flags3, link_stage,
+     left_rpm, right_rpm, left_enc_delta, right_enc_delta, left_enc_total,
+     right_enc_total, left_stall_ms, right_stall_ms, shared_budget_ms,
+     left_setpoint_rpm, right_setpoint_rpm, left_loop_out, right_loop_out,
+     left_loop_integral, right_loop_integral, loop_max_rpm, reserved0,
+     guard_mode, reserved1) = values
+    if layout != MOTOR_DIAG_LAYOUT_VERSION:
+        raise ValueError("invalid motor diag layout %d" % layout)
+
+    if last_deny == MOTOR_DIAG_LAST_DENY_NONE:
+        deny = None
+        deny_reason = "none"
+    else:
+        deny = last_deny
+        deny_reason = ACK_CODES.get(last_deny, "code-%d" % last_deny)
+    return dict(
+        layout=layout,
+        motion_permitted=bool(flags & MOTOR_FLAG_MOTION_PERMITTED),
+        motor_enabled=bool(flags & MOTOR_FLAG_MOTOR_ENABLED),
+        k1_cmd=bool(flags & MOTOR_FLAG_K1_CMD),
+        k2_cmd=bool(flags & MOTOR_FLAG_K2_CMD),
+        speed_loop_enabled=bool(flags & MOTOR_FLAG_SPEED_LOOP_ENABLED),
+        speed_loop_engaged=bool(flags & MOTOR_FLAG_SPEED_LOOP_ENGAGED),
+        left_rpm_valid=bool(flags & MOTOR_FLAG_LEFT_RPM_VALID),
+        right_rpm_valid=bool(flags & MOTOR_FLAG_RIGHT_RPM_VALID),
+        owner=OWNERS[owner] if owner < len(OWNERS) else str(owner),
+        last_deny=deny,
+        last_deny_reason=deny_reason,
+        left_cmd=left_cmd,
+        right_cmd=right_cmd,
+        left_out=left_out,
+        right_out=right_out,
+        left_pwm_ccr=left_pwm_ccr,
+        right_pwm_ccr=right_pwm_ccr,
+        left_dir=left_dir,
+        right_dir=right_dir,
+        guard_tripped=bool(flags3 & MOTOR_GUARD_TRIPPED),
+        left_stall=bool(flags3 & MOTOR_LEFT_STALL),
+        right_stall=bool(flags3 & MOTOR_RIGHT_STALL),
+        left_budget=bool(flags3 & MOTOR_LEFT_BUDGET),
+        right_budget=bool(flags3 & MOTOR_RIGHT_BUDGET),
+        encoder_ready=bool(flags3 & MOTOR_ENCODER_READY),
+        left_encoder_invalid=bool(flags3 & MOTOR_LEFT_ENCODER_INVALID),
+        right_encoder_invalid=bool(flags3 & MOTOR_RIGHT_ENCODER_INVALID),
+        link_stage=link_stage,
+        link_stage_name=(LINK_STAGES[link_stage] if link_stage < len(LINK_STAGES)
+                         else "stage-%d" % link_stage),
+        left_rpm=left_rpm,
+        right_rpm=right_rpm,
+        left_enc_delta=left_enc_delta,
+        right_enc_delta=right_enc_delta,
+        left_enc_total=left_enc_total,
+        right_enc_total=right_enc_total,
+        left_stall_ms=left_stall_ms,
+        right_stall_ms=right_stall_ms,
+        shared_budget_ms=shared_budget_ms,
+        left_setpoint_rpm=left_setpoint_rpm,
+        right_setpoint_rpm=right_setpoint_rpm,
+        left_loop_out=left_loop_out,
+        right_loop_out=right_loop_out,
+        left_loop_integral=left_loop_integral,
+        right_loop_integral=right_loop_integral,
+        loop_max_rpm=loop_max_rpm,
+        reserved=(reserved0, reserved1),
+        guard_mode=guard_mode,
+        guard_mode_name=GUARD_MODES.get(guard_mode, "mode-%d" % guard_mode),
+    )
+
+
+def decode_build_info(frame) -> dict:
+    """0x92: V1.5.4 full version / iteration string (layout 1, 16 bytes)."""
+    if frame.kind != BUILD_INFO_REPLY:
+        raise ValueError("invalid build info response")
+    length = len(frame.payload)
+    if length != BUILD_INFO_BYTES:
+        raise ValueError("invalid build info length %d" % length)
+    layout, text_length, raw, reserved = BUILD_INFO_LAYOUT.unpack(frame.payload)
+    if layout != BUILD_INFO_LAYOUT_VERSION:
+        raise ValueError("invalid build info layout %d" % layout)
+    if text_length > BUILD_INFO_VERSION_MAX:
+        raise ValueError("invalid build info version length %d" % text_length)
+    try:
+        # The declared length owns the string; the rest of the 12-byte field is
+        # NUL padding and deliberately ignored on read.
+        version = raw[:text_length].decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise ValueError("invalid build info version text") from exc
+    return dict(layout=layout, length=text_length,
+                version=version.rstrip("\x00"), reserved=reserved)

@@ -4,19 +4,23 @@
 #include <stdint.h>
 #include "faults.h"
 
-/* Control authority and safety state machine, V1.5.2.
+/* Control authority and safety state machine, V1.5.4.
  *
  * V1.5.1 grants the wired PC link (USART1) the same remote authority as BLE:
  * it may arm, disarm, and drive motion/servo under the same timeout and
  * link-supervision rules. Each owner supervises its own link.
  *
- * V1.5.2 bench-relaxed policy:
- *   - the e-stop contact (PE2) is reported in STATUS/HMI for diagnostics but is
- *     NOT an arming interlock: opening it does not latch ESTOP or cut power
- *   - the physical re-enable button (PE3) still clears a latched hard fault,
- *     but arming from STANDBY no longer requires a fresh PE3 confirmation
- *   - the 200 ms motion dead-man runs only while a non-zero motion command
- *     is active; (0,0) clears it and an armed idle session does not time out
+ * V1.5.4 restores the V3.2 safety-chain policy while keeping the successful
+ * servo/PC/BLE paths:
+ *   - PE2 (NC2) is an interlock again in RUN/BENCH: opening it latches ESTOP,
+ *     drops motion authority and power, and requires a fresh PE3 release.
+ *   - PE3 is required after boot/reset, a latched hard fault, a long link loss
+ *     or a link recovery, and after an emergency-stop release. A normal STOP
+ *     or a soft fault (timeout/stall/encoder) can be followed by ARM without
+ *     another PE3 press, matching V3.2's four-case re-enable discipline.
+ *   - the 200 ms motion dead-man still runs only while a non-zero motion
+ *     command is active; (0,0) clears it and an armed idle session does not
+ *     time out (documented V1.5.3 behaviour retained).
  *
  *   BOOT -> SELF_TEST -> STANDBY <-> {LOCAL_ACTIVE, REMOTE_ACTIVE}
  *                            \-> FAULT (latched hard fault)
@@ -48,6 +52,7 @@ typedef struct {
     bool pc_link;            /* wired PC link considered healthy */
     bool power_ok;           /* battery inside the configured window */
     bool voltage_valid;      /* the bus measurement is believable */
+    uint32_t motion_timeout_ms; /* 0 = use compiled CHEN_MOTION_TIMEOUT_MS */
     uint32_t reported_faults;
 } SafetyInputs;
 
@@ -68,8 +73,8 @@ typedef struct {
     bool servo_valid;
     bool motion_permitted;
     bool motion_timeout_armed; /* a non-zero MOTION is being commanded */
-    bool reenable_ok;        /* a physical re-enable was pressed (diagnostic) */
-    bool reenable_required;  /* a hard fault awaits PE3 clearing (diagnostic) */
+    bool reenable_ok;        /* a physical re-enable was pressed and not consumed */
+    bool reenable_required;  /* a fresh PE3 confirmation is required before ARM */
     bool link_watch;         /* a remote session is being supervised */
     Owner link_owner;        /* which remote link is supervised */
     bool want_power;         /* relay request derived from the state */
@@ -81,8 +86,9 @@ void safety_begin(Safety *s);
 /* Faults found before the first tick (watchdog reset, bad parameter block). */
 void safety_note_boot_faults(Safety *s, uint32_t faults);
 void safety_self_test(Safety *s, bool passed);
-/* Physical re-enable (PE3). Clears latched hard faults and returns to STANDBY.
- * V1.5.2 callers pass estop_ok=true: the e-stop contact is display-only. */
+/* Physical re-enable (PE3). Only accepted while not active; clears latched
+ * hard faults, clears motion/servo commands and returns to STANDBY. Callers
+ * pass the real PE2 state (!estop). */
 bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now);
 void safety_step(Safety *s, SafetyInputs in, uint32_t now);
 void safety_stop(Safety *s);
@@ -93,7 +99,8 @@ void safety_soft_fault(Safety *s, uint32_t faults);
 bool safety_clear(Safety *s, SafetyInputs in, bool local_ack, uint32_t now);
 
 /* Request control. `local_ack` is the physical confirmation (centre key) for a
- * local owner; V1.5.2 remote owners do not need a PE3 confirmation. */
+ * local owner. RUN/BENCH require PE2 healthy, a valid bus voltage and no
+ * outstanding PE3 re-enable request. */
 bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_t now);
 void safety_disarm(Safety *s);
 

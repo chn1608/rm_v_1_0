@@ -72,16 +72,26 @@ int main(void)
     HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
 
     /* 3. Buses and analog front end. A missing LCD or link is degraded, not
-     *    fatal: the robot can still run and report over whichever link works. */
+     *    fatal: the robot can still run and report over whichever link works.
+     *    SIM is compile-isolated from every real output peripheral: it starts
+     *    no motor/servo timers and never configures PE9/PA0/PA2/relays. */
     const bool links = board_links_init();
+#if CHEN_PROFILE == CHEN_SIM
+    const bool pwm_ok = true;       /* no real PWM init in SIM */
+    const bool analog_ok = false;
+    const bool encoder_ok = false;
+    const bool imu_ok = false;
+    const bool lcd_ok = false;
+    (void)pwm_ok;
+#else
     const bool pwm_ok = board_pwm_init();
     const bool analog_ok = board_analog_init();
     const bool encoder_ok = board_encoder_init();
     const bool imu_ok = board_imu_init();
     if (!pwm_ok) board_panic(PANIC_INIT);
-
     const bool lcd_ok = smoke_panel_init();
     if (lcd_ok) smoke_panel_set_backlight(true);
+#endif
 
     /* 4. Device table for this profile. */
     Devices devices;

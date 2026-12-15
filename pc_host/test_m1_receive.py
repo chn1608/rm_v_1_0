@@ -1,4 +1,4 @@
-"""V1.5.3M1 receive-worker and ordering regression tests (no serial hardware).
+"""V1.5.4 receive-worker and ordering regression tests (no serial hardware).
 
 These tests exercise the real DataWorker against a fake byte stream.  The
 scenario is a virtual MCU; no COM port or actuator is touched.
@@ -12,10 +12,13 @@ from unittest import mock
 from protocol import (Decoder, Frame, STATUS, STATUS_REPLY, MSG_VERSION,
                       MSG_HEALTH, MSG_ARM, MSG_STOP, MSG_MOTION, MSG_SERVO,
                       VERSION_REPLY, HEALTH_REPLY, ACK, NAK, STATUS_LAYOUT,
-                      ABSENT_MV, STATES, OWNERS, FLAG_MOTION, FLAG_BATTERY,
-                      FLAG_POWER, FLAG_PC, FLAG_BLE, FLAG2_ESTOP,
-                      FLAG2_LINK_DEGRADED, FLAG2_LINK_LOST, FLAG2_ENCODER)
+                      STATUS_LAYOUT_V1, MOTOR_DIAG_REPLY, BUILD_INFO_REPLY,
+                      MSG_MOTOR_DIAG, MSG_BUILD_INFO, capabilities, ABSENT_MV,
+                      STATES, OWNERS, FLAG_MOTION, FLAG_BATTERY, FLAG_POWER,
+                      FLAG_PC, FLAG_BLE, FLAG2_ESTOP, FLAG2_LINK_DEGRADED,
+                      FLAG2_LINK_LOST, FLAG2_ENCODER)
 import gui
+from test_protocol import build_info_payload, motor_diag_payload
 
 
 FAST = dict(
@@ -31,7 +34,7 @@ FAST = dict(
 
 def status_frame(seq=0, good=1, state="remote", owner="pc", servo_us=1760,
                  servo_decideg=2340, faults=0, estop=False, ble_link=False,
-                 link_degraded=False, link_lost=False):
+                 link_degraded=False, link_lost=False, left_cmd=0, right_cmd=0):
     active = state == "remote" and owner == "pc"
     flags = FLAG_BATTERY | FLAG_PC
     if state == "remote":
@@ -48,7 +51,8 @@ def status_frame(seq=0, good=1, state="remote", owner="pc", servo_us=1760,
     if link_lost:
         flags2 |= FLAG2_LINK_LOST
     values = dict(layout=2, state=STATES.index(state), owner=OWNERS.index(owner),
-                  flags=flags, left_cmd=0, right_cmd=0, left_out=0, right_out=0,
+                  flags=flags, left_cmd=left_cmd, right_cmd=right_cmd,
+                  left_out=0, right_out=0,
                   servo_us=servo_us, servo_decideg=servo_decideg,
                   battery_mv=14800, current_ma=0, faults=faults, uptime_s=1,
                   good=good, bad=0, loop_us=120,
@@ -58,10 +62,29 @@ def status_frame(seq=0, good=1, state="remote", owner="pc", servo_us=1760,
     return Frame(STATUS_REPLY, seq, STATUS_LAYOUT.pack(*values.values()))
 
 
-def version_frame(seq=0):
-    payload = bytes([1, 5, 3, 3, 0x10]) + (2).to_bytes(4, "little") + \
-              (0x1F37).to_bytes(3, "little")
+def status_frame_v1(seq=0, good=1, state="remote", owner="pc"):
+    """36-byte layout-1 STATUS (pre-V1.5.0 firmware) for compatibility tests."""
+    flags = FLAG_MOTION | FLAG_BATTERY | FLAG_POWER | FLAG_PC
+    payload = STATUS_LAYOUT_V1.pack(
+        1, STATES.index(state), OWNERS.index(owner), flags,
+        120, -80, 100, -60, 1760, 2340, 14800, 0, 0, 5,
+        good, 0, 900, 1, 5)
+    return Frame(STATUS_REPLY, seq, payload)
+
+
+def version_frame(seq=0, version=(1, 5, 3), features=0x1F37):
+    major, minor, patch = version
+    payload = bytes([major, minor, patch, 3, 0x10]) + (2).to_bytes(4, "little") + \
+              features.to_bytes(3, "little")
     return Frame(VERSION_REPLY, seq, payload)
+
+
+def motor_diag_frame(seq=0, **overrides):
+    return Frame(MOTOR_DIAG_REPLY, seq, motor_diag_payload(**overrides))
+
+
+def build_info_frame(seq=0, version="1.5.4"):
+    return Frame(BUILD_INFO_REPLY, seq, build_info_payload(version))
 
 
 def health_frame(pins=0x02):
@@ -229,6 +252,119 @@ class ReceiveTests(unittest.TestCase):
             self.assertTrue(any(kind == "status_event" and payload.get("kind") == "ble"
                                 for kind, payload in events))
             self.assertEqual(link.frames()[0].kind, MSG_VERSION)
+
+    def test_v154_frames_and_features_are_decoded(self):
+        with mock.patch.multiple(gui, **FAST):
+            link = FakeLink()
+            for frame in (
+                version_frame(version=(1, 5, 4), features=0x7F37),
+                motor_diag_frame(seq=1234, left_cmd=120, right_cmd=-80,
+                                 left_rpm=-90, right_rpm=118,
+                                 left_setpoint_rpm=-150, right_setpoint_rpm=-200,
+                                 last_deny=5, flags3=0x77),
+                build_info_frame(seq=5678, version="1.5.4.1"),
+                status_frame(seq=0, good=31),
+            ):
+                link.feed(frame)
+            worker, out, latest = start_worker(link)
+            self.assertTrue(wait_until(
+                lambda: latest.snapshot()[0] is not None
+                and latest.snapshot()[0]["good_frames"] == 31))
+            stop_worker(worker)
+            events = drain(out)
+            kinds = [kind for kind, _payload in events]
+            self.assertNotIn("error", kinds)
+            self.assertIn("motor_diag", kinds)
+            self.assertIn("build_info", kinds)
+
+            version = next(payload for kind, payload in events if kind == "version")
+            self.assertEqual(version["version"], "1.5.4")
+            self.assertEqual(version["features"], 0x7F37)
+            self.assertIn("motor-diag", version["feature_names"])
+            self.assertIn("build-info", version["feature_names"])
+            self.assertTrue(capabilities(version["features"])["motor_diag"])
+            self.assertTrue(capabilities(version["features"])["build_info"])
+
+            diag = next(payload for kind, payload in events if kind == "motor_diag")
+            self.assertEqual((diag["left_cmd"], diag["right_cmd"]), (120, -80))
+            self.assertEqual((diag["left_rpm"], diag["right_rpm"]), (-90, 118))
+            self.assertEqual((diag["left_setpoint_rpm"], diag["right_setpoint_rpm"]),
+                             (-150, -200))
+            self.assertEqual(diag["last_deny"], 5)
+            self.assertEqual(diag["last_deny_reason"], "not-armed")
+            self.assertEqual(diag["guard_mode_name"], "per-wheel+shared")
+
+            build = next(payload for kind, payload in events if kind == "build_info")
+            self.assertEqual(build["version"], "1.5.4.1")
+            # The worker only answers; the UI owns the feature-gated queries.
+            sent = {frame.kind for frame in link.frames()}
+            self.assertNotIn(MSG_MOTOR_DIAG, sent)
+            self.assertNotIn(MSG_BUILD_INFO, sent)
+
+    def test_v153_features_do_not_advertise_v154_queries(self):
+        with mock.patch.multiple(gui, **FAST):
+            link = FakeLink()
+            link.feed(version_frame())          # 1.5.3, features 0x1F37
+            link.feed(status_frame(seq=0, good=41))
+            worker, out, latest = start_worker(link)
+            self.assertTrue(wait_until(
+                lambda: latest.snapshot()[0] is not None
+                and latest.snapshot()[0]["good_frames"] == 41))
+            stop_worker(worker)
+            events = drain(out)
+            version = next(payload for kind, payload in events if kind == "version")
+            self.assertEqual(version["version"], "1.5.3")
+            self.assertEqual(version["features"], 0x1F37)
+            self.assertNotIn("motor-diag", version["feature_names"])
+            self.assertNotIn("build-info", version["feature_names"])
+            self.assertEqual(capabilities(version["features"]),
+                             {"motor_diag": False, "build_info": False})
+            sent = {frame.kind for frame in link.frames()}
+            self.assertNotIn(MSG_MOTOR_DIAG, sent)
+            self.assertNotIn(MSG_BUILD_INFO, sent)
+            self.assertNotIn("error", [kind for kind, _payload in events])
+
+    def test_bad_motor_diag_and_build_info_do_not_kill_worker(self):
+        with mock.patch.multiple(gui, **FAST):
+            link = FakeLink()
+            # Valid framing, wrong payload lengths / wrong layout magic.
+            link.feed(Frame(MOTOR_DIAG_REPLY, 0, bytes(63)))
+            link.feed(Frame(BUILD_INFO_REPLY, 0, bytes(15)))
+            link.feed(Frame(MOTOR_DIAG_REPLY, 0, motor_diag_payload(layout=2)))
+            link.feed(Frame(BUILD_INFO_REPLY, 0, build_info_payload(layout=2)))
+            link.feed(status_frame(seq=0, good=51))
+            worker, out, latest = start_worker(link)
+            self.assertTrue(wait_until(
+                lambda: latest.snapshot()[0] is not None
+                and latest.snapshot()[0]["good_frames"] == 51))
+            self.assertTrue(worker.is_alive())
+            stop_worker(worker)
+            events = drain(out)
+            warnings = [str(payload) for kind, payload in events if kind == "warn"]
+            self.assertTrue(any("MOTOR_DIAG 帧解码失败" in w for w in warnings), warnings)
+            self.assertTrue(any("BUILD_INFO 帧解码失败" in w for w in warnings), warnings)
+            self.assertNotIn("error", [kind for kind, _payload in events])
+            self.assertFalse(any(kind in ("motor_diag", "build_info")
+                                 for kind, _payload in events))
+
+    def test_legacy_36b_status_still_received(self):
+        with mock.patch.multiple(gui, **FAST):
+            link = FakeLink()
+            link.feed(status_frame_v1(seq=0, good=61))
+            worker, out, latest = start_worker(link)
+            self.assertTrue(wait_until(
+                lambda: latest.snapshot()[0] is not None
+                and latest.snapshot()[0]["good_frames"] == 61))
+            stop_worker(worker)
+            row = latest.snapshot()[0]
+            self.assertEqual(row["layout"], 1)
+            self.assertEqual(row["good_frames"], 61)
+            self.assertEqual(row["state"], "remote")
+            self.assertEqual(row["servo_mdeg"], 23400)
+            self.assertEqual(row["bus_mv"], 14800)
+            self.assertIsNone(row["rpm_left"])
+            self.assertIsNone(row["rpm_right"])
+            self.assertNotIn("error", [kind for kind, _payload in drain(out)])
 
     def test_fragmented_frames_are_reassembled(self):
         with mock.patch.multiple(gui, **FAST):

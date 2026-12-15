@@ -1,8 +1,8 @@
 ﻿# Build the Android maintenance APK without Gradle.
 #
-# V1.5.3M1a: BLE link keepalive/owner hints + compatible top-inset UI fix.
-# The verified V1.5.3 APK (versionCode 10) is kept untouched as
-# chen_bot_v1.5.3.apk; this script builds chen_bot_v1.5.3m1a.apk (code 12).
+# V1.5.4: read-only MOTOR_DIAG/BUILD_INFO telemetry on top of the M1a BLE/UI
+# fixes.  The verified V1.5.3 APK (code 10) and M1a APK (code 12) are kept
+# untouched; this script builds chen_bot_v1.5.4.apk (code 13 / 1.5.4).
 #
 # Uses only the Android SDK command line tools:
 #   aapt2 link -> javac -> d8 -> zip merge -> zipalign -> apksigner
@@ -10,15 +10,21 @@
 
 param(
     [string]$Sdk = "C:\Android\sdk",
-    [string]$Out = "chen_bot_v1.5.3m1a.apk",
-    [int]$VersionCode = 12,
-    [string]$VersionName = "1.5.3M1a"
+    [string]$Out = "chen_bot_v1.5.4.apk",
+    [int]$VersionCode = 13,
+    [string]$VersionName = "1.5.4"
 )
 
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $build = Join-Path $root "build"
 New-Item -ItemType Directory -Force -Path $build | Out-Null
+
+# Start from clean class/dex intermediates so stale inner classes cannot leak
+# into the new dex; the APKs in the parent directory are never touched.
+foreach ($intermediate in @((Join-Path $build "classes"), (Join-Path $build "dex"))) {
+    if (Test-Path $intermediate) { Remove-Item -Recurse -Force $intermediate }
+}
 
 function Find-Tool([string]$name, [string]$pattern) {
     $hit = Get-ChildItem -Path $Sdk -Recurse -Filter $name -ErrorAction SilentlyContinue |

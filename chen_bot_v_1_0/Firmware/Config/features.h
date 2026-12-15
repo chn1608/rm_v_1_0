@@ -8,7 +8,7 @@
  * - which made safety_arm() refuse every request even in the RUN build. */
 #include "profile.h"
 
-/* Hardware feature switches, V1.5.2.
+/* Hardware feature switches, V1.5.4.
  *
  * V1.5.0 unlocks every function whose hardware is confirmed in the V3.0 final
  * hardware plan. A feature is now about *capability*, not about permission:
@@ -68,12 +68,12 @@
 #ifndef CHEN_FEATURE_ENCODER
 #define CHEN_FEATURE_ENCODER 1
 #endif
-/* LA38 2NC second contact on PE2, closed = healthy. V1.5.2 reports it for
- * display only; it is not an arming interlock. */
+/* LA38 2NC second contact on PE2, closed = healthy. V1.5.4 makes it an
+ * interlock in RUN/BENCH again (V3.2 §6.6); SIM does not monitor it. */
 #ifndef CHEN_FEATURE_ESTOP_INPUT
 #define CHEN_FEATURE_ESTOP_INPUT 1
 #endif
-/* Parameter block persisted in flash sector 1, CRC protected. */
+/* Parameter block persisted in flash sector 7 (0x080E0000), CRC protected. */
 #ifndef CHEN_FEATURE_PARAM_NVM
 #define CHEN_FEATURE_PARAM_NVM 1
 #endif
@@ -102,6 +102,8 @@
 #define CHEN_FEATURE_BIT_LCD 0x000400u
 #define CHEN_FEATURE_BIT_KEY 0x000800u
 #define CHEN_FEATURE_BIT_IMU 0x001000u
+#define CHEN_FEATURE_BIT_MOTOR_DIAG 0x002000u
+#define CHEN_FEATURE_BIT_BUILD_INFO 0x004000u
 
 #define CHEN_FEATURE_BITS \
     ((CHEN_FEATURE_ACTUATION ? CHEN_FEATURE_BIT_ACTUATION : 0u) | \
@@ -116,7 +118,8 @@
      (CHEN_FEATURE_PC_UART ? CHEN_FEATURE_BIT_PC_UART : 0u) | \
      (CHEN_FEATURE_LCD ? CHEN_FEATURE_BIT_LCD : 0u) | \
      (CHEN_FEATURE_LCD_KEY ? CHEN_FEATURE_BIT_KEY : 0u) | \
-     (CHEN_FEATURE_IMU ? CHEN_FEATURE_BIT_IMU : 0u))
+     (CHEN_FEATURE_IMU ? CHEN_FEATURE_BIT_IMU : 0u) | \
+     CHEN_FEATURE_BIT_MOTOR_DIAG | CHEN_FEATURE_BIT_BUILD_INFO)
 
 /* Real actuation is compiled in only when the output stage is present and the
  * build is not the simulated one. SIM must never drive a pin. */

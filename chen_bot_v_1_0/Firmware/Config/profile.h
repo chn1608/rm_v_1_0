@@ -6,9 +6,9 @@
  *
  *   SIM   host or MCU with mock devices, never drives real outputs
  *   BENCH single-module bench bring-up
- *   RUN   delivery build: voltage window applies. V1.5.2 makes the e-stop
- *         display-only and no longer requires PE3 to arm; latched hard faults
- *         still need PE3 to clear.
+ *   RUN   delivery build: PE2 e-stop interlock + voltage window + PE3
+ *         re-enable policy (V1.5.4 / V3.2). V1.5.3 was the measured servo
+ *         pass with the interlocks relaxed; it is frozen and not V1.5.4.
  *
  * The 200 ms motion dead-man runs only while a non-zero motion command is
  * active; a (0,0) command clears it. An armed idle session can wait.

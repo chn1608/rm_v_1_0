@@ -8,10 +8,9 @@
 static DeviceResult real_motor(void *context, int16_t left, int16_t right)
 {
     (void)context;
-#if CHEN_FEATURE_ACTUATION
+#if CHEN_REAL_OUTPUTS
     if (left < -1000 || left > 1000 || right < -1000 || right > 1000) return DEV_INVALID;
-    board_motor_set(left, right);
-    return DEV_OK;
+    return board_motor_set(left, right) ? DEV_OK : DEV_IO;
 #else
     (void)left;
     (void)right;
@@ -22,7 +21,7 @@ static DeviceResult real_motor(void *context, int16_t left, int16_t right)
 static DeviceResult real_servo(void *context, uint16_t pulse_us)
 {
     (void)context;
-#if CHEN_FEATURE_ACTUATION
+#if CHEN_REAL_OUTPUTS
     if (pulse_us < 400u || pulse_us > 2600u) return DEV_INVALID;
     board_servo_set(pulse_us);
     return DEV_OK;

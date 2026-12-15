@@ -20,12 +20,14 @@ void debug_nak(Frame *reply, uint16_t sequence, uint8_t reason)
     ack(reply, sequence, reason, 0u);
 }
 
-void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *snapshot)
+void debug_init(DebugService *svc, Params *params, Safety *safety, Snapshot *snapshot,
+                void (*read_snapshot)(Snapshot *out))
 {
     memset(svc, 0, sizeof(*svc));
     svc->params = params;
     svc->safety = safety;
     svc->snapshot = snapshot;
+    svc->read_snapshot = read_snapshot;
     svc->version_major = CHEN_FW_VERSION_MAJOR;
     svc->version_minor = CHEN_FW_VERSION_MINOR;
     svc->version_patch = CHEN_FW_VERSION_PATCH;
@@ -48,6 +50,8 @@ bool debug_is_inline(uint8_t type)
     case MSG_FAULTS:
     case MSG_PARAM_GET:
     case MSG_IMU:
+    case MSG_MOTOR_DIAG:
+    case MSG_BUILD_INFO:
         return true;
     default:
         return false;
@@ -62,7 +66,31 @@ static void handle_status(DebugService *svc, const Frame *req, Frame *reply)
     reply->type = MSG_STATUS_REPLY;
     reply->sequence = req->sequence;
     reply->length = (uint8_t)SNAPSHOT_STATUS_BYTES;
-    snapshot_encode_status(svc->snapshot, reply->payload);
+    Snapshot copy;
+    if (svc->read_snapshot != NULL) svc->read_snapshot(&copy);
+    else copy = *svc->snapshot;
+    snapshot_encode_status(&copy, reply->payload);
+}
+
+static void handle_motor_diag(DebugService *svc, const Frame *req, Frame *reply)
+{
+    memset(reply, 0, sizeof(*reply));
+    reply->type = MSG_MOTOR_DIAG_REPLY;
+    reply->sequence = req->sequence;
+    reply->length = (uint8_t)SNAPSHOT_MOTOR_DIAG_BYTES;
+    Snapshot copy;
+    if (svc->read_snapshot != NULL) svc->read_snapshot(&copy);
+    else copy = *svc->snapshot;
+    snapshot_encode_motor_diag(&copy, reply->payload);
+}
+
+static void handle_build_info(const Frame *req, Frame *reply)
+{
+    memset(reply, 0, sizeof(*reply));
+    reply->type = MSG_BUILD_INFO_REPLY;
+    reply->sequence = req->sequence;
+    reply->length = (uint8_t)SNAPSHOT_BUILD_INFO_BYTES;
+    snapshot_encode_build_info(reply->payload);
 }
 
 static void handle_health(DebugService *svc, const Frame *req, Frame *reply)
@@ -165,6 +193,14 @@ void debug_inline(DebugService *svc, Owner source, const Frame *req, Frame *repl
     case MSG_FAULTS: handle_faults(svc, req, reply); break;
     case MSG_PARAM_GET: handle_param_get(svc, req, reply); break;
     case MSG_IMU: handle_imu(svc, req, reply); break;
+    case MSG_MOTOR_DIAG:
+        if (req->length != 0u) { debug_nak(reply, req->sequence, ACK_LENGTH); break; }
+        handle_motor_diag(svc, req, reply);
+        break;
+    case MSG_BUILD_INFO:
+        if (req->length != 0u) { debug_nak(reply, req->sequence, ACK_LENGTH); break; }
+        handle_build_info(req, reply);
+        break;
     default:
         debug_nak(reply, req->sequence, ACK_UNKNOWN);
         break;
@@ -251,16 +287,21 @@ static void handle_arm(DebugService *svc, Owner source, const Frame *req,
     if (!may_control(source)) { debug_nak(reply, req->sequence, ACK_DENIED); return; }
     int32_t require_local = 1;
     (void)params_get(svc->params, PARAM_ARM_REQUIRE_LOCAL, &require_local);
-    /* LOCAL means a human is pressing the centre key. V1.5.2: a remote owner
-     * no longer needs the physical re-enable to arm; safety_arm() enforces the
-     * remaining interlocks, voltage window and owner link. */
+    /* LOCAL means a human is pressing the centre key. V1.5.4 keeps PC and BLE
+     * as remote owners (documented divergence from V3.2 §6.2) and requires the
+     * physical PE3 confirmation separately in safety_arm() for boot/fault/link
+     * recovery. PARAM_ARM_REQUIRE_LOCAL is retained as a legacy record and
+     * does not turn a remote arm into a local arm. */
     const bool local_ack = source == OWNER_LOCAL || require_local == 0;
     if (!safety_arm(svc->safety, *in, source, local_ack, now)) {
-        /* V1.5.2: PE3 is only needed to clear a latched hard fault. A failed
-         * ARM from STANDBY (bad link, voltage window, permission) is not a
-         * re-enable error; report the state instead. */
+        /* V1.5.4: PE3 is required after boot/reset, hard faults, long link
+         * loss/recovery and estop release. A failed ARM from STANDBY for a
+         * bad link/voltage/permission still reports the state. */
         uint8_t reason = (uint8_t)ACK_DENIED;
-        if (svc->safety->state == FAULT || svc->safety->state == ESTOP) {
+        if (svc->safety->state == FAULT || svc->safety->state == ESTOP ||
+            svc->safety->reenable_required) {
+            reason = (uint8_t)ACK_REENABLE;
+        } else if (in->estop_monitored && in->estop) {
             reason = (uint8_t)ACK_REENABLE;
         } else if (svc->safety->state != STANDBY) {
             reason = (uint8_t)ACK_STATE;
