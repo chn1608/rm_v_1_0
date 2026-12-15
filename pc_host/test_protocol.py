@@ -1,4 +1,5 @@
-﻿"""Golden-vector tests for the V1.0 framing and the V1.5.0 status layout.
+﻿"""Golden-vector tests for the V1.0 framing, V1.5.0 status layout and V1.5.4
+motor-diagnostic / build-info replies.
 
 These run without hardware and without any serial dependency, so they are the
 shared regression gate for STM32, Android and the PC tool.
@@ -8,7 +9,12 @@ import unittest
 
 from protocol import (Decoder, Frame, STATUS, STATUS_REPLY, STATUS_BYTES,
                       STATUS_BYTES_V1, STATUS_LAYOUT, ABSENT_MV, decode_status,
-                      decode_version, decode_ack, NAK)
+                      decode_version, decode_ack, decode_motor_diag,
+                      decode_build_info, capabilities, NAK, ACK,
+                      MSG_MOTOR_DIAG, MSG_BUILD_INFO, MOTOR_DIAG_REPLY,
+                      BUILD_INFO_REPLY, MOTOR_DIAG_BYTES, BUILD_INFO_BYTES,
+                      MOTOR_DIAG_LAYOUT, BUILD_INFO_LAYOUT, FEATURE_MOTOR_DIAG,
+                      FEATURE_BUILD_INFO)
 
 
 def crc16(data: bytes) -> int:
@@ -37,6 +43,20 @@ class FrameTests(unittest.TestCase):
         # V1.5.0 command: persist the parameter block, no payload.
         self.assertEqual(Frame(0x0D, 1).encode().hex(), "a55a100d000100e11f")
 
+    def test_motor_diag_request_vector(self):
+        # V1.5.4 read-only query, no payload; also in shared vectors.txt.
+        self.assertEqual(Frame(MSG_MOTOR_DIAG, 0x1234).encode().hex(),
+                         "a55a100f0034129a3a")
+        body = bytes([0x10, MSG_MOTOR_DIAG, 0x00, 0x34, 0x12])
+        self.assertEqual(crc16(body), 0x3A9A)
+
+    def test_build_info_request_vector(self):
+        # V1.5.4 read-only query, no payload; also in shared vectors.txt.
+        self.assertEqual(Frame(MSG_BUILD_INFO, 0x5678).encode().hex(),
+                         "a55a10120078565a58")
+        body = bytes([0x10, MSG_BUILD_INFO, 0x00, 0x78, 0x56])
+        self.assertEqual(crc16(body), 0x585A)
+
     def test_crc_matches_reference(self):
         body = bytes([0x10, STATUS, 0x00, 0x00, 0x00])
         self.assertEqual(crc16(body), 0xF83E)
@@ -64,6 +84,66 @@ def status_payload(**overrides):
                   stall_ms=0, flags2=0x02, health=0x1F)
     values.update(overrides)
     return STATUS_LAYOUT.pack(*values.values())
+
+
+def motor_diag_payload(**overrides):
+    """Build a 0x8F layout-1 payload from the documented byte offsets.
+
+    Written offset-by-offset (not with protocol.MOTOR_DIAG_LAYOUT) so the test
+    independently pins the contract layout, including signed setpoint rpm at
+    offsets 42/44 (reverse speed-loop targets are negative).
+    """
+    values = dict(
+        layout=1, flags=0xC3, owner=3, last_deny=0xFF,
+        left_cmd=120, right_cmd=-80, left_out=100, right_out=-60,
+        left_pwm_ccr=500, right_pwm_ccr=420, left_dir=1, right_dir=-1,
+        flags3=0x2A, link_stage=0,
+        left_rpm=120, right_rpm=118,
+        left_enc_delta=12, right_enc_delta=-9,
+        left_enc_total=1000, right_enc_total=-1000,
+        left_stall_ms=0, right_stall_ms=35, shared_budget_ms=70,
+        left_setpoint_rpm=150, right_setpoint_rpm=-200,
+        left_loop_out=40, right_loop_out=-30,
+        left_loop_integral=-120, right_loop_integral=240,
+        loop_max_rpm=300, reserved0=0, guard_mode=2, reserved1=0,
+    )
+    values.update(overrides)
+    raw = bytearray(MOTOR_DIAG_BYTES)
+    struct.pack_into("<BBBB", raw, 0, values["layout"], values["flags"],
+                     values["owner"], values["last_deny"])
+    struct.pack_into("<hhhh", raw, 4, values["left_cmd"], values["right_cmd"],
+                     values["left_out"], values["right_out"])
+    struct.pack_into("<HH", raw, 12, values["left_pwm_ccr"],
+                     values["right_pwm_ccr"])
+    struct.pack_into("<bb", raw, 16, values["left_dir"], values["right_dir"])
+    struct.pack_into("<BB", raw, 18, values["flags3"], values["link_stage"])
+    struct.pack_into("<hhhh", raw, 20, values["left_rpm"], values["right_rpm"],
+                     values["left_enc_delta"], values["right_enc_delta"])
+    struct.pack_into("<ii", raw, 28, values["left_enc_total"],
+                     values["right_enc_total"])
+    struct.pack_into("<HHH", raw, 36, values["left_stall_ms"],
+                     values["right_stall_ms"], values["shared_budget_ms"])
+    struct.pack_into("<hh", raw, 42, values["left_setpoint_rpm"],
+                     values["right_setpoint_rpm"])
+    struct.pack_into("<hh", raw, 46, values["left_loop_out"],
+                     values["right_loop_out"])
+    struct.pack_into("<ii", raw, 50, values["left_loop_integral"],
+                     values["right_loop_integral"])
+    struct.pack_into("<HH", raw, 58, values["loop_max_rpm"], values["reserved0"])
+    struct.pack_into("<BB", raw, 62, values["guard_mode"], values["reserved1"])
+    return bytes(raw)
+
+
+def build_info_payload(version="1.5.4", layout=1, length=None, reserved=0):
+    """Build a 0x92 layout-1 payload from the documented byte offsets."""
+    if length is None:
+        length = len(version)
+    raw = bytearray(BUILD_INFO_BYTES)
+    struct.pack_into("<BB", raw, 0, layout, length)
+    text = version.encode("ascii")[:12]
+    raw[2:2 + len(text)] = text
+    struct.pack_into("<H", raw, 14, reserved)
+    return bytes(raw)
 
 
 class StatusTests(unittest.TestCase):
@@ -109,6 +189,194 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(row["fault_names"], ["self-test", "estop"])
 
 
+class MotorDiagTests(unittest.TestCase):
+    def decode(self, **overrides):
+        return decode_motor_diag(Frame(MOTOR_DIAG_REPLY, 7,
+                                       motor_diag_payload(**overrides)))
+
+    def test_layout1_fields_and_units(self):
+        self.assertEqual(MOTOR_DIAG_LAYOUT.size, 64)
+        self.assertEqual(len(motor_diag_payload()), MOTOR_DIAG_BYTES)
+        row = self.decode()
+        self.assertEqual(row["layout"], 1)
+        self.assertEqual(row["owner"], "pc")
+        self.assertIsNone(row["last_deny"])
+        self.assertEqual(row["last_deny_reason"], "none")
+        self.assertEqual((row["left_cmd"], row["right_cmd"]), (120, -80))
+        self.assertEqual((row["left_out"], row["right_out"]), (100, -60))
+        self.assertEqual((row["left_pwm_ccr"], row["right_pwm_ccr"]), (500, 420))
+        self.assertEqual((row["left_dir"], row["right_dir"]), (1, -1))
+        self.assertEqual((row["left_rpm"], row["right_rpm"]), (120, 118))
+        self.assertEqual((row["left_enc_delta"], row["right_enc_delta"]), (12, -9))
+        self.assertEqual((row["left_enc_total"], row["right_enc_total"]),
+                         (1000, -1000))
+        self.assertEqual((row["left_stall_ms"], row["right_stall_ms"],
+                          row["shared_budget_ms"]), (0, 35, 70))
+        self.assertEqual((row["left_loop_out"], row["right_loop_out"]), (40, -30))
+        self.assertEqual((row["left_loop_integral"], row["right_loop_integral"]),
+                         (-120, 240))
+        self.assertEqual(row["loop_max_rpm"], 300)
+        self.assertEqual(row["reserved"], (0, 0))
+        self.assertEqual(row["guard_mode"], 2)
+        self.assertEqual(row["guard_mode_name"], "per-wheel+shared")
+        self.assertEqual((row["link_stage"], row["link_stage_name"]), (0, "ok"))
+
+    def test_signed_setpoint_rpm(self):
+        # V1.5.4 contract correction: offsets 42/44 are i16, not u16.
+        row = self.decode(left_setpoint_rpm=-150, right_setpoint_rpm=-200)
+        self.assertEqual(row["left_setpoint_rpm"], -150)
+        self.assertEqual(row["right_setpoint_rpm"], -200)
+        row = self.decode(left_setpoint_rpm=-1, right_setpoint_rpm=-32768)
+        self.assertEqual((row["left_setpoint_rpm"], row["right_setpoint_rpm"]),
+                         (-1, -32768))
+        self.assertEqual(self.decode()["left_setpoint_rpm"], 150)
+
+    def test_flags_and_flags3_bits(self):
+        row = self.decode(flags=0xC3, flags3=0x2A)
+        self.assertTrue(row["motion_permitted"])
+        self.assertTrue(row["motor_enabled"])
+        self.assertFalse(row["k1_cmd"])
+        self.assertFalse(row["k2_cmd"])
+        self.assertFalse(row["speed_loop_enabled"])
+        self.assertFalse(row["speed_loop_engaged"])
+        self.assertTrue(row["left_rpm_valid"])
+        self.assertTrue(row["right_rpm_valid"])
+        self.assertFalse(row["guard_tripped"])
+        self.assertTrue(row["left_stall"])
+        self.assertFalse(row["right_stall"])
+        self.assertTrue(row["left_budget"])
+        self.assertFalse(row["right_budget"])
+        self.assertTrue(row["encoder_ready"])
+        self.assertFalse(row["left_encoder_invalid"])
+        self.assertFalse(row["right_encoder_invalid"])
+
+        row = self.decode(flags=0x3C, flags3=0xD5)
+        self.assertFalse(row["motion_permitted"])
+        self.assertFalse(row["motor_enabled"])
+        self.assertTrue(row["k1_cmd"])
+        self.assertTrue(row["k2_cmd"])
+        self.assertTrue(row["speed_loop_enabled"])
+        self.assertTrue(row["speed_loop_engaged"])
+        self.assertFalse(row["left_rpm_valid"])
+        self.assertFalse(row["right_rpm_valid"])
+        self.assertTrue(row["guard_tripped"])
+        self.assertFalse(row["left_stall"])
+        self.assertTrue(row["right_stall"])
+        self.assertFalse(row["left_budget"])
+        self.assertTrue(row["right_budget"])
+        self.assertFalse(row["encoder_ready"])
+        self.assertTrue(row["left_encoder_invalid"])
+        self.assertTrue(row["right_encoder_invalid"])
+
+    def test_last_deny_maps_reason(self):
+        row = self.decode(last_deny=5)
+        self.assertEqual(row["last_deny"], 5)
+        self.assertEqual(row["last_deny_reason"], "not-armed")
+        row = self.decode(last_deny=7)
+        self.assertEqual(row["last_deny_reason"], "reenable")
+        row = self.decode(last_deny=0xFF)
+        self.assertIsNone(row["last_deny"])
+        self.assertEqual(row["last_deny_reason"], "none")
+
+    def test_unknown_enum_values_fall_back_readably(self):
+        row = self.decode(owner=9, link_stage=5, guard_mode=5, last_deny=42)
+        self.assertEqual(row["owner"], "9")
+        self.assertEqual(row["link_stage"], 5)
+        self.assertEqual(row["link_stage_name"], "stage-5")
+        self.assertEqual(row["guard_mode_name"], "mode-5")
+        self.assertEqual(row["last_deny"], 42)
+        self.assertEqual(row["last_deny_reason"], "code-42")
+
+    def test_rejects_wrong_length(self):
+        good = motor_diag_payload()
+        for payload in (b"", good[:48], good[:63], good + b"\x00"):
+            with self.subTest(length=len(payload)):
+                with self.assertRaises(ValueError):
+                    decode_motor_diag(Frame(MOTOR_DIAG_REPLY, 1, payload))
+
+    def test_rejects_wrong_layout_magic_and_kind(self):
+        for layout in (0, 2, 0xFF):
+            with self.subTest(layout=layout):
+                with self.assertRaises(ValueError):
+                    self.decode(layout=layout)
+        good = motor_diag_payload()
+        for kind in (STATUS_REPLY, 0x8E, ACK, MSG_MOTOR_DIAG):
+            with self.subTest(kind=kind):
+                with self.assertRaises(ValueError):
+                    decode_motor_diag(Frame(kind, 1, good))
+
+
+class BuildInfoTests(unittest.TestCase):
+    def decode(self, version="1.5.4", **kwargs):
+        return decode_build_info(Frame(BUILD_INFO_REPLY, 3,
+                                       build_info_payload(version, **kwargs)))
+
+    def test_release_version(self):
+        self.assertEqual(BUILD_INFO_LAYOUT.size, 16)
+        self.assertEqual(len(build_info_payload("1.5.4")), BUILD_INFO_BYTES)
+        row = self.decode("1.5.4")
+        self.assertEqual(row["layout"], 1)
+        self.assertEqual(row["length"], 5)
+        self.assertEqual(row["version"], "1.5.4")
+        self.assertEqual(row["reserved"], 0)
+
+    def test_iteration_suffix_and_max_length(self):
+        self.assertEqual(self.decode("1.5.4.1")["version"], "1.5.4.1")
+        self.assertEqual(self.decode("1.5.4.123456")["version"], "1.5.4.123456")
+        self.assertEqual(len("1.5.4.123456"), 12)
+        self.assertEqual(self.decode("")["version"], "")
+
+    def test_nul_padding_after_declared_length_is_ignored(self):
+        # length=8 with only "1.5.4" followed by NULs still reads "1.5.4".
+        row = self.decode("1.5.4", length=8)
+        self.assertEqual(row["length"], 8)
+        self.assertEqual(row["version"], "1.5.4")
+
+    def test_rejects_wrong_length(self):
+        good = build_info_payload()
+        for payload in (b"", good[:15], good + b"\x00"):
+            with self.subTest(length=len(payload)):
+                with self.assertRaises(ValueError):
+                    decode_build_info(Frame(BUILD_INFO_REPLY, 1, payload))
+
+    def test_rejects_wrong_layout_magic_and_kind(self):
+        with self.assertRaises(ValueError):
+            self.decode(layout=2)
+        with self.assertRaises(ValueError):
+            self.decode(layout=0)
+        good = build_info_payload()
+        for kind in (MOTOR_DIAG_REPLY, 0x8B, ACK, MSG_BUILD_INFO):
+            with self.subTest(kind=kind):
+                with self.assertRaises(ValueError):
+                    decode_build_info(Frame(kind, 1, good))
+
+    def test_rejects_bad_declared_length_and_non_ascii_text(self):
+        raw = bytearray(build_info_payload("1.5.4"))
+        raw[1] = 13
+        with self.assertRaises(ValueError):
+            decode_build_info(Frame(BUILD_INFO_REPLY, 1, bytes(raw)))
+        raw = bytearray(build_info_payload("1.5.4"))
+        raw[2] = 0xFF
+        with self.assertRaises(ValueError):
+            decode_build_info(Frame(BUILD_INFO_REPLY, 1, bytes(raw)))
+
+
+class CapabilityTests(unittest.TestCase):
+    def test_feature_bits(self):
+        self.assertEqual(capabilities(0),
+                         {"motor_diag": False, "build_info": False})
+        self.assertEqual(capabilities(None),
+                         {"motor_diag": False, "build_info": False})
+        self.assertEqual(capabilities(FEATURE_MOTOR_DIAG),
+                         {"motor_diag": True, "build_info": False})
+        self.assertEqual(capabilities(FEATURE_BUILD_INFO),
+                         {"motor_diag": False, "build_info": True})
+        self.assertEqual(capabilities(0x7F37),
+                         {"motor_diag": True, "build_info": True})
+        self.assertEqual(capabilities(0x1F37),
+                         {"motor_diag": False, "build_info": False})
+
+
 class VersionTests(unittest.TestCase):
     def test_version_reply(self):
         payload = bytes([1, 5, 0, 3, 0x10]) + (7).to_bytes(4, "little") + (0x3B).to_bytes(3, "little")
@@ -119,6 +387,36 @@ class VersionTests(unittest.TestCase):
         self.assertIn("actuation", info["feature_names"])
         self.assertIn("encoder", info["feature_names"])
         self.assertNotIn("current", info["feature_names"])
+
+    def test_v154_features_and_capabilities(self):
+        payload = bytes([1, 5, 4, 3, 0x10]) + (9).to_bytes(4, "little") + \
+            (0x7F37).to_bytes(3, "little")
+        info = decode_version(Frame(0x8B, 1, payload))
+        self.assertEqual(info["version"], "1.5.4")
+        self.assertEqual(info["features"], 0x7F37)
+        self.assertIn("motor-diag", info["feature_names"])
+        self.assertIn("build-info", info["feature_names"])
+        self.assertTrue(capabilities(info["features"])["motor_diag"])
+        self.assertTrue(capabilities(info["features"])["build_info"])
+
+    def test_v153_version_has_no_v154_features(self):
+        payload = bytes([1, 5, 3, 3, 0x10]) + (2).to_bytes(4, "little") + \
+            (0x1F37).to_bytes(3, "little")
+        info = decode_version(Frame(0x8B, 1, payload))
+        self.assertEqual(info["version"], "1.5.3")
+        self.assertEqual(info["features"], 0x1F37)
+        self.assertNotIn("motor-diag", info["feature_names"])
+        self.assertNotIn("build-info", info["feature_names"])
+        self.assertEqual(capabilities(info["features"]),
+                         {"motor_diag": False, "build_info": False})
+
+    def test_pre_u24_version_has_no_capabilities(self):
+        payload = bytes([1, 4, 2, 3, 0x10]) + (1).to_bytes(4, "little")
+        info = decode_version(Frame(0x8B, 1, payload))
+        self.assertEqual(info["version"], "1.4.2")
+        self.assertEqual(info["features"], 0)
+        self.assertEqual(capabilities(info["features"]),
+                         {"motor_diag": False, "build_info": False})
 
 
 class AckTests(unittest.TestCase):

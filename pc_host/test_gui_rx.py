@@ -1,8 +1,9 @@
-"""V1.5.3M1 PC display and UI regression tests (no serial hardware).
+"""V1.5.4 PC display and UI regression tests (no serial hardware).
 
 The UART receive worker is covered in test_m1_receive.py.  This file covers
 display units, the real Tk App's command handlers, latest-snapshot coalescing,
-key-event logging, stale-session clearing and close/STOP behavior.
+key-event logging, stale-session clearing, close/STOP behavior and the V1.5.4
+feature-gated MOTOR_DIAG / BUILD_INFO display.
 """
 import struct
 import time
@@ -10,10 +11,13 @@ import tkinter as tk
 import unittest
 from unittest import mock
 
-from protocol import (ACK, Frame, MSG_ARM, MSG_DISARM, MSG_MOTION, MSG_SERVO,
-                      MSG_STOP, Decoder, decode_ack, decode_status)
+from protocol import (ACK, NAK, Frame, MSG_ARM, MSG_DISARM, MSG_MOTION,
+                      MSG_SERVO, MSG_STOP, MSG_MOTOR_DIAG, MSG_BUILD_INFO,
+                      Decoder, decode_ack, decode_status, decode_version,
+                      decode_build_info, decode_motor_diag)
 import gui
-from test_m1_receive import ack_frame, status_frame
+from test_m1_receive import (ack_frame, build_info_frame, motor_diag_frame,
+                             status_frame, version_frame)
 
 
 class AngleDisplayTests(unittest.TestCase):
@@ -33,12 +37,20 @@ class AngleDisplayTests(unittest.TestCase):
 
     def test_field_titles_make_units_and_nature_explicit(self):
         fields = {key: label for key, label, _unit in gui.App.FIELDS}
+        units = {key: unit for key, _label, unit in gui.App.FIELDS}
         self.assertEqual(fields["servo_mdeg"], "舵机指令角度 (°)")
         self.assertEqual(fields["servo_us"], "舵机输出脉宽 (µs，软件计算)")
+        self.assertEqual(fields["left_cmd"], "左轮指令")
+        self.assertEqual(fields["right_cmd"], "右轮指令")
+        self.assertEqual(units["left_cmd"], "‰")
+        self.assertEqual(units["right_cmd"], "‰")
 
-    def test_pc_identity_is_m1(self):
-        self.assertEqual(gui.PC_VERSION, "V1.5.3M1")
-        self.assertIn("V1.5.3M1", gui.WINDOW_TITLE)
+    def test_pc_identity_is_v154(self):
+        self.assertEqual(gui.PC_VERSION, "V1.5.4")
+        self.assertEqual(gui.WINDOW_TITLE, "chen_bot V1.5.4 上位机")
+        # Old windows can still be focused by the single-instance guard.
+        self.assertIn("chen_bot V1.5.3M1 上位机", gui.LEGACY_WINDOW_TITLES)
+        self.assertIn("chen_bot V1.5.3 上位机", gui.LEGACY_WINDOW_TITLES)
 
 
 class CaptureLink:
@@ -137,6 +149,205 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(app.vars["servo_mdeg"].get(), "--")
         self.assertEqual(app.vars["servo_us"].get(), "--")
 
+    def test_apply_shows_left_and_right_commands(self):
+        app = self.make_app()
+        app._apply(self.row(left_cmd=120, right_cmd=-80, servo_us=1760,
+                            servo_decideg=2340))
+        self.assertEqual(app.vars["left_cmd"].get(), "120‰")
+        self.assertEqual(app.vars["right_cmd"].get(), "-80‰")
+        self.assertEqual(app.vars["left_out"].get(), "0‰")
+        self.assertEqual(app.vars["right_out"].get(), "0‰")
+        app._apply(self.row(left_cmd=-300, right_cmd=250))
+        self.assertEqual(app.vars["left_cmd"].get(), "-300‰")
+        self.assertEqual(app.vars["right_cmd"].get(), "250‰")
+
+    def test_v154_version_queries_once_and_enables_diagnostics(self):
+        app = self.make_app()
+        link = CaptureLink()
+        app.link = link
+        version = decode_version(version_frame(version=(1, 5, 4),
+                                               features=0x7F37))
+        app.queue.put(("version", version))
+        app._drain()
+        frames = link.frames()
+        kinds = [frame.kind for frame in frames]
+        self.assertEqual(kinds.count(MSG_MOTOR_DIAG), 1)
+        self.assertEqual(kinds.count(MSG_BUILD_INFO), 1)
+        diag = next(frame for frame in frames if frame.kind == MSG_MOTOR_DIAG)
+        build = next(frame for frame in frames if frame.kind == MSG_BUILD_INFO)
+        self.assertEqual(diag.payload, b"")
+        self.assertEqual(build.payload, b"")
+        self.assertEqual(app._labels[diag.sequence], "MOTOR_DIAG")
+        self.assertEqual(app._labels[build.sequence], "BUILD_INFO")
+        self.assertIn("固件 1.5.4", app.fw_version.get())
+        self.assertIn("motor-diag", app.fw_version.get())
+        self.assertIn("build-info", app.fw_version.get())
+        self.assertEqual(str(app.diag_btn["state"]), "normal")
+        self.assertIn("等待应答", app.diag_var.get())
+
+        # A duplicate VERSION must not re-issue the one-shot diagnostics.
+        app.queue.put(("version", version))
+        app._drain()
+        kinds = [frame.kind for frame in link.frames()]
+        self.assertEqual(kinds.count(MSG_MOTOR_DIAG), 1)
+        self.assertEqual(kinds.count(MSG_BUILD_INFO), 1)
+
+    def test_v154_partial_feature_gating(self):
+        # Feature bits are gated independently: bit13 alone enables only
+        # MOTOR_DIAG, bit14 alone enables only BUILD_INFO.
+        app = self.make_app()
+        link = CaptureLink()
+        app.link = link
+        app.queue.put(("version", decode_version(
+            version_frame(version=(1, 5, 4), features=0x3F37))))
+        app._drain()
+        kinds = [frame.kind for frame in link.frames()]
+        self.assertEqual(kinds, [MSG_MOTOR_DIAG])
+        self.assertEqual(str(app.diag_btn["state"]), "normal")
+        self.assertIn("motor-diag", app.fw_version.get())
+        self.assertNotIn("build-info", app.fw_version.get())
+        self.assertNotIn("固件完整版本", app.footer_var.get())
+
+        # A later VERSION with only bit14 on: BUILD_INFO is requested once and
+        # the motor-diagnostic button is disabled again.
+        app.queue.put(("version", decode_version(
+            version_frame(version=(1, 5, 4), features=0x5F37))))
+        app._drain()
+        kinds = [frame.kind for frame in link.frames()]
+        self.assertEqual(kinds.count(MSG_MOTOR_DIAG), 1)
+        self.assertEqual(kinds.count(MSG_BUILD_INFO), 1)
+        self.assertEqual(str(app.diag_btn["state"]), "disabled")
+        self.assertIn("当前固件不支持", app.diag_var.get())
+        app._request_motor_diag()
+        self.assertEqual([frame.kind for frame in link.frames()].count(MSG_MOTOR_DIAG), 1)
+
+    def test_v154_policy_hint_uses_interlock_not_relaxed(self):
+        # 1.5.2/1.5.3 were the relaxed bench builds; 1.5.4 restored PE2/PE3.
+        app = self.make_app()
+        app.fw_tuple = (1, 5, 4)
+        self.assertFalse(app._fw_relaxed())
+        app._apply(self.row(state="standby", owner="none"))
+        hint = app.remote_hint.get()
+        self.assertIn("普通 STOP/软故障可直接 ARM", hint)
+        self.assertIn("PE3", hint)
+        app._apply(self.row(state="estop", owner="none", estop=True))
+        self.assertIn("急停触发（联锁）", app.ble_var.get())
+
+        old = self.make_app()
+        old.fw_tuple = (1, 5, 3)
+        self.assertTrue(old._fw_relaxed())
+        old._apply(self.row(state="standby", owner="none"))
+        self.assertIn("无需 PE3", old.remote_hint.get())
+
+    def test_v153_version_disables_new_queries_and_degrades(self):
+        app = self.make_app()
+        link = CaptureLink()
+        app.link = link
+        version = decode_version(version_frame(version=(1, 5, 3),
+                                               features=0x1F37))
+        app.queue.put(("version", version))
+        app._drain()
+        self.assertEqual(link.frames(), [])
+        self.assertIn("固件 1.5.3", app.fw_version.get())
+        self.assertNotIn("motor-diag", app.fw_version.get())
+        self.assertEqual(str(app.diag_btn["state"]), "disabled")
+        self.assertIn("当前固件不支持", app.diag_var.get())
+        self.assertIn("已跳过", app.log.get("1.0", "end"))
+
+        # The button handler also refuses to send when bit13 is absent.
+        app._request_motor_diag()
+        self.assertEqual(link.frames(), [])
+        self.assertIn("当前固件不支持电机诊断", app.log.get("1.0", "end"))
+
+        # Old firmware NAK(UNKNOWN) for a new command must degrade visibly.
+        app._labels[99] = "MOTOR_DIAG"
+        app.queue.put(("ack", decode_ack(ack_frame(99, NAK, code=3))))
+        app._drain()
+        log = app.log.get("1.0", "end")
+        self.assertIn("NAK MOTOR_DIAG：未知命令（code 3）", log)
+        self.assertIn("固件拒绝", app.diag_var.get())
+
+    def test_build_info_updates_footer_and_log(self):
+        app = self.make_app()
+        self.assertIn("上位机 V1.5.4", app.footer_var.get())
+        self.assertNotIn("固件完整版本", app.footer_var.get())
+        app.queue.put(("build_info",
+                       decode_build_info(build_info_frame(version="1.5.4.1"))))
+        app._drain()
+        self.assertIn("固件完整版本 1.5.4.1 ·", app.footer_var.get())
+        self.assertIn("上位机 V1.5.4", app.footer_var.get())
+        self.assertIn("固件完整版本：1.5.4.1", app.log.get("1.0", "end"))
+
+        app.queue.put(("build_info",
+                       decode_build_info(build_info_frame(version="1.5.4"))))
+        app._drain()
+        self.assertIn("固件完整版本 1.5.4 ·", app.footer_var.get())
+
+    def test_motor_diag_event_updates_label_and_log(self):
+        app = self.make_app()
+        frame = motor_diag_frame(
+            seq=1234, left_cmd=120, right_cmd=-80, left_out=100, right_out=-60,
+            left_pwm_ccr=500, right_pwm_ccr=420, left_dir=1, right_dir=-1,
+            left_rpm=-90, right_rpm=118, left_setpoint_rpm=-150,
+            right_setpoint_rpm=-200, left_loop_out=40, right_loop_out=-30,
+            flags=0xF0, flags3=0x77, last_deny=5, link_stage=1, guard_mode=2,
+            shared_budget_ms=70, loop_max_rpm=300)
+        app.queue.put(("motor_diag", decode_motor_diag(frame)))
+        app._drain()
+        diag = app.diag_var.get()
+        self.assertIn("电机诊断：L 指令+120‰ 输出+100‰ PWM500 转速-90rpm 堵转0ms",
+                      diag)
+        self.assertIn("R 指令-80‰ 输出-60‰ PWM420 转速+118rpm 堵转35ms", diag)
+        self.assertIn("共用预算70ms", diag)
+        self.assertIn("守卫触发", diag)
+        self.assertIn("闭环开/介入", diag)
+        self.assertIn("链路降级", diag)
+        log = app.log.get("1.0", "end")
+        self.assertIn("电机诊断：左 指令+120‰", log)
+        self.assertIn("右 指令-80‰", log)
+        self.assertIn("设定-150rpm", log)
+        self.assertIn("设定-200rpm", log)
+        self.assertIn("last_deny=5(not-armed)", log)
+        self.assertIn("owner=PC", log)
+        self.assertIn("速度闭环=使能/介入", log)
+        self.assertIn("共用预算=70ms", log)
+        self.assertIn("循环上限=300rpm", log)
+
+    def test_auto_queries_reset_on_reconnect_and_disconnect(self):
+        app = self.make_app()
+        link = CaptureLink()
+        app.link = link
+        version = decode_version(version_frame(version=(1, 5, 4),
+                                               features=0x7F37))
+        app.queue.put(("version", version))
+        app._drain()
+        self.assertEqual([f.kind for f in link.frames()].count(MSG_MOTOR_DIAG), 1)
+        app.queue.put(("build_info",
+                       decode_build_info(build_info_frame(version="1.5.4"))))
+        app._drain()
+        self.assertIn("固件完整版本 1.5.4", app.footer_var.get())
+
+        # A fresh connection clears old firmware/build state and re-arms the
+        # one-shot V1.5.4 queries for the new session.
+        link2 = CaptureLink()
+        app._on_opened("SIM", link2)
+        self.assertIs(app.link, link2)
+        self.assertEqual(app.fw_version.get(), "固件 --")
+        self.assertNotIn("固件完整版本", app.footer_var.get())
+        self.assertEqual(str(app.diag_btn["state"]), "disabled")
+        self.assertIn("电机诊断：--", app.diag_var.get())
+        app.queue.put(("version", version))
+        app._drain()
+        kinds = [frame.kind for frame in link2.frames()]
+        self.assertEqual(kinds.count(MSG_MOTOR_DIAG), 1)
+        self.assertEqual(kinds.count(MSG_BUILD_INFO), 1)
+
+        app._disconnect()
+        self.assertEqual(app.fw_version.get(), "固件 --")
+        self.assertNotIn("固件完整版本", app.footer_var.get())
+        self.assertEqual(str(app.diag_btn["state"]), "disabled")
+        self.assertIn("电机诊断：--", app.diag_var.get())
+
     def test_servo_release_and_center_send_same_pulses(self):
         app = self.make_app()
         link = CaptureLink()
@@ -229,7 +440,11 @@ class GuiTests(unittest.TestCase):
         app.latest.update(self.row(good=2, servo_us=1760, servo_decideg=2340),
                           time.monotonic())
 
-        app._drain()
+        # The coalescing assertions need every queued transition handled in
+        # one tick; lift only the wall-clock budget so a busy CI host cannot
+        # stop after the first couple of log inserts.
+        with mock.patch.multiple(gui, EVENT_BUDGET_S=1.0):
+            app._drain()
         self.assertEqual(len(applied), 1)
         self.assertEqual(applied[0]["good_frames"], 2)
         self.assertEqual(app.vars["servo_mdeg"].get(), "+23.4°")
@@ -271,7 +486,7 @@ class GuiTests(unittest.TestCase):
         app = self.make_app()
         for i in range(20):
             app.queue.put(("warn", "event-%d" % i))
-        with mock.patch.multiple(gui, MAX_EVENTS_PER_TICK=5):
+        with mock.patch.multiple(gui, MAX_EVENTS_PER_TICK=5, EVENT_BUDGET_S=1.0):
             app._drain()
         self.assertEqual(app.queue.qsize(), 15)
         log = app.log.get("1.0", "end")
