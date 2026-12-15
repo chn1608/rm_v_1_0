@@ -180,6 +180,7 @@ static void arm_pc(void)
     send_arm(OWNER_PC, 1u);
     assert(snapshot().state == REMOTE_ACTIVE);
     assert(snapshot().owner == OWNER_PC);
+    assert(fake.power_stage >= 1u);   /* K2 closes first (fake board order) */
     wait_power();
 }
 
@@ -205,6 +206,9 @@ static void test_normal_and_stop_order(void)
     assert(!fake.motor_enabled);
     assert(fake.motor_left == 0 && fake.motor_right == 0);
     assert(s.left_out == 0 && s.right_out == 0);
+    assert(fake.power_stage == 1u);   /* K1 opens first; K2 follows after 100 ms */
+    advance(120u);
+    assert(fake.power_stage == 0u);
     /* STBY must go low before the zero command is written. */
     assert(fake.event_count >= 2u && fake.events[0] == 1u && fake.events[1] == 2u);
 }

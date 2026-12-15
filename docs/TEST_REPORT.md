@@ -275,7 +275,7 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 
 - 新 worktree/分支：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean` / `motor/v1.5.4.3-clean`；父提交 `0949ca7`（V1.5.3 成功冻结源码）。
 - 成功基线复建（冻结源码 + 成功备份 hard1）：host 通过；ARM SIM/BENCH/RUN 通过；Keil RUN **0 Error/0 Warning**，`Code=63304 RO=10896 RW=164 ZI=25140`；重建 HEX 与冻结成功 HEX **SHA-256 完全一致** `A9B82E41...6E3A08`。
-- 成功归档 ZIP 重新 SHA-256 核对 `FB2C584B...FFB123`；bundle `739769D1...71A8D`，`git bundle verify` 通过；关键 HEX/PC/Android 哈希均匹配。
+- 成功归档 ZIP 重新 SHA-256 核对 `FB2C584B...FFB123`；本轮从 ZIP 流式核对 `SHA256SUMS_ALL.txt` **4204 项全部匹配（0 missing/0 mismatch，4206 entries）**；bundle `739769D1...71A8D`，`git bundle verify` 通过；关键 HEX/PC/Android 哈希均匹配。旧 `_verify/extracted` 树被历史 Android 构建改写，不作为原件。
 - 本地 reflog/分支/tag/文件搜索未发现可确认的 V1.5.4.1 独立身份，记录为“待追溯”，未使用。
 
 ### 9.2 实际修改（仅电机范围）
@@ -285,7 +285,7 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 - 速度环：关闭时显式开环透传；开启但反馈无效/未就绪返回 0 + invalid，不再静默开环。
 - 控制：按轮 encoder watch；stall/encoder/driver/supply/e-stop 局部锁存，只停电机保留舵机；STOP/ARM 清局部；请求 epoch/session、STOP/失权清队列、每拍 8 条；电机输出在最终仲裁后先 STBY 低再清零；最终供电/PE2/故障门控。
 - **未改**：ADC init/poll/EOS/分压/阈值、NVM/param_store、继电器/舵机 PWM/斜坡/限位、通信/协议、PC/Android 源码、全局 PE2/PE3 状态机、`VERSION`/STATUS/VERSION 字节布局。
-- 新增测试：`Tests/test_core.c` 的 motor contract/HAL EOS 桩/speed loop/局部 latch；`Tests/test_motor_app.c`（`Tests/fake_motor_bsp.c` + fakes）覆盖输出顺序、局部故障、供电/PE2 latch、旧 session/STOP 队列、按轮 encoder watch（未驱动轮不误判、驱动轮冻结 1 s 触发）。
+- 新增测试：`Tests/test_core.c` 的 motor contract/HAL EOS 桩/speed loop/局部 latch；`Tests/test_motor_app.c`（`Tests/fake_motor_bsp.c` + fakes）覆盖输出顺序、局部故障、供电/PE2 latch、旧 session/STOP 队列、按轮 encoder watch（未驱动轮不误判、驱动轮冻结 1 s 触发）、电源阶段 mock（K2→K1，K1→K2）。
 
 ### 9.3 实际执行结果
 
@@ -308,7 +308,7 @@ keepalive 最大 116.5 ms），再测 30 ms（上表：20.0 Hz、35.8 ms、68.7 
 | T03 | `tests_motor_app` 供电无效/PE2 开路：电机停/锁存、舵机保留；`chassis_motor_permit` 组合 | 软件通过；真实 ADC 正常/无效/越界待测 |
 | T04 | ADC/NVM 冻结域未改；V1.5.4.2 差异审计 | 软件审计；现场参数读取待负责人 |
 | T05 | 原成功 STOP/重组/控制权测试保留；新增旧 session/STOP 队列测试 | 软件通过 |
-| T06 | 继电器/电源代码未改；成功基线重建一致；时序需实物 | 软件审计/无动力待负责人 |
+| T06 | 继电器/电源代码未改；成功基线重建一致；app fake board 验证 K2 先于 K1 与断电反序（未代表实际触点/电压） | 软件 mock 通过；真实时序/触点仍待负责人 |
 | T07 | `board_motor_permille_to_ccr`/direction/range 与 16 位编码器回绕测试；实际 BSP 范围/失败返回代码 | 部分软件；无动力 PWM 待负责人 |
 | T08 | `speed_loop` 开环/闭环、invalid 停止、回绕、局部 latch 控制器测试 | 软件通过；真实编码器待标定 |
 | T09 | app fake-board：先 STBY 低再 CCR 清零；局部/供电/PE2/驱动失败；STOP/ARM 清锁存 | 软件通过；波形/真实负载待负责人 |

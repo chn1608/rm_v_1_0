@@ -44,7 +44,7 @@
 
 | 项目 | 结果 |
 |---|---|
-| 成功 ZIP 重新 SHA-256 | `FB2C584B...FFB123` 匹配；bundle `739769D1...71A8D` verify 通过 |
+| 成功 ZIP 重新 SHA-256 | `FB2C584B...FFB123` 匹配；本轮从 ZIP 流式核对 4204 项清单 **0 mismatch/0 missing**（4206 entries）；bundle `739769D1...71A8D` verify 通过 |
 | 成功源重建 | host 通过；ARM 三 profile 通过；Keil 0 Error/0 Warning；Code=63304 RO=10896 RW=164 ZI=25140；HEX 与成功 HEX `A9B82E41...6E3A08` 一致 |
 | V1.5.4.3 host | `tests.exe` + `tests_sim.exe` + `tests_motor_app.exe` 全部通过 |
 | V1.5.4.3 ARM | SIM/BENCH/RUN 通过 |
