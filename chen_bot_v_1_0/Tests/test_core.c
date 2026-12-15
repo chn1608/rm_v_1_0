@@ -94,6 +94,12 @@ static void test_params(void)
     assert(!params_set(&p, PARAM_MOTOR_LIMIT, 500, false));
     assert(params_set(&p, PARAM_MOTOR_LIMIT, 500, true));
     assert(!params_set(&p, PARAM_MOTOR_LIMIT, 5000, true));
+    /* V1.5.4: reversal protection may not be disabled through a parameter and
+     * the high-duty stall window may not be stretched beyond V3.2's 2 s. */
+    assert(!params_set(&p, PARAM_REVERSAL_TICKS, 0, true));
+    assert(params_set(&p, PARAM_REVERSAL_TICKS, 1, true));
+    assert(!params_set(&p, PARAM_STALL_MS, 2001, true));
+    assert(params_set(&p, PARAM_STALL_MS, 2000, true));
 
     /* Coupled servo limits are rejected when they would invert the travel. */
     assert(!params_set(&p, PARAM_SERVO_MIN_US, 1600, true));
@@ -209,21 +215,23 @@ static void test_safety_arm(void)
     safety_self_test(&s, true);
     assert(s.state == STANDBY);
 
-    /* V1.5.2: a fresh boot no longer needs the physical re-enable to arm. */
+    /* V1.5.4 / V3.2: boot requires a fresh physical PE3 confirmation. */
     SafetyInputs in = healthy();
-    assert(safety_arm(&s, in, OWNER_PC, false, 100u));
+    assert(!safety_arm(&s, in, OWNER_PC, false, 100u));
+    assert(safety_reenable(&s, true, true, 110u));
+    assert(safety_arm(&s, in, OWNER_PC, false, 120u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_PC);
     assert(s.link_watch && s.link_owner == OWNER_PC);
     safety_stop(&s);
-    assert(s.reenable_required);        /* flag remains for diagnostics */
-    /* V1.5.2: an explicit stop no longer gates the next arm on PE3. */
-    assert(safety_arm(&s, in, OWNER_BLE, true, 116u));
+    assert(!s.reenable_required);       /* normal STOP does not require PE3 */
+    /* V1.5.4: an explicit STOP still allows the next ARM without PE3. */
+    assert(safety_arm(&s, in, OWNER_BLE, true, 130u));
     assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
     assert(s.want_power);
     const uint32_t session = s.session;
 
     /* A second arm from a different owner while active is refused. */
-    assert(!safety_arm(&s, in, OWNER_LOCAL, true, 130u));
+    assert(!safety_arm(&s, in, OWNER_LOCAL, true, 140u));
 
     assert(safety_motion(&s, in, OWNER_BLE, session, 1u, 300, -300, 140u));
     assert(s.left == 300 && s.right == -300);
@@ -247,10 +255,19 @@ static void test_safety_arm(void)
     assert(s.session == session + 1u);
     assert(s.state == REMOTE_ACTIVE);
 
-    /* An explicit stop drops the power request; V1.5.2 can re-arm without PE3. */
+    /* An explicit stop drops the power request; V1.5.4 can re-arm without PE3.
+     * A hard fault or estop release requires PE3. */
     safety_stop(&s);
-    assert(s.state == STANDBY && !s.want_power && s.reenable_required);
+    assert(s.state == STANDBY && !s.want_power && !s.reenable_required);
     assert(safety_arm(&s, in, OWNER_BLE, true, 700u));
+    assert(s.state == REMOTE_ACTIVE);
+
+    /* A hard fault requires PE3 before the next ARM. */
+    safety_trip(&s, FAULT_DEVICE);
+    assert(s.state == FAULT && s.reenable_required);
+    assert(!safety_arm(&s, in, OWNER_BLE, true, 800u));
+    assert(safety_reenable(&s, true, true, 810u));
+    assert(safety_arm(&s, in, OWNER_BLE, true, 820u));
     assert(s.state == REMOTE_ACTIVE);
 }
 
@@ -263,6 +280,7 @@ static void test_safety_idle_arm(void)
     safety_begin(&s);
     safety_self_test(&s, true);
     SafetyInputs in = healthy();
+    assert(safety_reenable(&s, true, true, 90u));
     assert(safety_arm(&s, in, OWNER_PC, false, 100u));
     safety_step(&s, in, 100u + CHEN_MOTION_TIMEOUT_MS + 1u);
     assert(safety_active(&s));
@@ -279,6 +297,7 @@ static void test_safety_idle_arm(void)
     safety_begin(&z);
     safety_self_test(&z, true);
     SafetyInputs zin = healthy();
+    assert(safety_reenable(&z, true, true, 90u));
     assert(safety_arm(&z, zin, OWNER_PC, false, 100u));
     assert(safety_motion(&z, zin, OWNER_PC, z.session, 1u, 300, 300, 110u));
     assert(safety_motion(&z, zin, OWNER_PC, z.session, 2u, 0, 0, 120u));
@@ -366,16 +385,90 @@ static void test_safety_estop(void)
     SafetyInputs in = healthy();
     in.estop = true;
 
-    /* V1.5.2: PE2 stays a displayed diagnostic; it is not an interlock. */
+    /* V1.5.4 / V3.2: an open PE2 (NC2) latches ESTOP, removes authority and
+     * drops the power request; PE3 cannot clear it while PE2 is still open. */
     safety_step(&s, in, 100u);
+    assert(s.state == ESTOP);
+    assert((s.faults & FAULT_ESTOP) != 0u);
+    assert(!safety_active(&s));
+    assert(!s.want_power);
+    assert(s.reenable_required);
+    assert(!safety_arm(&s, in, OWNER_BLE, true, 110u));
+    assert(!safety_reenable(&s, false, true, 120u));
+    in.estop = false;
+    assert(safety_reenable(&s, true, true, 130u));
     assert(s.state == STANDBY);
-    assert((s.faults & FAULT_ESTOP) == 0u);
-    assert(safety_arm(&s, in, OWNER_BLE, true, 110u));
-    assert(s.state == REMOTE_ACTIVE && s.owner == OWNER_BLE);
-    assert(s.want_power);
-    safety_step(&s, in, 120u);
+    assert(safety_arm(&s, in, OWNER_BLE, true, 140u));
     assert(s.state == REMOTE_ACTIVE);
-    assert((s.faults & FAULT_ESTOP) == 0u);
+
+    /* E-stop while active: same tick removes authority/power. */
+    SafetyInputs again = healthy();
+    again.estop = true;
+    safety_step(&s, again, 150u);
+    assert(s.state == ESTOP);
+    assert((s.faults & FAULT_ESTOP) != 0u);
+    assert(s.left == 0 && s.right == 0);
+    assert(!s.want_power);
+
+    /* A re-enable while active is denied and must not replay old targets. */
+    Safety a;
+    safety_begin(&a);
+    safety_self_test(&a, true);
+    assert(safety_reenable(&a, true, true, 10u));
+    assert(safety_arm(&a, in, OWNER_PC, false, 20u));
+    assert(safety_motion(&a, in, OWNER_PC, a.session, 1u, 500, 500, 30u));
+    assert(!safety_reenable(&a, true, true, 40u));
+    assert(safety_active(&a));
+    assert(a.left == 500 && a.right == 500);
+}
+
+static void test_safety_voltage(void)
+{
+    Safety s;
+    safety_begin(&s);
+    safety_self_test(&s, true);
+    SafetyInputs in = healthy();
+    assert(safety_reenable(&s, true, true, 10u));
+    assert(safety_arm(&s, in, OWNER_BLE, true, 20u));
+    assert(safety_motion(&s, in, OWNER_BLE, s.session, 1u, 300, 300, 30u));
+
+    /* An unreadable/missing bus is fail-closed while running (V1.5.4). */
+    SafetyInputs invalid = healthy();
+    invalid.voltage_valid = false;
+    invalid.power_ok = false;
+    safety_step(&s, invalid, 40u);
+    assert(s.state == FAULT);
+    assert((s.faults & FAULT_POWER) != 0u);
+    assert(!safety_active(&s));
+    assert(!s.want_power);
+    assert(s.reenable_required);
+    assert(!safety_arm(&s, invalid, OWNER_BLE, true, 50u));
+
+    /* Recovery requires PE3 and a valid sample again. */
+    assert(safety_reenable(&s, true, true, 60u));
+    assert(safety_arm(&s, in, OWNER_BLE, true, 70u));
+    safety_step(&s, in, 80u);
+    assert(safety_active(&s));
+
+    /* Out-of-window but valid voltage is also a hard power fault. */
+    SafetyInputs over = healthy();
+    over.power_ok = false;
+    safety_step(&s, over, 90u);
+    assert(s.state == FAULT);
+    assert((s.faults & FAULT_POWER) != 0u);
+
+    /* Motion timeout uses the parameter window when supplied. */
+    Safety t;
+    safety_begin(&t);
+    safety_self_test(&t, true);
+    assert(safety_reenable(&t, true, true, 10u));
+    SafetyInputs fast = healthy();
+    fast.motion_timeout_ms = 100u;
+    assert(safety_arm(&t, fast, OWNER_PC, false, 20u));
+    assert(safety_motion(&t, fast, OWNER_PC, t.session, 1u, 200, 200, 30u));
+    safety_step(&t, fast, 131u);
+    assert(!safety_active(&t));
+    assert((t.faults & FAULT_TIMEOUT) != 0u);
 }
 
 /* ----------------------------------------------------------------- chassis */
@@ -526,8 +619,15 @@ static void test_speed_loop(void)
 
     speed_loop_init(&loop, true, 150, 1000, 1000, 0, 0);
     assert(speed_loop_enabled(&loop));
-    /* No measurement: fall back to open loop instead of pretending. */
-    assert(speed_loop_step(&loop, 500, 0, false, 20u) == 500);
+    /* V1.5.4: closed loop with no valid measurement stops and flags invalid;
+     * it must not silently continue as open loop. */
+    assert(speed_loop_step(&loop, 500, 0, false, 20u) == 0);
+    assert(speed_loop_invalid(&loop));
+    /* Missing encoder readiness has the same fail-safe behaviour. */
+    speed_loop_set_feedback_ready(&loop, false);
+    assert(speed_loop_step(&loop, 500, 0, true, 20u) == 0);
+    assert(speed_loop_invalid(&loop));
+    speed_loop_set_feedback_ready(&loop, true);
     /* Valid measurement: 500 permille asks for 75 rpm; standing still with a
      * unity gain gives 75 permille of correction. */
     assert(speed_loop_step(&loop, 500, 0, true, 20u) == 75);
@@ -641,6 +741,179 @@ static void test_snapshot(void)
     assert(health[17] == 0x04u);
 }
 
+static void test_chassis_feedback(void)
+{
+    /* Per-wheel stall detection with a start/reversal grace. The duty guard is
+     * deliberately set to an unreachable threshold so this exercises the
+     * feedback path only. */
+    Chassis c;
+    chassis_init(&c, 1000, 200, 0u);
+    chassis_configure_stall(&c, 1000u, 200u, 10000u, 5000u);
+    uint32_t now = 1000u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        now += 10u;
+        assert(chassis_set_wheels_at(&c, 700, 0, true, now));
+    }
+    assert(chassis_wheel(&c, 0u) == 700);
+    uint8_t result = 0u;
+    for (unsigned i = 0u; i < 30u; ++i) {   /* left moving: no false stall */
+        now += 10u;
+        result |= chassis_feedback_step(&c, true, true, 100, true, 0, now);
+    }
+    assert(result == 0u);
+    assert(!chassis_stall_tripped(&c));
+    for (unsigned i = 0u; i < 25u; ++i) {   /* left stops while driven */
+        now += 10u;
+        result |= chassis_feedback_step(&c, true, true, 0, true, 0, now);
+    }
+    assert((result & CHASSIS_FEEDBACK_STALL) != 0u);
+    assert(chassis_wheel_stall_tripped(&c, 0u));
+    assert(!chassis_wheel_stall_tripped(&c, 1u));  /* right was never driven */
+
+    /* Negative command with no counts is also a stall (sign handling). */
+    Chassis n;
+    chassis_init(&n, 1000, 200, 0u);
+    chassis_configure_stall(&n, 1000u, 200u, 10000u, 5000u);
+    for (unsigned i = 0u; i < 4u; ++i) {
+        now += 10u;
+        assert(chassis_set_wheels_at(&n, -700, 0, true, now));
+    }
+    result = 0u;
+    for (unsigned i = 0u; i < 50u; ++i) {
+        now += 10u;
+        result |= chassis_feedback_step(&n, true, true, 0, true, 0, now);
+    }
+    assert((result & CHASSIS_FEEDBACK_STALL) != 0u);
+
+    /* Low duty is still monitored once the wheel is driven. */
+    Chassis low;
+    chassis_init(&low, 1000, 100, 0u);
+    chassis_configure_stall(&low, 1000u, 200u, 10000u, 5000u);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        now += 10u;
+        assert(chassis_set_wheels_at(&low, 300, 0, true, now));
+    }
+    assert(chassis_wheel(&low, 0u) == 300);
+    result = 0u;
+    for (unsigned i = 0u; i < 50u; ++i) {
+        now += 10u;
+        result |= chassis_feedback_step(&low, true, true, 0, true, 0, now);
+    }
+    assert((result & CHASSIS_FEEDBACK_STALL) != 0u);
+
+    /* Invalid encoder data is reported separately from a valid zero RPM. */
+    Chassis e;
+    chassis_init(&e, 1000, 200, 0u);
+    chassis_configure_stall(&e, 1000u, 200u, 10000u, 5000u);
+    for (unsigned i = 0u; i < 4u; ++i) {
+        now += 10u;
+        assert(chassis_set_wheels_at(&e, 700, 0, true, now));
+    }
+    result = 0u;
+    for (unsigned i = 0u; i < 50u; ++i) {
+        now += 10u;
+        result |= chassis_feedback_step(&e, true, false, 0, true, 0, now);
+    }
+    assert((result & CHASSIS_FEEDBACK_ENCODER) != 0u);
+    assert(chassis_wheel_encoder_invalid(&e, 0u));
+
+    /* Shared duty budget protects the 5 V rail with both wheels high. */
+    Chassis b;
+    chassis_init(&b, 1000, 1000, 0u);
+    chassis_configure_stall(&b, 700u, 5000u, 10000u, 2000u);
+    for (unsigned i = 0u; i < 101u; ++i) {
+        now += 10u;
+        (void)chassis_set_wheels_at(&b, 1000, 1000, true, now);
+    }
+    assert(chassis_stall_tripped(&b));
+    assert(chassis_wheel_budget_tripped(&b, 0u));
+    assert(chassis_wheel_budget_tripped(&b, 1u));
+
+    /* Re-arm clears the latches but not a full rolling budget; a new window
+     * expires it. */
+    chassis_stall_release(&b, now);
+    assert(!chassis_stall_tripped(&b));
+    now += 10001u;
+    (void)chassis_set_wheels_at(&b, 0, 0, false, now);
+    assert(!chassis_stall_tripped(&b));
+
+    /* STOP/fault abort keeps the last direction so a quick reverse still
+     * passes through zero for the reversal guard. */
+    Chassis r;
+    chassis_init(&r, 1000, 500, 2u);
+    chassis_set_wheels_at(&r, 500, 500, true, now + 10u);
+    chassis_abort(&r);
+    assert(chassis_wheel(&r, 0u) == 0);
+    chassis_set_wheels_at(&r, -500, -500, true, now + 15u);
+    assert(chassis_wheel(&r, 0u) == 0);   /* still in reversal hold */
+}
+
+static void test_motor_diag(void)
+{
+    Snapshot s;
+    snapshot_clear(&s);
+    s.state = REMOTE_ACTIVE;
+    s.owner = OWNER_BLE;
+    s.motion_permitted = true;
+    s.motor_enabled = true;
+    s.k1_cmd = true;
+    s.k2_cmd = true;
+    s.left_cmd = -700;
+    s.right_cmd = 700;
+    s.left_out = -700;
+    s.right_out = 700;
+    s.left_pwm_ccr = 700u;
+    s.right_pwm_ccr = 700u;
+    s.left_dir = -1;
+    s.right_dir = 1;
+    s.encoder_ok = true;
+    s.left_rpm_valid = true;
+    s.wheel_rpm[0] = (Reading){-120, 0, DATA_MEASURED, true};
+    s.wheel_rpm[1] = (Reading){120, 0, DATA_MEASURED, true};
+    s.left_enc_total = -12345;
+    s.right_enc_total = 54321;
+    s.left_enc_delta = -12;
+    s.right_enc_delta = 12;
+    s.left_loop_setpoint_rpm = -100;
+    s.right_loop_setpoint_rpm = 100;
+    s.left_loop_out = -500;
+    s.right_loop_out = 500;
+    s.power_stage = 2u;
+    s.power_enabled = true;
+    uint8_t diag[SNAPSHOT_MOTOR_DIAG_BYTES];
+    snapshot_encode_motor_diag(&s, diag);
+    assert(diag[0] == SNAPSHOT_MOTOR_DIAG_LAYOUT);
+    assert((diag[1] & 0x01u) != 0u);
+    assert((diag[1] & 0x02u) != 0u);
+    assert((diag[1] & 0x04u) != 0u && (diag[1] & 0x08u) != 0u);
+    assert(diag[2] == OWNER_BLE);
+    assert(diag[3] == 0xFFu);
+    assert((int16_t)protocol_u16(diag + 4) == -700);
+    assert((int16_t)protocol_u16(diag + 6) == 700);
+    assert((int16_t)protocol_u16(diag + 8) == -700);
+    assert(protocol_u16(diag + 12) == 700u);
+    assert((int8_t)diag[16] == -1 && (int8_t)diag[17] == 1);
+    assert((diag[18] & 0x20u) != 0u);
+    assert(diag[19] == LINK_OK);
+    assert((int16_t)protocol_u16(diag + 20) == -120);
+    assert((int16_t)protocol_u16(diag + 22) == 120);
+    assert((int16_t)protocol_u16(diag + 24) == -12);
+    assert((int32_t)protocol_u32(diag + 28) == -12345);
+    assert((int32_t)protocol_u32(diag + 32) == 54321);
+    assert((int16_t)protocol_u16(diag + 42) == -100);
+    assert((int16_t)protocol_u16(diag + 44) == 100);
+    assert((int16_t)protocol_u16(diag + 46) == -500);
+    assert((int16_t)protocol_u16(diag + 48) == 500);
+    assert(diag[62] == 2u);
+
+    uint8_t build[SNAPSHOT_BUILD_INFO_BYTES];
+    snapshot_encode_build_info(build);
+    assert(build[0] == SNAPSHOT_BUILD_INFO_LAYOUT);
+    assert(build[1] == 5u);
+    assert(memcmp(build + 2, "1.5.4", 5u) == 0);
+    assert(build[2 + 5] == 0u);
+}
+
 /* ------------------------------------------------------------ debug service */
 
 static void test_debug(void)
@@ -655,7 +928,7 @@ static void test_debug(void)
     snap.now_ms = 1000u;
 
     DebugService svc;
-    debug_init(&svc, &params, &safety, &snap);
+    debug_init(&svc, &params, &safety, &snap, NULL);
 
     Frame request = {0}, reply = {0};
 
@@ -690,6 +963,8 @@ static void test_debug(void)
     assert((features & CHEN_FEATURE_BIT_PARAM_NVM) != 0u);
     assert((features & CHEN_FEATURE_BIT_IWDG) != 0u);
     assert((features & CHEN_FEATURE_BIT_IMU) != 0u);
+    assert((features & CHEN_FEATURE_BIT_MOTOR_DIAG) != 0u);
+    assert((features & CHEN_FEATURE_BIT_BUILD_INFO) != 0u);
     assert((features & CHEN_FEATURE_BIT_CURRENT) == 0u);      /* not fitted */
     assert((features & CHEN_FEATURE_BIT_SERVO_FB) == 0u);     /* not fitted */
 
@@ -724,7 +999,8 @@ static void test_debug(void)
     debug_apply(&svc, OWNER_PC, &request, &in, 1000u, &reply);
     assert(reply.type == MSG_NAK);
 
-    /* V1.5.2: ARM no longer needs the physical re-enable. */
+    /* V1.5.4: a fresh boot requires a physical PE3 confirmation first. */
+    assert(safety_reenable(&safety, true, true, 900u));
     request.type = MSG_ARM;
     request.length = 0u;
     debug_apply(&svc, OWNER_BLE, &request, &in, 1000u, &reply);
@@ -800,17 +1076,20 @@ int main(void)
     test_safety_link();
     test_safety_pc_link();
     test_safety_estop();
+    test_safety_voltage();
     test_safety_idle_arm();
     test_safety_servo();
     test_chassis();
     test_stall_guard();
+    test_chassis_feedback();
     test_servo();
     test_pid();
     test_speed_loop();
     test_keys();
     test_snapshot();
+    test_motor_diag();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.3: protocol, params, store, safety, chassis, stall, servo,"
-         " pid, speed loop, keys, snapshot, debug passed");
+    puts("chen_bot_v_1_0 V1.5.4: protocol, params, store, safety, voltage, chassis,"
+         " feedback guard, stall, servo, pid, speed loop, keys, snapshot, motor diag, debug passed");
     return 0;
 }

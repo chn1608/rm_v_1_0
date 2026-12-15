@@ -76,7 +76,7 @@ def run(argv):
 
 
 def host(out):
-    """Two host binaries: BENCH behaviour tests, then the SIM profile contract."""
+    """Three host binaries: BENCH + RUN behaviour tests, then SIM contract."""
     out.mkdir(parents=True, exist_ok=True)
     cc = os.getenv("CHEN_HOST_CC", "gcc")
     includes = [f"-I{FW / p}" for p in HOST_INCLUDES]
@@ -87,6 +87,13 @@ def host(out):
          *includes, *PURE, FW.parent / "Tests" / "test_core.c", "-o", exe])
     run([exe])
     print(f"host tests ok: {exe}")
+
+    run_exe = out / "tests_run.exe"
+    run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
+         "-DCHEN_PROFILE=3",
+         *includes, *PURE, FW.parent / "Tests" / "test_core.c", "-o", run_exe])
+    run([run_exe])
+    print(f"host RUN tests ok: {run_exe}")
 
     sim = out / "tests_sim.exe"
     run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",

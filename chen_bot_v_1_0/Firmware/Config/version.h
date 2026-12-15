@@ -1,7 +1,7 @@
 #ifndef CHEN_VERSION_H
 #define CHEN_VERSION_H
 
-/* Single source of truth for the firmware version (V1.5.3).
+/* Single source of truth for the firmware version (V1.5.4).
  *
  * Scheme: MAJOR . MINOR . PATCH
  *   MAJOR  architecture-level change (link layer, task model)
@@ -22,10 +22,18 @@
 #define CHEN_FW_VERSION_MINOR 5
 #endif
 #ifndef CHEN_FW_VERSION_PATCH
-#define CHEN_FW_VERSION_PATCH 3
+#define CHEN_FW_VERSION_PATCH 4
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.5.3"
+#define CHEN_FW_VERSION_STR "1.5.4"
+#endif
+/* Full externally visible version string, including the motor-series
+ * iteration suffix (V1.5.4, V1.5.4.1, ...). The 3-byte VERSION reply and the
+ * 32-bit version code can only carry major/minor/patch; BUILD_INFO (0x12)
+ * returns this string so iteration numbers never have to be squeezed into an
+ * unrelated field. */
+#ifndef CHEN_FW_FULL_VERSION_STR
+#define CHEN_FW_FULL_VERSION_STR "1.5.4"
 #endif
 
 /* Packed form used by the HMI: major*10000 + minor*100 + patch. */

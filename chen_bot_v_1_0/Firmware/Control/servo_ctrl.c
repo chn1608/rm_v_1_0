@@ -74,3 +74,10 @@ int32_t servo_command_mdeg(const ServoCtrl *s)
 {
     return (s != NULL && s->valid) ? s->command_mdeg : 0;
 }
+
+bool servo_set_slew(ServoCtrl *s, uint16_t slew_us)
+{
+    if (s == NULL || !s->valid || slew_us == 0u || slew_us > 50u) return false;
+    s->slew_us = slew_us;
+    return true;
+}

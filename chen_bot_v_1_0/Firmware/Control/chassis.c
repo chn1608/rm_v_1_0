@@ -31,6 +31,16 @@ static int16_t magnitude(int16_t value)
     return (int16_t)(value < 0 ? -value : value);
 }
 
+static uint16_t guard_threshold(const Chassis *c)
+{
+    uint16_t threshold = c->stall_threshold;
+    /* A stall threshold above the configured motor limit could never be
+     * reached. Use the limit in that case instead of silently disabling the
+     * protection. */
+    if (c->limit > 0 && threshold > (uint16_t)c->limit) threshold = (uint16_t)c->limit;
+    return threshold;
+}
+
 void chassis_init(Chassis *c, int16_t limit, uint16_t ramp_step, uint16_t reversal_ticks)
 {
     if (c == NULL) return;
@@ -39,9 +49,25 @@ void chassis_init(Chassis *c, int16_t limit, uint16_t ramp_step, uint16_t revers
     c->limit = limit;
     c->ramp_step = ramp_step;
     c->reversal_ticks = reversal_ticks;
-    c->guard = (StallGuard){0};
-    chassis_configure_stall(c, 0u, 0u, 0u, 0u);
+    c->guard[0] = (WheelGuard){0};
+    c->guard[1] = (WheelGuard){0};
+    c->shared_window_ms = 0u;
+    c->shared_window_start = 0u;
+    c->stall_threshold = BOARD_STALL_PWM_PERMILLE;
+    c->stall_limit_ms = BOARD_STALL_MS;
+    c->window_ms = BOARD_STALL_WINDOW_MS;
+    c->budget_ms = BOARD_STALL_BUDGET_MS;
     c->last_ms = 0u;
+    c->feedback_last_ms = 0u;
+    chassis_configure_stall(c, 0u, 0u, 0u, 0u);
+}
+
+void chassis_configure(Chassis *c, int16_t limit, uint16_t ramp_step, uint16_t reversal_ticks)
+{
+    if (c == NULL) return;
+    if (limit >= 100 && limit <= 1000) c->limit = limit;
+    if (ramp_step > 0u && ramp_step <= 1000u) c->ramp_step = ramp_step;
+    if (reversal_ticks <= 1000u) c->reversal_ticks = reversal_ticks;
 }
 
 void chassis_configure_stall(Chassis *c, uint16_t threshold, uint16_t limit_ms,
@@ -52,12 +78,16 @@ void chassis_configure_stall(Chassis *c, uint16_t threshold, uint16_t limit_ms,
     c->stall_limit_ms = limit_ms != 0u ? limit_ms : BOARD_STALL_MS;
     c->window_ms = window_ms != 0u ? window_ms : BOARD_STALL_WINDOW_MS;
     c->budget_ms = budget_ms != 0u ? budget_ms : BOARD_STALL_BUDGET_MS;
+    if (c->window_ms == 0u) c->window_ms = BOARD_STALL_WINDOW_MS;
     if (c->budget_ms >= c->window_ms) c->budget_ms = (uint16_t)(c->window_ms - 1u);
 }
 
 static void wheel_stop(WheelRamp *w)
 {
-    *w = (WheelRamp){0};
+    /* Preserve last_direction: a stop/fault followed by a quick reverse must
+     * still wait out the reversal guard; only the output value is cleared. */
+    w->value = 0;
+    w->zero_ticks = 0u;
 }
 
 /* Ramp one wheel towards `target`. Direction changes always pass through zero
@@ -85,30 +115,118 @@ bool chassis_guard_step(Chassis *c, int16_t left, int16_t right, uint32_t now_ms
     if (c == NULL) return false;
     uint32_t dt = now_ms - c->last_ms;
     c->last_ms = now_ms;
-    if (dt > 100u) dt = 100u;          /* a long gap counts as one tick */
+    if (dt > 100u) dt = 100u;
+    const uint16_t threshold = guard_threshold(c);
 
-    StallGuard *g = &c->guard;
-    const unsigned duty = (unsigned)magnitude(left) > (unsigned)magnitude(right)
-                              ? (unsigned)magnitude(left) : (unsigned)magnitude(right);
-
-    if (g->window_start == 0u) g->window_start = now_ms;
-    if (now_ms - g->window_start >= (uint32_t)c->window_ms) {
-        g->window_start = now_ms;
-        g->window_ms = 0u;
+    if (c->shared_window_start == 0u) c->shared_window_start = now_ms;
+    if (now_ms - c->shared_window_start >= (uint32_t)c->window_ms) {
+        c->shared_window_start = now_ms;
+        c->shared_window_ms = 0u;
     }
 
-    if (duty >= (unsigned)c->stall_threshold) {
-        g->high_ms = add_saturated(g->high_ms, dt);
-        g->window_ms = add_saturated(g->window_ms, dt);
-    } else {
-        g->high_ms = g->high_ms > dt ? (uint16_t)(g->high_ms - dt) : 0u;
+    const int16_t values[2] = {left, right};
+    unsigned high_wheels = 0u;
+    for (unsigned wheel = 0u; wheel < 2u; ++wheel) {
+        WheelGuard *g = &c->guard[wheel];
+        if (g->window_start == 0u) g->window_start = now_ms;
+        if (now_ms - g->window_start >= (uint32_t)c->window_ms) {
+            g->window_start = now_ms;
+            g->window_ms = 0u;
+        }
+        const unsigned duty = (unsigned)magnitude(values[wheel]);
+        if (duty >= (unsigned)threshold) {
+            g->high_ms = add_saturated(g->high_ms, dt);
+            g->window_ms = add_saturated(g->window_ms, dt);
+            ++high_wheels;
+        } else {
+            g->high_ms = g->high_ms > dt ? (uint16_t)(g->high_ms - dt) : 0u;
+        }
+        if (g->high_ms >= c->stall_limit_ms || g->window_ms >= c->budget_ms) {
+            if (!g->budget_tripped) g->trip_ms = now_ms;
+            g->budget_tripped = true;
+        }
+        if (g->budget_tripped || g->stall_tripped) {
+            if (!g->tripped) g->trip_ms = now_ms;
+            g->tripped = true;
+        }
     }
+    /* Shared 5 V budget: count both wheels' high-duty time, so two motors at
+     * high duty use up the budget twice as fast as one. */
+    c->shared_window_ms = add_saturated(c->shared_window_ms, dt * high_wheels);
+    if (c->shared_window_ms >= c->budget_ms) {
+        for (unsigned wheel = 0u; wheel < 2u; ++wheel) {
+            WheelGuard *g = &c->guard[wheel];
+            if (!g->budget_tripped) g->trip_ms = now_ms;
+            g->budget_tripped = true;
+            if (!g->tripped) g->trip_ms = now_ms;
+            g->tripped = true;
+        }
+    }
+    return !(c->guard[0].tripped || c->guard[1].tripped);
+}
 
-    if (g->high_ms >= c->stall_limit_ms || g->window_ms >= c->budget_ms) {
-        if (!g->tripped) g->trip_ms = now_ms;
-        g->tripped = true;
+uint8_t chassis_feedback_step(Chassis *c, bool feedback_ready,
+                              bool left_valid, int32_t left_rpm,
+                              bool right_valid, int32_t right_rpm,
+                              uint32_t now_ms)
+{
+    if (c == NULL) return CHASSIS_FEEDBACK_OK;
+    uint32_t dt = now_ms - c->feedback_last_ms;
+    c->feedback_last_ms = now_ms;
+    if (dt > 100u) dt = 100u;
+
+    const bool valid[2] = {left_valid, right_valid};
+    const int32_t rpm[2] = {left_rpm, right_rpm};
+    uint8_t result = CHASSIS_FEEDBACK_OK;
+
+    for (unsigned wheel = 0u; wheel < 2u; ++wheel) {
+        WheelGuard *g = &c->guard[wheel];
+        const int16_t out = c->wheel[wheel].value;
+        const int direction = sign_of(out);
+        const unsigned magnitude_permille = (unsigned)magnitude(out);
+        if (direction == 0 || magnitude_permille < BOARD_STALL_FEEDBACK_MIN_PERMILLE) {
+            g->still_ms = 0u;
+            g->grace_until_ms = 0u;
+            g->last_dir = 0;
+            g->encoder_invalid = false;
+            continue;
+        }
+        if (direction != g->last_dir) {
+            g->last_dir = (int8_t)direction;
+            g->grace_until_ms = now_ms + BOARD_STALL_FEEDBACK_GRACE_MS;
+            g->still_ms = 0u;
+            g->encoder_invalid = false;
+        }
+        if (!feedback_ready) {
+            g->still_ms = 0u;
+            continue;
+        }
+        if (now_ms < g->grace_until_ms) {
+            g->still_ms = 0u;
+            continue;
+        }
+
+        const bool moving = valid[wheel] && rpm[wheel] > BOARD_STALL_RPM_EPSILON;
+        const bool reverse_moving = valid[wheel] && rpm[wheel] < -BOARD_STALL_RPM_EPSILON;
+        if (moving || reverse_moving) {
+            g->still_ms = 0u;
+            g->encoder_invalid = false;
+            continue;
+        }
+        if (!valid[wheel]) g->encoder_invalid = true;
+        g->still_ms = add_saturated((uint16_t)g->still_ms, dt);
+        if (g->still_ms >= c->stall_limit_ms) {
+            if (!g->stall_tripped) g->trip_ms = now_ms;
+            g->stall_tripped = true;
+            g->tripped = true;
+            if (!valid[wheel]) {
+                result |= CHASSIS_FEEDBACK_ENCODER;
+            } else {
+                result |= CHASSIS_FEEDBACK_STALL;
+            }
+        }
     }
-    return !g->tripped;
+    return result;
 }
 
 bool chassis_update(Chassis *c, int16_t throttle, int16_t steer, bool permit)
@@ -163,21 +281,66 @@ int16_t chassis_wheel(const Chassis *c, unsigned index)
 
 uint16_t chassis_stall_ms(const Chassis *c)
 {
-    return c == NULL ? 0u : c->guard.high_ms;
+    if (c == NULL) return 0u;
+    return c->guard[0].high_ms > c->guard[1].high_ms ? c->guard[0].high_ms : c->guard[1].high_ms;
+}
+
+uint16_t chassis_wheel_stall_ms(const Chassis *c, unsigned wheel)
+{
+    return (c == NULL || wheel > 1u) ? 0u : c->guard[wheel].high_ms;
+}
+
+uint16_t chassis_stall_window_ms(const Chassis *c)
+{
+    return c == NULL ? 0u : c->shared_window_ms;
 }
 
 bool chassis_stall_tripped(const Chassis *c)
 {
-    return c != NULL && c->guard.tripped;
+    return c != NULL && (c->guard[0].tripped || c->guard[1].tripped);
+}
+
+bool chassis_wheel_stall_tripped(const Chassis *c, unsigned wheel)
+{
+    return c != NULL && wheel < 2u && c->guard[wheel].stall_tripped;
+}
+
+bool chassis_wheel_budget_tripped(const Chassis *c, unsigned wheel)
+{
+    return c != NULL && wheel < 2u && c->guard[wheel].budget_tripped;
+}
+
+bool chassis_wheel_encoder_invalid(const Chassis *c, unsigned wheel)
+{
+    return c != NULL && wheel < 2u && c->guard[wheel].encoder_invalid;
 }
 
 void chassis_stall_release(Chassis *c, uint32_t now_ms)
 {
     if (c == NULL) return;
-    c->guard.tripped = false;
-    c->guard.high_ms = 0u;
-    c->guard.trip_ms = 0u;
+    for (unsigned wheel = 0u; wheel < 2u; ++wheel) {
+        WheelGuard *g = &c->guard[wheel];
+        g->tripped = false;
+        g->budget_tripped = false;
+        g->stall_tripped = false;
+        g->encoder_invalid = false;
+        g->high_ms = 0u;
+        g->still_ms = 0u;
+        g->grace_until_ms = 0u;
+        g->last_dir = 0;
+        g->trip_ms = 0u;
+        /* window_start/window_ms are preserved: the rolling duty budget may
+         * not be reset by re-arming. */
+    }
     c->last_ms = now_ms;
+    c->feedback_last_ms = now_ms;
+}
+
+void chassis_abort(Chassis *c)
+{
+    if (c == NULL) return;
+    wheel_stop(&c->wheel[0]);
+    wheel_stop(&c->wheel[1]);
 }
 
 bool chassis_set_wheels(Chassis *c, int16_t left, int16_t right, bool permit)

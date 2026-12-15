@@ -36,5 +36,7 @@ void servo_step(ServoCtrl *s);
 uint16_t servo_output_us(const ServoCtrl *s);
 int32_t servo_command_mdeg(const ServoCtrl *s);
 bool servo_cal_valid(const ServoCal *cal);
+/* Change the runtime slew limit without resetting the current pulse. */
+bool servo_set_slew(ServoCtrl *s, uint16_t slew_us);
 
 #endif

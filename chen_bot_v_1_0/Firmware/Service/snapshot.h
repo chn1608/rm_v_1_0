@@ -33,8 +33,8 @@ typedef struct {
     /* Measurements; check `.source` and `.valid` before displaying. */
     Reading battery_mv;
     Reading current_ma;
-    Reading k1_mv;           /* PA4, downstream of K1 */
-    Reading k2_mv;           /* PA6, downstream of K2 */
+    Reading k1_mv;           /* reserved absent (V3.2 C01: no K1/K2 sense) */
+    Reading k2_mv;           /* reserved absent (V3.2 C01: no K1/K2 sense) */
     Reading wheel_rpm[2];    /* from the hall encoders, TIM3/TIM4 */
     /* BMI088 raw counts (SPI2). No attitude is computed here: the numbers
      * are exactly what the chip returned, scaled by the datasheet only. */
@@ -48,7 +48,7 @@ typedef struct {
     uint16_t key_raw;
     bool key_valid;
     bool power_enabled;      /* relays requested closed */
-    bool relay_closed[2];    /* inferred from PA4/PA6 (no auxiliary contacts) */
+    bool relay_closed[2];    /* always false: no K1/K2 feedback (V3.2 C01) */
     bool estop_active;
     bool estop_monitored;    /* false on BENCH/SIM: the contact is not wired */
     bool reenable_ok;        /* a physical re-enable is valid and unused */
@@ -72,6 +72,43 @@ typedef struct {
     bool ble_link;
     uint8_t ble_pins;   /* bit0 LINK, bit1 STA (raw module pins) */
     bool pc_link;
+
+    /* V1.5.4 motor diagnostics. Internal state only; STATUS stays 48 bytes and
+     * MOTOR_DIAG (0x8F) publishes these fields in a compatible extension. */
+    bool motor_enabled;      /* STBY command state */
+    int8_t left_dir;         /* -1/0/+1 direction command */
+    int8_t right_dir;
+    uint16_t left_pwm_ccr;   /* TIM5 CCR command values (0..1000), not waveform */
+    uint16_t right_pwm_ccr;
+    uint8_t power_stage;     /* 0 off, 1 K2 only, 2 K1+K2 commanded */
+    bool k1_cmd;
+    bool k2_cmd;
+    int16_t left_enc_delta;  /* raw counts since previous control tick */
+    int16_t right_enc_delta;
+    int32_t left_enc_total;
+    int32_t right_enc_total;
+    bool left_rpm_valid;
+    bool right_rpm_valid;
+    bool guard_tripped;
+    bool left_stall;
+    bool right_stall;
+    bool left_budget;
+    bool right_budget;
+    bool left_encoder_invalid;
+    bool right_encoder_invalid;
+    uint16_t left_stall_ms;
+    uint16_t right_stall_ms;
+    uint16_t shared_budget_ms;
+    int32_t left_loop_setpoint_rpm;
+    int32_t right_loop_setpoint_rpm;
+    int16_t left_loop_out;
+    int16_t right_loop_out;
+    int32_t left_loop_integral;
+    int32_t right_loop_integral;
+    uint16_t loop_max_rpm;
+    bool speed_loop_engaged;
+    bool speed_loop_invalid;
+    uint8_t last_deny;       /* last NAK/deny code, 0xFF = none */
 } Snapshot;
 
 /* Fixed-size wire encodings, little endian. Layouts are documented in
@@ -86,6 +123,10 @@ typedef struct {
 #define SNAPSHOT_ABSENT_MV 0xFFFFu
 #define SNAPSHOT_STATUS_LAYOUT 2u
 #define SNAPSHOT_HEALTH_BYTES 20u
+#define SNAPSHOT_MOTOR_DIAG_BYTES 64u
+#define SNAPSHOT_MOTOR_DIAG_LAYOUT 1u
+#define SNAPSHOT_BUILD_INFO_BYTES 16u
+#define SNAPSHOT_BUILD_INFO_LAYOUT 1u
 
 /* Status flags, byte 3. */
 #define SNAP_FLAG_MOTION 0x01u
@@ -117,5 +158,7 @@ typedef struct {
 void snapshot_clear(Snapshot *s);
 void snapshot_encode_status(const Snapshot *s, uint8_t out[SNAPSHOT_STATUS_BYTES]);
 void snapshot_encode_health(const Snapshot *s, uint8_t out[SNAPSHOT_HEALTH_BYTES]);
+void snapshot_encode_motor_diag(const Snapshot *s, uint8_t out[SNAPSHOT_MOTOR_DIAG_BYTES]);
+void snapshot_encode_build_info(uint8_t out[SNAPSHOT_BUILD_INFO_BYTES]);
 
 #endif

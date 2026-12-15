@@ -39,6 +39,10 @@ enum {
     MSG_FAULTS = 0x0C,
     MSG_PARAM_SAVE = 0x0D,      /* V1.5.0: persist the parameter block */
     MSG_IMU = 0x0E,             /* V1.5.0: raw BMI088 counts */
+    MSG_MOTOR_DIAG = 0x0F,      /* V1.5.4: read-only motor diagnostic snapshot */
+    /* 0x10/0x11 are intentionally skipped: request|0x80 would collide with
+     * MSG_ACK (0x90) and MSG_NAK (0x91). */
+    MSG_BUILD_INFO = 0x12,      /* V1.5.4: full version/iteration string */
 
     MSG_STATUS_REPLY = 0x82,
     MSG_PARAM_REPLY = 0x83,
@@ -47,6 +51,8 @@ enum {
     MSG_VERSION_REPLY = 0x8B,
     MSG_FAULTS_REPLY = 0x8C,
     MSG_IMU_REPLY = 0x8E,
+    MSG_MOTOR_DIAG_REPLY = 0x8F,
+    MSG_BUILD_INFO_REPLY = 0x92,
     MSG_ACK = 0x90,
     MSG_NAK = 0x91
 };

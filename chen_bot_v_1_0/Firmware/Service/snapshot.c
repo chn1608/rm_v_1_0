@@ -1,5 +1,6 @@
 #include "snapshot.h"
 #include "protocol.h"
+#include "version.h"
 #include <string.h>
 
 void snapshot_clear(Snapshot *s)
@@ -14,6 +15,7 @@ void snapshot_clear(Snapshot *s)
     s->servo_feedback_mdeg = (Reading){0, 0, DATA_ABSENT, false};
     s->imu_ok = false;
     s->imu_temp_centi = 0;
+    s->last_deny = 0xFFu;
 }
 
 static uint16_t clamp_u16(int32_t value)
@@ -88,4 +90,79 @@ void snapshot_encode_health(const Snapshot *s, uint8_t out[SNAPSHOT_HEALTH_BYTES
     out[16] = s->health_mask;
     out[17] = s->reset_cause;
     protocol_put_u16(out + 18, s->boot_count);
+}
+
+/* V1.5.4 read-only motor diagnostics. This is an independent command so the
+ * V1.5.3 STATUS 48-byte layout and all old field meanings stay untouched.
+ * Command/register values and measured feedback are deliberately separate:
+ * CCR is the programmed compare value, not a scope measurement of the pin, and
+ * K1/K2 are command intentions because V3.2 has no relay feedback channel. */
+void snapshot_encode_motor_diag(const Snapshot *s, uint8_t out[SNAPSHOT_MOTOR_DIAG_BYTES])
+{
+    memset(out, 0, SNAPSHOT_MOTOR_DIAG_BYTES);
+    out[0] = SNAPSHOT_MOTOR_DIAG_LAYOUT;
+    uint8_t flags = 0u;
+    if (s->motion_permitted) flags |= 0x01u;
+    if (s->motor_enabled) flags |= 0x02u;
+    if (s->k1_cmd) flags |= 0x04u;
+    if (s->k2_cmd) flags |= 0x08u;
+    if (s->speed_loop) flags |= 0x10u;
+    if (s->speed_loop_engaged) flags |= 0x20u;
+    if (s->left_rpm_valid) flags |= 0x40u;
+    if (s->right_rpm_valid) flags |= 0x80u;
+    out[1] = flags;
+    out[2] = (uint8_t)s->owner;
+    out[3] = s->last_deny;
+    protocol_put_u16(out + 4, (uint16_t)(int16_t)s->left_cmd);
+    protocol_put_u16(out + 6, (uint16_t)(int16_t)s->right_cmd);
+    protocol_put_u16(out + 8, (uint16_t)(int16_t)s->left_out);
+    protocol_put_u16(out + 10, (uint16_t)(int16_t)s->right_out);
+    protocol_put_u16(out + 12, s->left_pwm_ccr);
+    protocol_put_u16(out + 14, s->right_pwm_ccr);
+    out[16] = (uint8_t)(int8_t)s->left_dir;
+    out[17] = (uint8_t)(int8_t)s->right_dir;
+    uint8_t flags3 = 0u;
+    if (s->guard_tripped) flags3 |= 0x01u;
+    if (s->left_stall) flags3 |= 0x02u;
+    if (s->right_stall) flags3 |= 0x04u;
+    if (s->left_budget) flags3 |= 0x08u;
+    if (s->right_budget) flags3 |= 0x10u;
+    if (s->encoder_ok) flags3 |= 0x20u;
+    if (s->left_encoder_invalid) flags3 |= 0x40u;
+    if (s->right_encoder_invalid) flags3 |= 0x80u;
+    out[18] = flags3;
+    out[19] = s->link_stage;
+    protocol_put_u16(out + 20, s->wheel_rpm[0].valid
+                               ? (uint16_t)(int16_t)s->wheel_rpm[0].value : 0u);
+    protocol_put_u16(out + 22, s->wheel_rpm[1].valid
+                               ? (uint16_t)(int16_t)s->wheel_rpm[1].value : 0u);
+    protocol_put_u16(out + 24, (uint16_t)s->left_enc_delta);
+    protocol_put_u16(out + 26, (uint16_t)s->right_enc_delta);
+    protocol_put_u32(out + 28, (uint32_t)s->left_enc_total);
+    protocol_put_u32(out + 32, (uint32_t)s->right_enc_total);
+    protocol_put_u16(out + 36, s->left_stall_ms);
+    protocol_put_u16(out + 38, s->right_stall_ms);
+    protocol_put_u16(out + 40, s->shared_budget_ms);
+    protocol_put_u16(out + 42, (uint16_t)(int16_t)s->left_loop_setpoint_rpm);
+    protocol_put_u16(out + 44, (uint16_t)(int16_t)s->right_loop_setpoint_rpm);
+    protocol_put_u16(out + 46, (uint16_t)s->left_loop_out);
+    protocol_put_u16(out + 48, (uint16_t)s->right_loop_out);
+    protocol_put_u32(out + 50, (uint32_t)s->left_loop_integral);
+    protocol_put_u32(out + 54, (uint32_t)s->right_loop_integral);
+    protocol_put_u16(out + 58, s->loop_max_rpm);
+    protocol_put_u16(out + 60, 0u);
+    out[62] = 2u;   /* per-wheel feedback stall + shared duty budget */
+    out[63] = 0u;
+}
+
+void snapshot_encode_build_info(uint8_t out[SNAPSHOT_BUILD_INFO_BYTES])
+{
+    memset(out, 0, SNAPSHOT_BUILD_INFO_BYTES);
+    const char *version = CHEN_FW_FULL_VERSION_STR;
+    size_t length = strlen(version);
+    if (length > 12u) length = 12u;
+    out[0] = SNAPSHOT_BUILD_INFO_LAYOUT;
+    out[1] = (uint8_t)length;
+    memcpy(out + 2, version, length);
+    protocol_put_u16(out + 14, 0u);
 }

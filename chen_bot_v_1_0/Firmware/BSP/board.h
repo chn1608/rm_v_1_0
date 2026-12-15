@@ -36,15 +36,34 @@ bool board_imu_init(void);
 bool board_links_init(void);
 
 /* Permille of full scale, already limited by the caller. STBY is controlled
- * separately so "output enabled" is never implied by a non-zero command. */
-void board_motor_set(int16_t left, int16_t right);
+ * separately so "output enabled" is never implied by a non-zero command.
+ * Returns false for a bad range or an unready/isolated bridge. */
+bool board_motor_set(int16_t left, int16_t right);
 void board_motor_off(void);
-void board_motor_enable(bool enable);
+bool board_motor_enable(bool enable);
 bool board_motor_enabled(void);
 void board_servo_set(uint16_t pulse_us);
 bool board_power_set(bool enable);
 bool board_power_ready(void);
 bool board_power_closed(void);
+typedef struct {
+    bool pwm_ready;
+    bool enabled;
+    int16_t left;
+    int16_t right;
+    uint16_t left_ccr;
+    uint16_t right_ccr;
+    int8_t left_dir;
+    int8_t right_dir;
+} BoardMotorState;
+void board_motor_get_state(BoardMotorState *out);
+typedef struct {
+    uint8_t stage;  /* 0 off, 1 K2 only, 2 K1+K2 commanded */
+    bool requested;
+    bool k1_cmd;
+    bool k2_cmd;
+} BoardPowerState;
+void board_power_get_state(BoardPowerState *out);
 bool board_pwm_ready(void);
 bool board_analog_ready(void);
 bool board_encoder_ready(void);
@@ -55,7 +74,8 @@ bool board_analog_battery(Reading *out);
 bool board_analog_k1(Reading *out);
 bool board_analog_k2(Reading *out);
 /* Two point calibration: millivolts = raw * gain_milli / 1000 + offset_mv.
- * Channel 0 = bus (PC4), 1 = K1 (PA4), 2 = K2 (PA6). Returns false for a bad
+ * Channel 0 = bus (PC4); channels 1/2 (K1/K2 sense) are reserved absent in
+ * V3.2 C01 (PA4/PA6 are camera connector pins). Returns false for a bad
  * channel or an implausible gain. */
 bool board_analog_set_cal(unsigned channel, int32_t gain_milli, int32_t offset_mv);
 void board_analog_refresh(void);
@@ -65,15 +85,17 @@ bool board_relay_state(unsigned relay, bool *closed);
 /* Signed count difference since the previous call (hardware counter wrap is
  * handled by the cast; at a 5 ms poll the delta never approaches +-32768). */
 int16_t board_encoder_delta(unsigned wheel);
+uint16_t board_encoder_raw(unsigned wheel);
 int32_t board_encoder_total(unsigned wheel);
 void board_encoder_reset_total(void);
 
 void board_iwdg_start(uint32_t timeout_ms);
 void board_iwdg_feed(void);
 bool board_iwdg_running(void);
-/* Bounded exception for flash operations: while held, the 1 ms tick feeds the
- * watchdog so a 2 s sector erase cannot reset the MCU. The hold lapses by
- * itself, so a stuck erase still ends in a reset. */
+/* Bounded exception intended for a runtime sector erase. V1.5.4 has no runtime
+ * erase (PARAM_SAVE only appends; full-sector compaction happens at boot
+ * before the IWDG starts), so these remain unused/dead code. If a runtime
+ * erase is added, bind this and test that the hold lapses before reset. */
 void board_iwdg_hold(uint32_t max_ms);
 bool board_iwdg_held(void);
 void board_iwdg_tick(void);

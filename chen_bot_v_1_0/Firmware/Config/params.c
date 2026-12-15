@@ -15,7 +15,7 @@ static const ParamInfo table[PARAM_COUNT] = {
     [PARAM_TELEMETRY_MS] = {"telemetry_ms", 20, 1000, (int32_t)CHEN_TELEMETRY_PERIOD_MS, PARAM_RUNTIME, "ms"},
     [PARAM_MOTOR_LIMIT] = {"motor_limit", 100, BOARD_MOTOR_LIMIT_PERMILLE, BOARD_MOTOR_LIMIT_PERMILLE, PARAM_SAFETY, "permille"},
     [PARAM_MOTOR_RAMP] = {"motor_ramp", 1, 200, BOARD_MOTOR_RAMP_STEP, PARAM_RUNTIME, "permille/tick"},
-    [PARAM_REVERSAL_TICKS] = {"reversal_ticks", 0, 200, (int32_t)BOARD_MOTOR_REVERSAL_TICKS, PARAM_SAFETY, "ticks"},
+    [PARAM_REVERSAL_TICKS] = {"reversal_ticks", 1, 200, (int32_t)BOARD_MOTOR_REVERSAL_TICKS, PARAM_SAFETY, "ticks"},
     [PARAM_SERVO_CENTER_US] = {"servo_center_us", 1000, 2000, (int32_t)BOARD_SERVO_CENTER_US, PARAM_CAL, "us"},
     [PARAM_SERVO_MIN_US] = {"servo_min_us", 500, 1500, (int32_t)BOARD_SERVO_MIN_US, PARAM_CAL, "us"},
     [PARAM_SERVO_MAX_US] = {"servo_max_us", 1500, 2500, (int32_t)BOARD_SERVO_MAX_US, PARAM_CAL, "us"},
@@ -33,7 +33,7 @@ static const ParamInfo table[PARAM_COUNT] = {
     [PARAM_PID_KI] = {"pid_ki", 0, 20000, 400, PARAM_CAL, "x1000"},
     [PARAM_PID_KD] = {"pid_kd", 0, 20000, 0, PARAM_CAL, "x1000"},
     [PARAM_STALL_PWM] = {"stall_pwm", 200, 1000, BOARD_STALL_PWM_PERMILLE, PARAM_SAFETY, "permille"},
-    [PARAM_STALL_MS] = {"stall_ms", 200, 5000, (int32_t)BOARD_STALL_MS, PARAM_SAFETY, "ms"},
+    [PARAM_STALL_MS] = {"stall_ms", 200, 2000, (int32_t)BOARD_STALL_MS, PARAM_SAFETY, "ms"},
 };
 
 const ParamInfo *params_info(ParamId id)

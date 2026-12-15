@@ -352,7 +352,9 @@ void hmi_handle_key(Hmi *hmi, Key key)
         if (hmi->selected + 1u < pages[hmi->page].count) ++hmi->selected;
         break;
     case KEY_CENTER:
-        hmi->detail = true;
+        /* On the motor page CENTER is the local ARM/STOP action; opening the
+         * detail overlay as well would perform both actions on one press. */
+        if (hmi->page != HMI_PAGE_MOTOR) hmi->detail = true;
         break;
     default:
         break;
