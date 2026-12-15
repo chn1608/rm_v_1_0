@@ -30,19 +30,26 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * chen_bot_v_1_0 remote, V1.5.3 / V1.5.3M1a Android maintenance.
+ * chen_bot_v_1_0 remote, V1.5.4 Android maintenance (M1a-compatible base).
  *
  * Connection status bar: colour + text for the current BLE stage, the peer
  * address, TX/RX/error counters and the firmware identity reported by the
  * vehicle. Controls stay disabled until the link is actually ready. V1.5.2
  * firmware no longer requires the physical re-enable to arm; the e-stop is a
  * displayed diagnostic instead of an interlock.
+ *
+ * V1.5.4 adds read-only MOTOR_DIAG (0x0F/0x8F) and BUILD_INFO (0x12/0x92)
+ * telemetry.  Both queries are feature-gated on the VERSION bitmap and are
+ * skipped on older firmware.  The M1a startup/UI compatibility rules (no
+ * API 29/30 class references, no manifest theme, requestWindowFeature and
+ * API 35-only legacy WindowInsets getters) are intentionally unchanged.
  */
 public class MainActivity extends Activity implements BleLink.Listener {
 
     private static final int REQUEST_PERMISSIONS = 1;
     private static final int SPEED_PERMILLE = 300;
-    private static final String APP_VERSION = "V1.5.3M1a";
+    private static final String APP_VERSION = "V1.5.4";
+    private static final int DIAG_POLL_MS = 1000;
 
     /* Firmware V1.5.3 supervises a BLE owner by the last valid application
      * frame inside link_timeout_ms (default 500 ms).  A 500 ms status poll was
@@ -64,6 +71,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private TextView counterText;
     private TextView versionText;
     private TextView telemetryView;
+    private TextView diagView;
     private TextView logView;
     private TextView servoLabel;
     private ListView deviceList;
@@ -78,7 +86,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private int rxCount;
     private int errCount;
     private int linkState = BleLink.STATE_IDLE;
-    private boolean relaxedPolicy;   /* firmware >= 1.5.2 */
+    private boolean relaxedPolicy;   /* firmware 1.5.2/1.5.3 only; V1.5.4 restored PE2/PE3 */
     private boolean armed;
     private boolean keepaliveRunning;
     private boolean directionHeld;
@@ -88,6 +96,19 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private boolean paused;
     private boolean takeoverPending;
     private final Map<Integer, Integer> pendingCommands = new HashMap<>();
+
+    /* V1.5.4 firmware identity and read-only diagnostics state. */
+    private String versionBase = "";
+    private String versionKey = "";
+    private boolean buildInfoSupported;
+    private boolean buildInfoLogged;
+    private String buildInfoVersion = "";
+    private String buildInfoForVersion = "";
+    private long lastBuildInfoRequestMs;
+    private boolean motorDiagSupported;
+    private boolean diagPolling;
+    private boolean diagDataShown;
+    private String diagLogKey = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -108,13 +129,14 @@ public class MainActivity extends Activity implements BleLink.Listener {
         configureEdgeToEdge();
         ensurePermissions();
         renderState(BleLink.STATE_IDLE, "未连接");
-        log("安卓 App " + APP_VERSION + "（BLE 保持会话 + 边到边适配）");
+        log("安卓 App " + APP_VERSION + "（BLE 保持会话 + 边到边适配 + 只读诊断）");
     }
 
     @Override
     protected void onDestroy() {
         paused = true;
         stopPolling();
+        stopDiagPoll();
         setArmed(false);
         takeoverPending = false;
         pendingCommands.clear();
@@ -132,6 +154,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
             send(Protocol.MSG_VERSION, null);
             if (armed) {
                 startKeepalive();
+            }
+            if (motorDiagSupported) {
+                startDiagPoll();
             }
         }
     }
@@ -151,6 +176,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
             send(Protocol.MSG_DISARM, null);
         }
         stopPolling();
+        stopDiagPoll();
         setArmed(false);
         directionHeld = false;
         directionLeft = 0;
@@ -243,6 +269,13 @@ public class MainActivity extends Activity implements BleLink.Listener {
         telemetryView.setTextSize(15);
         telemetryView.setText("等待状态帧…");
         root.addView(telemetryView);
+
+        /* V1.5.4 read-only diagnostic summary (empty/-- on older firmware). */
+        diagView = new TextView(this);
+        diagView.setTextSize(12);
+        diagView.setTextColor(0xFF455A64);
+        diagView.setText("电机诊断：--");
+        root.addView(diagView);
 
         /* ---- controls (disabled until ready) ---- */
         controls = new LinearLayout(this);
@@ -513,7 +546,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private static boolean tracksAck(int type) {
         return type == Protocol.MSG_ARM || type == Protocol.MSG_DISARM
                 || type == Protocol.MSG_STOP || type == Protocol.MSG_MOTION
-                || type == Protocol.MSG_SERVO || type == Protocol.MSG_PING;
+                || type == Protocol.MSG_SERVO || type == Protocol.MSG_PING
+                || type == Protocol.MSG_MOTOR_DIAG || type == Protocol.MSG_BUILD_INFO;
     }
 
     private int removePending(int sequence) {
@@ -532,6 +566,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
             case Protocol.MSG_STATUS: return "STATUS";
             case Protocol.MSG_HEALTH: return "HEALTH";
             case Protocol.MSG_VERSION: return "VERSION";
+            case Protocol.MSG_MOTOR_DIAG: return "MOTOR_DIAG";
+            case Protocol.MSG_BUILD_INFO: return "BUILD_INFO";
             default: return String.format(Locale.US, "0x%02X", type);
         }
     }
@@ -635,6 +671,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         linkState = state;
         if (state != BleLink.STATE_READY) {
             stopPolling();
+            stopDiagPoll();
             setArmed(false);
             directionHeld = false;
             directionLeft = 0;
@@ -643,7 +680,12 @@ public class MainActivity extends Activity implements BleLink.Listener {
             takeoverPending = false;
             pendingCommands.clear();
             telemetryView.setText("等待状态帧…");
+            diagView.setText("电机诊断：--");
+            diagDataShown = false;
+            diagLogKey = "";
+            motorDiagSupported = false;
             if (state == BleLink.STATE_IDLE || state == BleLink.STATE_ERROR) {
+                resetFirmwareIdentity();
                 versionText.setText("固件：--");
             }
         }
@@ -741,6 +783,33 @@ public class MainActivity extends Activity implements BleLink.Listener {
         ui.removeCallbacks(statusPoll);
     }
 
+    /* V1.5.4 read-only motor diagnostics, only while the firmware advertises
+     * feature bit 13.  Open-loop diagnostics need no ARM/owner change. */
+    private final Runnable diagPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!diagPolling || paused || linkState != BleLink.STATE_READY || !motorDiagSupported) {
+                diagPolling = false;
+                return;
+            }
+            send(Protocol.MSG_MOTOR_DIAG, null);
+            ui.postDelayed(this, DIAG_POLL_MS);
+        }
+    };
+
+    private void startDiagPoll() {
+        if (diagPolling || !motorDiagSupported || paused || linkState != BleLink.STATE_READY) {
+            return;
+        }
+        diagPolling = true;
+        ui.postDelayed(diagPoll, DIAG_POLL_MS);
+    }
+
+    private void stopDiagPoll() {
+        diagPolling = false;
+        ui.removeCallbacks(diagPoll);
+    }
+
     private final Runnable statusPoll = new Runnable() {
         @Override
         public void run() {
@@ -761,6 +830,14 @@ public class MainActivity extends Activity implements BleLink.Listener {
             case Protocol.MSG_VERSION_REPLY:
                 showVersion(frame);
                 break;
+            case Protocol.MSG_MOTOR_DIAG_REPLY:
+                removePending(frame.sequence);
+                showMotorDiag(frame);
+                break;
+            case Protocol.MSG_BUILD_INFO_REPLY:
+                removePending(frame.sequence);
+                showBuildInfo(frame);
+                break;
             case Protocol.MSG_MOTION_REPLY:
                 /* Successful MOTION replies echo the sequence but are not
                  * ACKs. Keep the silent heartbeat from filling the log. */
@@ -780,7 +857,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private void handleAck(Protocol.Frame frame) {
         int type = removePending(frame.sequence);
-        log("ACK " + (type >= 0 ? commandName(type) : "#" + frame.sequence));
+        if (type != Protocol.MSG_MOTOR_DIAG && type != Protocol.MSG_BUILD_INFO) {
+            log("ACK " + (type >= 0 ? commandName(type) : "#" + frame.sequence));
+        }
         if (type == Protocol.MSG_ARM) {
             takeoverPending = false;
             directionHeld = false;
@@ -805,6 +884,18 @@ public class MainActivity extends Activity implements BleLink.Listener {
         } else if (type == Protocol.MSG_MOTION
                 && (reason == Protocol.ACK_NOT_ARMED || reason == Protocol.ACK_STATE)) {
             setArmed(false);
+        } else if (type == Protocol.MSG_MOTOR_DIAG) {
+            motorDiagSupported = false;
+            diagDataShown = false;
+            stopDiagPoll();
+            diagView.setText("电机诊断：固件不支持（NAK " + reason + "）");
+            log("固件不支持电机诊断查询，已停止发送");
+        } else if (type == Protocol.MSG_BUILD_INFO) {
+            buildInfoSupported = false;
+            buildInfoVersion = "";
+            buildInfoForVersion = versionKey;
+            renderVersionText();
+            log("固件不支持构建信息查询，已降级显示");
         }
     }
 
@@ -857,17 +948,170 @@ public class MainActivity extends Activity implements BleLink.Listener {
         int patch = f.u8(2);
         int profile = f.u8(3);
         int protocol = f.u8(4);
-        relaxedPolicy = major > 1 || (major == 1 && (minor > 5 || (minor == 5 && patch >= 2)));
-        long features = 0;
-        if (f.payload.length >= 12) {
-            features = (f.u8(9) & 0xFFL) | ((f.u8(10) & 0xFFL) << 8) | ((f.u8(11) & 0xFFL) << 16);
+        relaxedPolicy = major == 1 && minor == 5 && (patch == 2 || patch == 3);
+        long features = Protocol.versionFeatures(f.payload);
+        String key = major + "." + minor + "." + patch;
+        if (!key.equals(versionKey)) {
+            versionKey = key;
+            buildInfoVersion = "";
+            buildInfoLogged = false;
+            buildInfoForVersion = "";
+            diagLogKey = "";
+            diagDataShown = false;
+            motorDiagSupported = false;
+            buildInfoSupported = false;
         }
-        versionText.setText(String.format(Locale.US,
-                "固件 V%d.%d.%d · %s · 协议 0x%02X\n功能 0x%06X%s%s%s",
+        motorDiagSupported = Protocol.hasFeature(features, Protocol.FEATURE_MOTOR_DIAG);
+        buildInfoSupported = Protocol.hasFeature(features, Protocol.FEATURE_BUILD_INFO);
+        if (!buildInfoSupported) {
+            buildInfoVersion = "";
+            buildInfoForVersion = "";
+            buildInfoLogged = false;
+        }
+        versionBase = String.format(Locale.US,
+                "固件 V%d.%d.%d · %s · 协议 0x%02X\n功能 0x%06X%s%s%s%s%s",
                 major, minor, patch, profileName(profile), protocol, features,
-                (features & 0x01) != 0 ? " 动力" : "",
-                (features & 0x02) != 0 ? " 编码器" : "",
-                (features & 0x20) != 0 ? " 看门狗" : ""));
+                (features & Protocol.FEATURE_ACTUATION) != 0 ? " 动力" : "",
+                (features & Protocol.FEATURE_ENCODER) != 0 ? " 编码器" : "",
+                (features & Protocol.FEATURE_IWDG) != 0 ? " 看门狗" : "",
+                (features & Protocol.FEATURE_MOTOR_DIAG) != 0 ? " 电机诊断" : "",
+                (features & Protocol.FEATURE_BUILD_INFO) != 0 ? " 构建信息" : "");
+        if (buildInfoSupported && buildInfoVersion.isEmpty()) {
+            long now = System.currentTimeMillis();
+            if (!key.equals(buildInfoForVersion) || now - lastBuildInfoRequestMs > 3000) {
+                buildInfoForVersion = key;
+                lastBuildInfoRequestMs = now;
+                send(Protocol.MSG_BUILD_INFO, null);
+            }
+        }
+        if (motorDiagSupported) {
+            startDiagPoll();
+            if (!diagDataShown) {
+                diagView.setText("电机诊断：等待数据…");
+            }
+        } else {
+            stopDiagPoll();
+            diagDataShown = false;
+            diagView.setText("电机诊断：当前固件不支持（需 V1.5.4+）");
+        }
+        renderVersionText();
+    }
+
+    private void renderVersionText() {
+        if (versionBase.isEmpty()) {
+            versionText.setText("固件：--");
+            return;
+        }
+        String buildLine;
+        if (!buildInfoVersion.isEmpty()) {
+            buildLine = "构建版本 " + buildInfoVersion;
+        } else if (buildInfoSupported) {
+            buildLine = "构建版本 查询中…";
+        } else {
+            buildLine = "构建版本 --（固件未提供）";
+        }
+        versionText.setText(versionBase + "\n" + buildLine);
+    }
+
+    private void resetFirmwareIdentity() {
+        versionBase = "";
+        versionKey = "";
+        buildInfoSupported = false;
+        buildInfoLogged = false;
+        buildInfoVersion = "";
+        buildInfoForVersion = "";
+        lastBuildInfoRequestMs = 0;
+        motorDiagSupported = false;
+        diagLogKey = "";
+        diagDataShown = false;
+        relaxedPolicy = false;
+    }
+
+    private void showBuildInfo(Protocol.Frame f) {
+        Protocol.BuildInfo info;
+        try {
+            info = Protocol.BuildInfo.decode(f.payload);
+        } catch (IllegalArgumentException error) {
+            log("忽略异常 BUILD_INFO 帧：" + error.getMessage());
+            return;
+        }
+        if (info.version.isEmpty()) {
+            buildInfoSupported = false;
+            buildInfoVersion = "";
+            buildInfoForVersion = versionKey;
+            renderVersionText();
+            log("BUILD_INFO 版本串为空");
+            return;
+        }
+        buildInfoSupported = true;
+        buildInfoVersion = info.version;
+        buildInfoForVersion = versionKey;
+        renderVersionText();
+        if (!buildInfoLogged) {
+            buildInfoLogged = true;
+            log("固件构建版本 " + info.version + "（BUILD_INFO）");
+        }
+    }
+
+    private void showMotorDiag(Protocol.Frame f) {
+        Protocol.MotorDiag diag;
+        try {
+            diag = Protocol.MotorDiag.decode(f.payload);
+        } catch (IllegalArgumentException error) {
+            log("忽略异常 MOTOR_DIAG 帧：" + error.getMessage());
+            return;
+        }
+        diagDataShown = true;
+        StringBuilder text = new StringBuilder();
+        text.append(String.format(Locale.US,
+                "电机诊断（只读） · 控制端 %s · 最近拒绝 %s\n",
+                ownerName(diag.owner), denyName(diag.lastDeny)));
+        text.append(String.format(Locale.US,
+                "PWM CCR L %d / R %d · 方向 L %+d / R %+d · STBY %s · 保护 %s\n",
+                diag.leftPwmCcr, diag.rightPwmCcr, diag.leftDir, diag.rightDir,
+                diag.motorEnabled() ? "已使能" : "未使能",
+                diag.guardTripped() ? "已触发" : "正常"));
+        text.append(String.format(Locale.US,
+                "堵转 L %d / R %d ms · 预算 %d ms · 编码器 %s · RPM有效 L %s / R %s\n",
+                diag.leftStallMs, diag.rightStallMs, diag.sharedBudgetMs,
+                diag.encoderReady() ? "就绪" : "未就绪",
+                diag.leftRpmValid() ? "是" : "否", diag.rightRpmValid() ? "是" : "否"));
+        text.append(String.format(Locale.US,
+                "累计 L %d / R %d · 转速 L %d / R %d rpm · 速度闭环 %s · 目标 L %d / R %d rpm",
+                diag.leftEncTotal, diag.rightEncTotal, diag.leftRpm, diag.rightRpm,
+                diag.speedLoopEnabled() ? "启用" : "关闭",
+                diag.leftSetpointRpm, diag.rightSetpointRpm));
+        diagView.setText(text.toString());
+
+        /* Log on state transitions, not on every 1 Hz poll or ramping count. */
+        String signature = diag.owner + "/" + diag.lastDeny + "/" + diag.flags + "/"
+                + diag.flags3 + "/" + diag.linkStage;
+        if (!signature.equals(diagLogKey)) {
+            diagLogKey = signature;
+            log(String.format(Locale.US,
+                    "电机诊断：PWM L %d/R %d CCR · 方向 L %+d/R %+d · STBY %s · 堵转 L %d/R %d ms · 编码器累计 L %d/R %d · RPM有效 L %s/R %s",
+                    diag.leftPwmCcr, diag.rightPwmCcr, diag.leftDir, diag.rightDir,
+                    diag.motorEnabled() ? "使能" : "断开",
+                    diag.leftStallMs, diag.rightStallMs,
+                    diag.leftEncTotal, diag.rightEncTotal,
+                    diag.leftRpmValid() ? "是" : "否", diag.rightRpmValid() ? "是" : "否"));
+        }
+    }
+
+    private String denyName(int code) {
+        if (code == Protocol.DIAG_LAST_DENY_NONE) {
+            return "--";
+        }
+        switch (code) {
+            case Protocol.ACK_DENIED: return "拒绝(1)";
+            case Protocol.ACK_RANGE: return "范围(2)";
+            case Protocol.ACK_UNKNOWN: return "未知(3)";
+            case Protocol.ACK_LENGTH: return "长度(4)";
+            case Protocol.ACK_NOT_ARMED: return "未ARM(5)";
+            case Protocol.ACK_STATE: return "状态(6)";
+            case Protocol.ACK_REENABLE: return "再使能(7)";
+            default: return "码" + code;
+        }
     }
 
     private String profileName(int profile) {
@@ -901,51 +1145,56 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (f.payload.length < Protocol.STATUS_BYTES_V1) {
             return;
         }
-        int state = f.u8(1);
-        int owner = f.u8(2);
+        Protocol.Status status;
+        try {
+            status = Protocol.Status.decode(f.payload);
+        } catch (IllegalArgumentException error) {
+            return;
+        }
+        int state = status.state;
+        int owner = status.owner;
         currentOwner = owner;
-        int flags = f.u8(3);
-        int leftOut = f.s16(8);
-        int rightOut = f.s16(10);
-        int servoUs = f.u16(12);
-        int batteryMv = f.u16(16);
-        long faults = f.u32(20);
-        long uptime = f.u32(24);
-        boolean batteryValid = (flags & Protocol.FLAG_BATTERY) != 0;
-        boolean powerOn = (flags & Protocol.FLAG_POWER) != 0;
-        boolean layout2 = f.payload.length >= Protocol.STATUS_BYTES;
-
-        int rpmLeft = layout2 ? f.s16(36) : 0;
-        int rpmRight = layout2 ? f.s16(38) : 0;
-        int k1Mv = layout2 ? f.u16(40) : 0;
-        int k2Mv = layout2 ? f.u16(42) : 0;
-        int flags2 = layout2 ? f.u8(46) : 0;
-        boolean estop = (flags2 & Protocol.FLAG2_ESTOP) != 0;
-        boolean canReenable = (flags2 & Protocol.FLAG2_REENABLE) != 0;
+        boolean batteryValid = status.batteryValid();
+        boolean powerOn = status.powerOn();
+        boolean layout2 = status.layout2;
+        boolean estop = status.estop();
+        boolean canReenable = status.reenablePending();
+        boolean encoderReady = layout2 && status.encoderReady();
+        boolean speedLoop = layout2 && status.speedLoop();
 
         StringBuilder text = new StringBuilder();
         text.append(String.format(Locale.US, "状态 %s · 控制权 %s\n", stateName(state), ownerName(owner)));
         text.append(String.format(Locale.US, "电池 %s · 舵机 %d us\n",
-                batteryValid ? String.format(Locale.US, "%.2f V", batteryMv / 1000.0) : "--", servoUs));
+                batteryValid ? String.format(Locale.US, "%.2f V", status.batteryMv / 1000.0) : "--",
+                status.servoUs));
         if (layout2) {
-            text.append(String.format(Locale.US, "转速 L %d / R %d rpm\n", rpmLeft, rpmRight));
-            if (k1Mv == Protocol.ABSENT_MV && k2Mv == Protocol.ABSENT_MV) {
+            text.append(String.format(Locale.US, "转速 L %d / R %d rpm · 堵转计时 %d ms\n",
+                    status.rpmLeft, status.rpmRight, status.stallMs));
+            if (status.k1Mv == Protocol.ABSENT_MV && status.k2Mv == Protocol.ABSENT_MV) {
                 text.append("K1/K2 后电压 未装配（V3.2 C01：PA4/PA6 只在摄像头座）\n");
             } else {
-                text.append(String.format(Locale.US, "K1 后 %.2f V · K2 后 %.2f V\n", k1Mv / 1000.0, k2Mv / 1000.0));
+                text.append(String.format(Locale.US, "K1 后 %.2f V · K2 后 %.2f V\n",
+                        status.k1Mv / 1000.0, status.k2Mv / 1000.0));
             }
         }
-        text.append(String.format(Locale.US, "左 %d‰ 右 %d‰ · 运行 %d s\n", leftOut, rightOut, uptime));
+        text.append(String.format(Locale.US, "指令 左 %d‰ 右 %d‰\n",
+                status.leftCmd, status.rightCmd));
+        text.append(String.format(Locale.US, "输出 左 %d‰ 右 %d‰ · 运行 %d s\n",
+                status.leftOut, status.rightOut, status.uptime));
         text.append("动力 ").append(powerOn ? "已闭合" : "断开");
         if (relaxedPolicy) {
             text.append(" · 急停 ").append(estop ? "触发（不拦截）" : "正常（仅显示）");
         } else {
-            text.append(" · 急停 ").append(estop ? "触发" : "正常");
+            text.append(" · 急停 ").append(estop ? "触发（联锁）" : "正常");
         }
         if (canReenable && !relaxedPolicy) {
             text.append(" · 可再使能");
         }
-        text.append('\n').append("故障 ").append(faultNames(faults));
+        if (layout2) {
+            text.append(" · 编码器 ").append(encoderReady ? "就绪" : "未就绪");
+            text.append(" · 速度闭环 ").append(speedLoop ? "启用" : "关闭");
+        }
+        text.append('\n').append("故障 ").append(faultNames(status.faults));
         text.append('\n');
         if (state == Protocol.STATE_FAULT || state == Protocol.STATE_ESTOP) {
             text.append("故障锁存：排除后按车上 PE3 清除，再 ARM");
