@@ -1,5 +1,61 @@
 # 通信协议 V1.5.3（三端共用；V1.5.3M1 不改协议）
 
+> **V1.5.4.4 增补（2026-12-16）**：帧格式、旧命令号、STATUS 48 B、VERSION 12 B、旧字段均不变。新增唯一只读命令 **`0x0F` / `0x8F` MOTOR_DIAG（64 B）**，feature bit `0x002000`；旧 PC M1/Android M1a 不发送即可继续互操作，旧主机顶部仍只显示 VERSION 三段 `1/5/4`；LCD/HEX/构建清单为完整 `1.5.4.4`。**首轮 BLE 非零 MOTION 返回 ACK_DENIED（BLE ARM/SERVO/STOP/零目标保留）；PC 有线电机入口为 `pc_motor_debug`，旧 PC M1 不作为异常工况控制端。** 以下 §V1.5.4.4 为本轮新增；其余为历史冻结说明，仍适用于未变字段。
+
+## V1.5.4.4 MOTOR_DIAG（只读、同拍已完成控制拍）
+
+- 请求：`type=0x0F`，`length=0`（旧客户端从不发送；新 `pc_motor_debug diag` 发送）。
+- 应答：`type=0x8F`，`length=64`，`sequence` 原样返回。查询由 control 任务在**完成本拍输出/发布后**构造；**不刷新 200 ms 运动心跳、不清任何故障、不触发运动/授权**。
+- 若请求在 STOP/失权之后到达，仍按当前状态回答；首因在清目标前保存、跨 STOP 保留，直到新 ARM 才清。
+- 旧 STATUS/FAULT 兼容：STATUS 的 `left/right out`、`motion_permitted`、`estop_active`、faults 位含义不变；旧 FAULTS 仍可能是混合位，不能替代本查询。
+- 缺测边界：无继电器触点/电流/温度反馈时，相关字段不伪造；`power_stage` 是软件阶段，不是触点闭合或 VM 实测。软件 out/CCR 不是电机已转。
+
+**64 B 布局（little-endian）**
+
+|偏移|长度|字段|说明|
+|---:|---:|---|---|
+|0|1|diag_version|1|
+|1|1|profile|1=SIM, 2=BENCH, 3=RUN|
+|2|1|state|SafetyState 枚举值|
+|3|1|owner|0 none/1 local/2 ble/3 pc|
+|4|4|faults|当前 `safety.faults`（旧位兼容）|
+|8|1|cause|首因枚举（见下）|
+|9|1|cause_detail|NAK 原因/驱动/反馈子原因；无则 0|
+|10|1|wheel|0=左、1=右、2=两轮、255=无|
+|11|1|first_owner|首因 MOTION 的来源 owner|
+|12|2|first_seq|首因 MOTION 的 seq|
+|14|4|first_ms|首因记录时刻（HAL tick）|
+|18|2|left_req|首因 MOTION 请求左值（有符号 permille）|
+|20|2|right_req|首因 MOTION 请求右值|
+|22|2|left_cmd|当拍安全目标左值（清目标后为 0）|
+|24|2|right_cmd|当拍安全目标右值|
+|26|2|left_out|当拍已交付真实驱动函数的目标左值|
+|28|2|right_out|当拍已交付目标右值|
+|30|2|left_ccr|TIM5 CH1 当前 CCR（只读状态）|
+|32|2|right_ccr|TIM5 CH3 当前 CCR|
+|34|1|left_dir|-1/0/1（有符号）|
+|35|1|right_dir|-1/0/1|
+|36|1|power_stage|0=无、1=K2 已请求、2=K2+K1 ready；软件阶段|
+|37|1|power_want|`safety.want_power`|
+|38|1|voltage_valid|当拍电压有效（含采样年龄）|
+|39|1|power_ok|当拍电压在 12.0–17.4/17.5 V 窗口|
+|40|2|voltage_mv|当拍 battery mV；无效为 0（看 valid）|
+|42|2|voltage_age_ms|采样年龄；无效/超范围饱和为 0xFFFF|
+|44|1|flags1|bit0 armed, bit1 motor_enabled, bit2 pwm_ready, bit3 estop_monitored, bit4 estop_active(raw), bit5 estop_configured, bit6 speed_loop, bit7 encoder_ready|
+|45|1|feedback_flags|bit0 left rpm valid, bit1 right rpm valid, bit2 speed_loop_on（首轮开环为 0）|
+|46|2|rpm_left|最近测速（有符号）；开环未证时不得当真实转速|
+|48|2|rpm_right|同上|
+|50|1|flags2|bit0 gate_now, bit1 power_ready, bit2 chassis_stall_tripped, bit3 first_cause_valid, bit4 diag_pending|
+|51|1|reserved|0|
+|52|4|session|当前 safety session|
+|56|4|uptime_s|当前 tick/1000|
+|60|4|version_code|1050404（V1.5.4.4）|
+
+**cause 枚举**：0 none、1 ok、2 not-armed、3 owner-mismatch、4 motion-rejected、5 power-wait、6 voltage-invalid、7 voltage-range、8 estop、9 motor-latch、10 pwm-not-ready、11 driver-fail、12 feedback、13 motion-timeout、14 ble-isolated、15 output-budget。  
+**首因规则**：非零 MOTION 首次被受理/拒绝、或首次出现门控/驱动原因时记录，不因后续故障、清目标或 STOP 覆盖；正常 K2→K1 等待在输出实际非零后从 `power-wait` 升为 `ok`；`power-wait` 不代表堵转；真正驱动/编码器故障才进入局部锁存。  
+**新增 feature bit**：`0x002000`（MOTOR_DIAG）；VERSION 仍 12 B，三段仍 1/5/4。  
+**首轮 BLE**：`MSG_MOTION` 非零且来源 `OWNER_BLE` → `0x91 ACK_DENIED`，不改队列/停止语义；旧 Android 的 ARM/SERVO/STOP 保留。
+
 > **V1.5.4.3 增补（2026-12-15）**：帧格式、命令号、STATUS 48 B、VERSION 12 B、feature 位均**不变**；无 BUILD_INFO/MOTOR_DIAG/SYS_DIAG。
 > 固件 VERSION 三段为 **1/5/4**；完整 `1.5.4.3` 仅由 LCD（四段）、HEX 文件名、构建清单给出。旧 PC V1.5.3M1 与 Android M1a
 > 不改、不重编，可连接并发送既有 MOTION/SERVO/ARM/STOP；旧主机顶部只能显示三段 1.5.4。任何未来新增协议必须另行 feature 门控与双端测试。

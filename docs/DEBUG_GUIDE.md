@@ -1,5 +1,12 @@
 # 构建、烧录与调试指南 V1.5.3 / V1.5.3M1 / Android M1a（PC + Android 维护）
 
+> **V1.5.4.4 增补（2026-12-16）**：原地在 V1.5.4.3 工作树增量构建，版本 `1.5.4.4`（VERSION 仍 1/5/4，LCD/HEX/清单完整四段）。  
+> 构建：`cd chen_bot_v_1_0` → `python Tools\build.py host`、`python Tools\build.py arm --profile all` → Keil RUN：`UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0`。  
+> 本轮 Keil：**0 Error/0 Warning**，Code=67712 RO=10924 RW=180 ZI=25380；输出 `chen_bot_v1.5.4.4.hex`（SHA-256 见 [`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)）。  
+> 首轮 PC 有线电机入口：`cd pc_motor_debug` → `python motor_debug.py --port COMx`；命令见 [`../pc_motor_debug/README.md`](../pc_motor_debug/README.md)。只做单轮、开环、无编码器、默认 ≤300‰、短时限时；**不自动 ARM/不自动重连/不自动升占空**。  
+> 只读诊断：`motor_debug.py` 的 `diag` 发 `0x0F`，固件在完成控制拍后回 64 B `0x8F`；旧 `status` 不变。  
+> **AI 不烧录/不擦除/不上电/不 ARM/不发运动命令。** V1.5.4.4 现场由负责人按 [`V1.5.4.4_FIELD_EVIDENCE.md`](V1.5.4.4_FIELD_EVIDENCE.md) 执行；先确认 NC1/NC2、限流/保险、HEX SHA 与烧录路径；任何异常立即断电并回退冻结 V1.5.3（负责人另批）。
+
 > **V1.5.4.3 增补（2026-12-15）**：本工程从 tag `servo-release-20261215`（0949ca7）重建；构建命令仍为
 > `python Tools\build.py host`、`python Tools\build.py arm --profile all`、Keil `UV4 -r`，host 新增 `tests_motor_app.exe`。
 > Keil `ListingPath` 已改到工作树 `build\keil\chen_bot_v_1_0\`，避免 MAP 落到用户目录。产物识别：VERSION 1/5/4 + LCD V1.5.4.3。

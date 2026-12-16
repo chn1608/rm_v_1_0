@@ -1,5 +1,9 @@
 # PC 上位机 V1.5.3M1（维护版）
 
+> **V1.5.4.4 增补（2026-12-16）**：冻结的 `pc_host`（M1）**未改**；新增独立 `pc_motor_debug/`（复用 `pc_host/protocol.py` + `serial_link.py`），用于首轮 PC 有线单轮开环调试。  
+> 支持：显式 `arm`、`status`、`diag`、`left/right <duty> <ms>`、`both`、`hold left|right`、`release`、`stop`、`quit`；默认占空 ≤300‰、hold ≤2 s、100 ms 续发、350 ms 状态超时；状态过期/写失败/失焦/EOF/Ctrl+C/退出清意图并 STOP；不自动 ARM/重连/重试。详见 [`../pc_motor_debug/README.md`](../pc_motor_debug/README.md)。  
+> 电机控制纪律（R20）：首轮以新 CLI 为 PC 电机控制端；旧 PC M1 保留成功舵机/接收功能，**不作为电机异常工况已验证控制端**；旧 M1 不显示 `MOTOR_DIAG`。40 项冻结 PC 测试本轮通过。
+
 > **V1.5.4.3 增补（2026-12-15）**：PC 代码未改；旧 PC M1 与 V1.5.4.3 固件仍可连接/控制舵机和发送 MOTION；顶部仍显示三段 1.5.4，
 > 完整 1.5.4.3 见 LCD/HEX/构建清单。未新增 PC 版本/未重装；40 项冻结 PC 测试本轮通过。无需 BUILD_INFO 字段。
 

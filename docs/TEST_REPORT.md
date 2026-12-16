@@ -1,5 +1,14 @@
 # 测试报告 V1.5.3 / V1.5.3M1 / Android M1a
 
+> **V1.5.4.4 增补（2026-12-16，实际执行）**：  
+> 本轮在 V1.5.4.3 工作树上增量构建 V1.5.4.4 软件候选；**未烧录、未上电、未进行 V1.5.4.4 实物测试**。  
+> 执行命令与结果：`python Tools\build.py host` 通过（`tests.exe`、`tests_sim.exe`、`tests_motor_app.exe`）；  
+> `python Tools\build.py arm --profile all` 通过（SIM/BENCH/RUN）；Keil RUN **0 Error/0 Warning**（Code=67712 RO=10924 RW=180 ZI=25380）；  
+> PC M1 冻结回归 **40 项**通过（PC 未改）；Android 冻结回归 **协议 5 向量 + BLE 策略**通过（APK/源码未改，未真机）；  
+> 新 `pc_motor_debug` **8 项**通过；CLI `--help` 通过。完整日志在 `build\v1544_logs\`；产物哈希见 [`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)。  
+> 新增覆盖：当前拍母线/50 ms 年龄、PE2 配置/未配置、PE3 活动拒绝、STOP 出队/中途、SAVE 拒绝不切电、BLE 非零隔离、首因跨 STOP 保留、无编码器开环、99/100 ms 时间换向、首因 64 B 解析、PC 状态过期/写失败/STOP/新会话。  
+> **未执行**：V1.5.4.4 烧录/上电、VERSION/LCD 实物核对、K1 后 VM、PWM/STBY/方向波形、电机实际转动/停止、编码器/闭环、双轮/带载、温升/长测、NC1/NC2 实测、Android 真机 BLE 电机（本轮明确隔离）。F13 仍无新第一首因现场证据，**未知**。
+
 日期：2026-12-14　｜　版本：固件 1.5.3（成功基线）＋ PC 维护 V1.5.3M1 ＋ Android 维护 V1.5.3M1a（软件候选）
 环境：本机 Windows，Keil V5.06 update 5，GCC 8.1.0，
 Python 3.14，JDK 17，Android build-tools 34.0.0 / android-35

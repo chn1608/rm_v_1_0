@@ -1,5 +1,9 @@
 # 软件架构 V1.5.3
 
+> **V1.5.4.4 增补（2026-12-16）**：任务/通信/驱动分层不变，仍在原 control 任务唯一输出。变化仅在电机与诊断增量：  
+> 删除 V1.5.4.3 的供电无效/PE2 电机局部锁存，改为本拍许可 + 真实驱动/反馈故障锁存；RUN 真实输出 profile 的 PE2 首次健康后作为全局急停、未配置时硬件 NC1 兜底；当前拍 ADC+50 ms 年龄；时间换向；开环/闭环反馈分离；PE3 活动拒绝/新 ARM 零目标；STOP 前置/中途；LCD 电机隐式点动移除；SAVE 预切电删除且保存禁用；BLE 非零电机隔离；新增只读 `MOTOR_DIAG`（0x0F/0x8F，完成拍回答）；IWDG 首次真实心跳/遥测上限。  
+> BENCH 与 RUN 同母线/PE2 基线，SIM 无执行器；首轮只交付 RUN 候选。现场验证和残余见 `V1.5.4.4_SAFETY_GATES.md`、`V1.5.4.4_FIELD_EVIDENCE.md`。
+
 > **V1.5.4.3 增补（2026-12-15）**：仅电机域变化——`board_motor_set/enable` 可观察失败 + 状态/CCR preload、自由运行编码器差值、
 > `speed_loop` 无效反馈返回 0/invalid、`app.c` 局部电机锁存（stall/encoder/driver/供电/PE2）、最终输出仲裁（STBY 先低/再清零）、
 > 请求 epoch/session/STOP 清队列、每拍 8 条、LCD 实际电机状态。ADC/NVM/继电器/舵机/通信与 PC/Android 成功路径保持；

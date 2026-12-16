@@ -1,5 +1,7 @@
 # FreeRTOS 任务与实时性 V1.5.3
 
+> **V1.5.4.4 增补（2026-12-16）**：任务表/栈/周期/优先级**未改**。健康 mask 现在要求每任务 `beat_seen` 首次真实心跳；`board_iwdg_start` 更新超时不声明 running，`app_start` 检查失败 `board_fatal`；`telemetry_ms` 上限从 1000 收紧到 250（<300 ms 健康窗、<500 ms IWDG）。未见任务结构/优先级反转证据；真实栈高水位、最坏调度/阻塞、独立看门狗复位注入仍未实测。时间换向在 control 任务按 HAL tick 实测零时长，未改变 5 ms 节拍。详见 `V1.5.4.4_SAFETY_GATES.md`。
+
 > **V1.5.4.3 增补（2026-12-15）**：任务栈/周期/优先级**未改**；`control_step` 每拍最多处理 8 条请求，STOP/局部电机锁存不改变任务结构。
 > 局部电机故障不会调用 `safety_soft_fault`，因此不撤舵机/owner/session；10 s 断链、电源越界、强故障/看门狗仍全局。
 > 真实栈高水位/最坏调度/IWDG 仍需实物/长测；见 `V1.5.4.3_MOTOR_AUDIT.md` §9。
