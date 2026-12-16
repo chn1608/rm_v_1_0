@@ -243,9 +243,15 @@ static const char *format_value(Format format, HmiValue reading, char *buffer, u
     case FMT_SECONDS: (void)snprintf(buffer, size, "%lu s", (unsigned long)(uint32_t)v); break;
     case FMT_COUNT: (void)snprintf(buffer, size, "%lu", (unsigned long)(uint32_t)v); break;
     case FMT_VERSION:
-        if (v < 0 || v > 999999) return NULL;
-        (void)snprintf(buffer, size, "V%ld.%ld.%ld", (long)(v / 10000),
-                       (long)((v / 100) % 100), (long)(v % 100));
+        if (v < 0 || v > 99999999) return NULL;
+        if (v > 999999) {
+            (void)snprintf(buffer, size, "V%ld.%ld.%ld.%ld", (long)(v / 1000000),
+                           (long)((v / 10000) % 100), (long)((v / 100) % 100),
+                           (long)(v % 100));
+        } else {
+            (void)snprintf(buffer, size, "V%ld.%ld.%ld", (long)(v / 10000),
+                           (long)((v / 100) % 100), (long)(v % 100));
+        }
         break;
     case FMT_FAULT:
         if (v == 0) return T_NO_FAULT;

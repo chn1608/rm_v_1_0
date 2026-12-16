@@ -1,7 +1,7 @@
 #ifndef CHEN_VERSION_H
 #define CHEN_VERSION_H
 
-/* Single source of truth for the firmware version (V1.5.3).
+/* Single source of truth for the firmware version (V1.5.4.5).
  *
  * Scheme: MAJOR . MINOR . PATCH
  *   MAJOR  architecture-level change (link layer, task model)
@@ -22,14 +22,25 @@
 #define CHEN_FW_VERSION_MINOR 5
 #endif
 #ifndef CHEN_FW_VERSION_PATCH
-#define CHEN_FW_VERSION_PATCH 3
+#define CHEN_FW_VERSION_PATCH 4
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.5.3"
+#define CHEN_FW_VERSION_STR "1.5.4.5"
 #endif
 
-/* Packed form used by the HMI: major*10000 + minor*100 + patch. */
+/* V1.5.4.5: the three-byte VERSION reply stays 1/5/4 for old hosts; the full
+ * four-segment identity is carried by the LCD/build manifest. */
+#ifndef CHEN_FW_VERSION_ITERATION
+#define CHEN_FW_VERSION_ITERATION 5
+#endif
+#ifndef CHEN_FW_FULL_VERSION_STR
+#define CHEN_FW_FULL_VERSION_STR "1.5.4.5"
+#endif
+
+/* Packed form used by the HMI: major*1000000 + minor*10000 + patch*100 +
+ * iteration. 1.5.4.5 -> 1050405. */
 #define CHEN_FW_VERSION_CODE \
-    (CHEN_FW_VERSION_MAJOR * 10000 + CHEN_FW_VERSION_MINOR * 100 + CHEN_FW_VERSION_PATCH)
+    (CHEN_FW_VERSION_MAJOR * 1000000 + CHEN_FW_VERSION_MINOR * 10000 + \
+     CHEN_FW_VERSION_PATCH * 100 + CHEN_FW_VERSION_ITERATION)
 
 #endif

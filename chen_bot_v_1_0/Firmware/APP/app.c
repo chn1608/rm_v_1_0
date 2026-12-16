@@ -411,6 +411,11 @@ static void encoder_update(uint32_t now)
 static void encoder_watch(uint32_t now)
 {
     if (!board_encoder_ready()) return;
+    /* V1.5.4.5: encoder stall supervision is a closed-loop feature. In open
+     * loop (speed loop off, default; F16 has no encoder wires) a zero count is
+     * expected and must not raise FAULT_ENCODER and stop the motor. Closed-loop
+     * operation keeps the original 1 s zero-feedback watch. */
+    if (!speed_loop_enabled(&app.speed[0]) && !speed_loop_enabled(&app.speed[1])) return;
     const int16_t command = app.safety.left > app.safety.right ? app.safety.left
                                                                  : app.safety.right;
     const int16_t magnitude = (int16_t)(command < 0 ? -command : command);
