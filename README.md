@@ -1,13 +1,14 @@
-# 电机开发版本 · 机甲杯机器人电控 V1.5.4.5 最小电机更新（基于 V1.5.3 成功基线）
+# 电机开发版本 · 机甲杯机器人电控 V1.5.4.5m1 改进版（基于 V1.5.3 成功基线）
 
-> ## 当前状态（2026-12-16）：V1.5.4.5 最小电机候选；V1.5.4.4 永久废除
+> ## 当前状态（2026-12-16）：V1.5.4.5m1 改进版；V1.5.4.4 永久废除
 >
 > - 本版从 **V1.5.3 成功冻结基线 `0949ca7`** 新起（分支 `motor/v1.5.4.5`）；**不包含 V1.5.4.4 任何代码**。
-> - 只做最小电机改动：开环/无编码器时 `encoder_watch` 不再误触发 `FAULT_ENCODER`；其余固件逻辑保持 V1.5.3。**不增加额外安全限制，不改继电器/舵机/协议/PC/Android/启动/IWDG/ADC/NVM。**
+> - V1.5.4.5 已实测：V1.5.3 标准下全部功能正常，LCD 显示 V1.5.4.5，RST 0x12 正常；电机页方向/使能当时显示未知，指令/占空比/转速为 0，故障码正常（F20）。
+> - **V1.5.4.5m1 只补电机页方向/使能显示并把版本标识加 m1**；运动控制、安全、启动、ADC/NVM、继电器/舵机、协议、PC/Android 均未改；**不增加额外安全限制**。
 > - 工程入口仍为 **ARM MDK**：`chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx`；`CreateHexFile=0`，不交付 HEX。
-> - **尚未现场烧录/未上电**；现场按 [`docs/V1.5.4.5_FIELD_TEST_CARD.md`](docs/V1.5.4.5_FIELD_TEST_CARD.md) 验证。异常回退 V1.5.3（[`docs/V1.5.3_RECOVERY_CARD.md`](docs/V1.5.3_RECOVERY_CARD.md)）。
-> - 现行状态：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)；本版清单：[`docs/V1.5.4.5_RELEASE_MANIFEST.md`](docs/V1.5.4.5_RELEASE_MANIFEST.md)；事故记录：[`docs/V1.5.4.4_INCIDENT_REPORT.md`](docs/V1.5.4.4_INCIDENT_REPORT.md)。
-> - 本文件夹已整合为“电机开发版本”：活动工程/构建为 V1.5.4.5；旧 V1.5.4.4/V1.5.3 构建产物已移出活动目录；V1.5.3 成功 HEX 放在 `recovery\V1.5.3\`，事故证据放在 `docs\evidence\`。
+> - **V1.5.4.5m1 尚未现场复测**；现场按 [`docs/V1.5.4.5m1_FIELD_TEST_CARD.md`](docs/V1.5.4.5m1_FIELD_TEST_CARD.md) 验证（LCD 应显示 `V1.5.4.5m1`；未 ARM 时方向=停止、使能=禁用，不再未知；ARM+MOTION 后再看指令/输出）。异常回退 V1.5.3（[`docs/V1.5.3_RECOVERY_CARD.md`](docs/V1.5.3_RECOVERY_CARD.md)）。
+> - 现行状态：[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)；m1 清单：[`docs/V1.5.4.5m1_RELEASE_MANIFEST.md`](docs/V1.5.4.5m1_RELEASE_MANIFEST.md)；事故记录：[`docs/V1.5.4.4_INCIDENT_REPORT.md`](docs/V1.5.4.4_INCIDENT_REPORT.md)。
+> - 本文件夹已整合为“电机开发版本”：活动工程/构建为 V1.5.4.5m1；旧 V1.5.4.4/V1.5.4.5/V1.5.3 构建产物已移出活动目录；V1.5.3 成功 HEX 放在 `recovery\V1.5.3\`，事故证据放在 `docs\evidence\`。
 >
 > 以下正文为 V1.5.3M1 / V1.5.3 历史说明；硬件、接线、PC M1/Android M1a 仍沿用 V1.5.3 冻结组合。
 

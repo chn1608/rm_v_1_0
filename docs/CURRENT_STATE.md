@@ -1,47 +1,66 @@
-# 现行工程状态 · V1.5.4.5 最小电机更新（基于 V1.5.3 成功基线）
+# 现行工程状态 · V1.5.4.5m1 改进版（LCD 电机方向/使能修复）
 
-更新：2026-12-16 23:00（Asia/Shanghai）　｜　**唯一现行状态文档**；与其他文档冲突时以本文为准。  
-工作树/分支：`C:\Users\33515\Desktop\电机开发版本` / `motor/v1.5.4.5`（从成功基线 `0949ca7` 新起；未新建 worktree/平行工程）  
-基线：**`0949ca7` / tag `servo-release-20261215`**（V1.5.3 成功冻结源码；HEX SHA-256 `A9B82E41...6E3A08`）  
-上一事故版本：**V1.5.4.4 永久废除、永不复用**；事故/恢复记录见 [`V1.5.4.4_INCIDENT_REPORT.md`](V1.5.4.4_INCIDENT_REPORT.md)、[`V1.5.3_RECOVERY_CARD.md`](V1.5.3_RECOVERY_CARD.md)。
+更新：2026-12-16 23:45（Asia/Shanghai）　｜　**唯一现行状态文档**；与其他文档冲突时以本文为准。  
+路径：`C:\Users\33515\Desktop\电机开发版本`　｜　分支：`motor/v1.5.4.5`  
+基线：`0949ca7`（V1.5.3 成功冻结版）　｜　上一版：V1.5.4.5（F20 实地基础回执）　｜　V1.5.4.4 永久废除、不复用。
 
 ## 1. 一句话状态
 
-**V1.5.4.5 是基于 V1.5.3 成功基线的最小电机候选，尚未现场烧录/上电。**  
-本版只做两件事：**恢复 V1.5.3 已验证行为**（不继承 V1.5.4.3/V1.5.4.4 的安全/启动/ADC/NVM 改动，PE2 保持仅显示）；**开环无编码器时 `encoder_watch` 不再误触发 `FAULT_ENCODER` 停电机**。继电器、舵机、PC/Android、协议、启动/IWDG、ADC、NVM、chassis 输出顺序均未改；**不增加额外安全限制，不大改架构**。目标聚焦 F13（电机不动），下一步按现场 STATUS/FAULTS 决定。
+**V1.5.4.5m1 是基于 V1.5.4.5 的最小改进版：只补 LCD 电机页“方向/使能”真实显示，并把版本标识改为 `V1.5.4.5m1`。**  
+运动控制、安全、启动、ADC、NVM、继电器、舵机、协议、PC/Android、PE2 仅显示策略均未改；**不增加额外安全限制**。**m1 尚未现场复测；F13 电机不动仍未被证明解决。**
 
-## 2. 本版改动（相对 `0949ca7`）
+## 2. F20 现场回执（V1.5.4.5）
+
+负责人实测：
+
+- V1.5.3 标准下所有功能正常（继电器、舵机、通信等）。
+- LCD 版本显示 `V1.5.4.5`；同页 RST 显示 `0x00000012`。
+- 电机页：左右指令/PWM 占空比均为 0；方向、使能均显示“未知”；转速均为 0；故障码正常。
+
+**判读：**
+
+1. `RST 0x12` = `BOARD_RST_SOFT (0x10) + BOARD_RST_PIN (0x02)`，无 `IWDG (0x04)`、无 `FAULT (0x40)`；属正常烧录/复位组合，不是看门狗/故障复位。
+2. 方向/使能“未知”是 V1.5.4.5 HMI 未填 `HMI_MOTOR_DIRECTION_L/R`、`HMI_MOTOR_ENABLED`；m1 已补。
+3. 指令/占空比/转速 0：若未 ARM 或未发非零 MOTION，属正常；须 ARM + 非零 MOTION 再观察；本回执**没有电机转动证据**。
+4. 故障码正常：当前无故障锁存，是好基线，但不等于电机通过。
+
+## 3. 本版改动（相对 V1.5.4.5，仅 3 个固件文件）
 
 | 文件 | 改动 |
 |---|---|
-| `Firmware/APP/app.c` | `encoder_watch()` 仅在速度环启用时运行；默认开环/无编码器不因 0 计数触发 `FAULT_ENCODER`。闭环行为不变。 |
-| `Firmware/Config/version.h` | 完整版本 `1.5.4.5`；VERSION 三段仍 `1/5/4`；HMI code `1050405`。 |
-| `Firmware/HMI/hmi.c` | LCD 版本支持四段 `V1.5.4.5`。 |
-| `MDK-ARM/`、`Tools/` | 工程入口 ARM MDK；`CreateHexFile=0`；移除跟踪的 V1.5.3 HEX；Keil define `CHEN_FW_VERSION_STR="1.5.4.5"`。 |
-| 文档 | 本文件、[`V1.5.4.5_RELEASE_MANIFEST.md`](V1.5.4.5_RELEASE_MANIFEST.md)、[`V1.5.4.5_FIELD_TEST_CARD.md`](V1.5.4.5_FIELD_TEST_CARD.md)；事故与恢复归档保留。 |
+| `Firmware/APP/app.c` | 填 `HMI_MOTOR_DIRECTION_L/R`（取 `left_out/right_out` 符号：正/停/反）与 `HMI_MOTOR_ENABLED`（`board_motor_enabled()` 实际 STBY） |
+| `Firmware/Config/version.h` | `CHEN_FW_VERSION_STR/FULL="1.5.4.5m1"`；`CHEN_FW_VERSION_SUFFIX="m1"`；VERSION 三段仍 `1/5/4`；HMI code `1050405` |
+| `Firmware/HMI/hmi.c` | LCD 版本显示追加 `m1`，显示 `V1.5.4.5m1` |
 
-**未改**：`safety.c`、`board.c`、`chassis.c`、`protocol.c`、`snapshot.c`、ADC、NVM、继电器、舵机、启动/IWDG、PC、Android、V1.5.4.4 MOTOR_DIAG/PE2 全局急停等。**V1.5.4.4 的任何代码都不在本版中。**
+未改：运动控制、`safety.c`、`board.c`、`chassis.c`、`protocol.c`、`snapshot.c`、ADC、NVM、继电器、舵机、启动/IWDG、PC/Android、V1.5.4.4 任何代码。
 
-## 3. 构建/测试（实际执行）
+## 4. 构建/测试与产物（实际执行）
 
-- Host：`tests.exe`、`tests_sim.exe` 通过；
-- ARM：SIM/BENCH/RUN 三 profile 通过；
-- Keil RUN：**0 Error / 0 Warning**；Code=63456 RO-data=10896 RW-data=164 ZI-data=25140；无 HEX；
-- 产物：
-  - AXF `build\keil\chen_bot_v1.5.4.5.axf`：`6289CA5CB972FED43BE448C4DD353730744F5726ACCF1E44E6FF51246603EF44`（2,105,860 B）
-  - BIN `build\keil\chen_bot_v1.5.4.5.bin`：`6CCF0AD486907C1FF0E2D018ADA7F33F41FC847EEB1C46A0CAB1CA53638C5530`
-  - MAP `build\keil\chen_bot_v1.5.4.5.map`：`CFBE85735A5BD4AE1E73765B886B991FF253F482D30C81D2C38EECE32906705C`
-  - Keil 日志 `build\keil_v1545_final.log` / `chen_bot_v_1_0\MDK-ARM\chen_bot_v1.5.4.5_keil.log`
-- 工程入口：`chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx`。
+- Host：`tests.exe`、`tests_sim.exe` 通过（输出 V1.5.4.5m1）；
+- ARM：SIM/BENCH/RUN 通过；
+- Keil RUN：**0 Error / 0 Warning**；Code=63576 RO-data=10896 RW-data=164 ZI-data=25140；无 HEX；
+- 工程：`chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx`。
 
-## 4. 现场验证（待负责人执行）
+| 产物 | 路径 | 大小 | SHA-256 |
+|---|---|---:|---|
+| AXF | `build\keil\chen_bot_v1.5.4.5m1.axf` | 2,106,712 B | `0BE3D444CA7BBD5E4E837809C6FA3996AB0C4C6510246C53B0559824597CBE44` |
+| BIN | `build\keil\chen_bot_v1.5.4.5m1.bin` | 74,636 B | `C23CE208870DC7B5DE40C478752CBE0EF038E97302F7447B15C6F3C2A4FD2715` |
+| MAP | `build\keil\chen_bot_v1.5.4.5m1.map` | 59,394 B | `38AD45037D1F17EF0FC17657AC26D12F0215606429C6BADC79FEB68A7938BABA` |
+| Keil 日志 | `build\keil_v1545m1_final.log`；`MDK-ARM\chen_bot_v1.5.4.5m1_keil.log` | — | — |
 
-按 [`V1.5.4.5_FIELD_TEST_CARD.md`](V1.5.4.5_FIELD_TEST_CARD.md)：烧 AXF → ARM → 小指令 MOTION → 记录 `state/faults/motion_permitted/left_cmd/left_out/power_enabled/estop_active/stall_ms/ACK`。  
-异常立即回退 V1.5.3；**不得使用 V1.5.4.4**。F13 仍未证明修复；本版不声称电机已通过。
+旧 V1.5.4.5 构建已移出活动目录；当前活动构建只有 m1。
 
-## 5. 风险/边界
+## 5. 现场验证
 
-- F13 根因仍未知；本版只移除 V1.5.4.3 的 PE2 电机门控（通过回到 V1.5.3 基线）并关闭开环 encoder 误停；若仍不转，下一步按现场数据决定是否加最小只读诊断。
-- PE2 为 V1.5.3 仅显示策略，不是电机门控；未新增软件限制；现场物理 NC1/STOP/限流自行保证。
-- 未改启动/IWDG/boot；不重演 V1.5.4.4 启动 fatal；仍保留 BOOT0/V1.5.3 恢复路径。
-- 无 V1.5.4.4 回退/交付；V1.5.4.4 归档/构建已隔离在 `_WITHDRAWN_V1.5.4.4_20261216`。
+按 [`V1.5.4.5m1_FIELD_TEST_CARD.md`](V1.5.4.5m1_FIELD_TEST_CARD.md)：
+
+1. 烧 m1 AXF；LCD 应显示 **V1.5.4.5m1**；未 ARM 时电机页方向应“停止”、使能应“禁用”（不再未知）。
+2. ARM 后发非零 MOTION（如单轮 +300‰），记录 `state/faults/motion_permitted/left_cmd/left_out/方向/使能/转速/ACK`。
+3. 若 ARM 后指令仍 0：记录 state/faults/ACK；若输出非零但电机不转：查 PWM/STBY/VM/TB6612/接线；若转动：记录并 STOP。
+4. 异常按 [`V1.5.3_RECOVERY_CARD.md`](V1.5.3_RECOVERY_CARD.md) 回退 V1.5.3；**禁止 V1.5.4.4**。
+
+## 6. 边界
+
+- m1 未现场验证；F13 仍未证明修复；只修 LCD 方向/使能显示和 m1 版本标识。
+- 未新增/删除安全策略；PE2 仍仅显示；现场物理安全仍靠 NC1/STOP/限流。
+- 历史/事故文档保留作审计；V1.5.4.4 永久废除。

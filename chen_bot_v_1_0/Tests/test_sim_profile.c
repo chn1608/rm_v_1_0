@@ -59,6 +59,6 @@ int main(void)
     assert(CHEN_FEATURE_ESTOP_INPUT == 1);   /* driver exists ... */
     assert(CHEN_PROFILE == CHEN_SIM);        /* ... but this is the sim build */
 
-    puts("chen_bot_v_1_0 V1.5.4.5: SIM profile cannot arm or energise (checked)");
+    puts("chen_bot_v_1_0 V1.5.4.5m1: SIM profile cannot arm or energise (checked)");
     return 0;
 }

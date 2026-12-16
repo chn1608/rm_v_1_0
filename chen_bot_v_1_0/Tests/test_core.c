@@ -810,7 +810,7 @@ int main(void)
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.4.5: protocol, params, store, safety, chassis, stall, servo,"
+    puts("chen_bot_v_1_0 V1.5.4.5m1: protocol, params, store, safety, chassis, stall, servo,"
          " pid, speed loop, keys, snapshot, debug passed");
     return 0;
 }

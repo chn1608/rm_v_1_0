@@ -712,6 +712,13 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_MOTOR_CMD_R] = value_of(snap.right_cmd, true);
     out->fields[HMI_MOTOR_PWM_L] = value_of(snap.left_out, true);
     out->fields[HMI_MOTOR_PWM_R] = value_of(snap.right_out, true);
+    /* V1.5.4.5m1: show actual direction from the ramped output and the real
+     * STBY/enable state instead of leaving both LCD rows "unknown". */
+    const int32_t left_dir = snap.left_out > 0 ? 1 : (snap.left_out < 0 ? -1 : 0);
+    const int32_t right_dir = snap.right_out > 0 ? 1 : (snap.right_out < 0 ? -1 : 0);
+    out->fields[HMI_MOTOR_DIRECTION_L] = value_of(left_dir, true);
+    out->fields[HMI_MOTOR_DIRECTION_R] = value_of(right_dir, true);
+    out->fields[HMI_MOTOR_ENABLED] = value_of(board_motor_enabled() ? 1 : 0, true);
     out->fields[HMI_MOTOR_RPM_L] = value_of(snap.wheel_rpm[0].value, snap.wheel_rpm[0].valid);
     out->fields[HMI_MOTOR_RPM_R] = value_of(snap.wheel_rpm[1].value, snap.wheel_rpm[1].valid);
     out->fields[HMI_SERVO_TARGET_MDEG] = value_of(snap.servo_mdeg, true);

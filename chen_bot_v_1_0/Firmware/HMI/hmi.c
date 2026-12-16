@@ -1,5 +1,6 @@
 #include "hmi.h"
 #include "hmi_text.h"
+#include "version.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -245,12 +246,13 @@ static const char *format_value(Format format, HmiValue reading, char *buffer, u
     case FMT_VERSION:
         if (v < 0 || v > 99999999) return NULL;
         if (v > 999999) {
-            (void)snprintf(buffer, size, "V%ld.%ld.%ld.%ld", (long)(v / 1000000),
+            (void)snprintf(buffer, size, "V%ld.%ld.%ld.%ld%s", (long)(v / 1000000),
                            (long)((v / 10000) % 100), (long)((v / 100) % 100),
-                           (long)(v % 100));
+                           (long)(v % 100), CHEN_FW_VERSION_SUFFIX);
         } else {
-            (void)snprintf(buffer, size, "V%ld.%ld.%ld", (long)(v / 10000),
-                           (long)((v / 100) % 100), (long)(v % 100));
+            (void)snprintf(buffer, size, "V%ld.%ld.%ld%s", (long)(v / 10000),
+                           (long)((v / 100) % 100), (long)(v % 100),
+                           CHEN_FW_VERSION_SUFFIX);
         }
         break;
     case FMT_FAULT:
