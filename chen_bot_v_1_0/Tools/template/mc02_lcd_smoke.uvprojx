@@ -52,7 +52,7 @@
           <OutputName>MC02_LCD_Smoke</OutputName>
           <CreateExecutable>1</CreateExecutable>
           <CreateLib>0</CreateLib>
-          <CreateHexFile>1</CreateHexFile>
+          <CreateHexFile>0</CreateHexFile>
           <DebugInformation>1</DebugInformation>
           <BrowseInformation>0</BrowseInformation>
           <ListingPath>..\..\..\..\build\keil\LCD_SMOKE\</ListingPath>

@@ -3,13 +3,13 @@
 更新：2026-12-16　｜　**唯一现行状态文档**；与其他文档冲突时以本文和 `V1.5.4.4_RELEASE_MANIFEST.md` 为准。  
 工作树/分支：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean` / `motor/v1.5.4.3-clean`（未新建分支/worktree/平行工程）。  
 起点：`f877ba7f6c129f198faf4d90761ea823e73cab0c`（tree `6076db06...`）。  
-**本轮实现提交**：`53ed9e4a5205e817ab86fa87f13c1e0b629843f1`（主体）+ `2b8a1db7ce12ddb08c13eb3fdd0ab33cc4ba4905`（MOTOR_DIAG 按完成拍回答，tree `c3ac896c...`，最终实现提交）。文档/交付清单随后作为普通 docs 提交；最终 HEAD 以 `git log`/交付报告为准。  
+**本轮实现提交**：`53ed9e4a5205e817ab86fa87f13c1e0b629843f1` + `2b8a1db7ce12ddb08c13eb3fdd0ab33cc4ba4905`（MOTOR_DIAG 按完成拍回答）+ 本次“ARM MDK 入口/去 HEX”工程与文档提交。最终 HEAD 以 `git log`/归档记录/交付报告为准。  
 成功冻结母版：`servo-release-20261215` → `0949ca7658762f6aac0b690fa0044cd579b51ecf`，成功 HEX `A9B82E41...6E3A08`。  
 故障历史：`motor/v1.5.4` → `c4d1c52`；`motor/v1.5.4.2-recovery` → `94f6978`；V1.5.4.1 无独立可核对源码/产物。旧文件、新分支、冻结 tag 均未移动。
 
 ## 1. 一句话状态
 
-**V1.5.4.4 是软件候选，不是电机实物验收。** 已在成功 ADC/继电器/舵机/PC/Android 路径上完成首轮电机最小增量：当前拍母线采样与年龄、显式开环/无编码器、真实时间换向、PE2 配置化急停策略、STOP 前置/中途复核、零目标可停、SAVE/BLE 隔离、PE3 活动态拒绝、首因只读诊断、IWDG/健康修补、独立 PC 有线单轮调试 CLI。  
+**V1.5.4.4 是软件候选，不是电机实物验收。** 工程入口统一为 Keil ARM MDK 工程（`chen_bot_v1_0\MDK-ARM\chen_bot_v_1_0.uvprojx`），不再以 HEX 作为入口/交付；`CreateHexFile=0`，当前分支不跟踪 HEX。已在成功 ADC/继电器/舵机/PC/Android 路径上完成首轮电机最小增量：当前拍母线采样与年龄、显式开环/无编码器、真实时间换向、PE2 配置化急停策略、STOP 前置/中途复核、零目标可停、SAVE/BLE 隔离、PE3 活动态拒绝、首因只读诊断、IWDG/健康修补、独立 PC 有线单轮调试 CLI。  
 **代码、host（含真实 app.c + fake BSP）、ARM 三 profile、Keil RUN、PC 40 项、Android 5 向量 + BLE 策略、PC 调试入口 8 项均已执行通过。**  
 **V1.5.4.4 尚未由负责人烧录/上电/带电机验证；F13 仍无新的第一首因现场证据，根因明确为“未知”。** F14 只证明手动 K1+TB6612 时受测电机可空转；F17 只证明成功工程可听继电器吸合/释放和舵机动作；都不能替代 V1.5.4.4 的正常自动供电/TIM5/TB6612/电机动作与停止证据。
 
@@ -33,7 +33,7 @@
 
 ## 3. 本轮实际代码增量（相对 f877ba7）
 
-1. **版本身份**：`version.h` 完整 `1.5.4.4`、iteration 4、HMI code 1050404；VERSION 三段仍 1/5/4；Keil define `CHEN_FW_VERSION_STR="1.5.4.4"`；HEX 文件名 `chen_bot_v1.5.4.4.hex`。
+1. **版本身份/入口**：`version.h` 完整 `1.5.4.4`、iteration 4、HMI code 1050404；VERSION 三段仍 1/5/4；Keil define `CHEN_FW_VERSION_STR="1.5.4.4"`；工程入口 `chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx`；`CreateHexFile=0`，不生成/不交付 HEX。
 2. **安全逻辑减法/PE2**：删除 V1.5.4.3 的“供电无效/PE2 非零才锁存 `FAULT_STALL`”电机专属门；新增 RUN/真实输出 profile 的 NC2 配置检测：首次健康后 PE2 高=全局 ESTOP/断电/不自动复电；从未健康按未配置降级、硬件 NC1 兜底；开机高→首次闭合清权并要求新 ARM。详见 `V1.5.4.4_SAFETY_GATES.md`。**NC2 实线/极性待负责人确认。**
 3. **R06/电压**：`gather_inputs` 消费本拍 `snap.battery_mv`；`board_analog_refresh` 记录实际 `analog_sample_ms`；增加 50 ms 采样年龄；ADC 时钟/rank/校准/阈值/成功逻辑未改；无效不当堵转，恢复后需新 MOTION。
 4. **R07/换向/STOP**：STOP 在 ADC 前、ADC/请求后、电源前、最终输出前再消费；`chassis_set_wheels_at` 以真实时间 `reversal_ms=reversal_ticks×5 ms` 换向（默认 100 ms）；旧 tick API 仅留给纯测试；200 ms 死手/高占空预算保留。
@@ -52,7 +52,7 @@
 |---|---|---|
 | Host 单元 + SIM + 真实 APP+fake BSP | **通过** | `build\v1544_logs\host_final.log`；`tests.exe`、`tests_sim.exe`、`tests_motor_app.exe`（含 99/100 ms 换向、零目标、PE2 配置/未配置、SAVE/BLE、首因/STOP 后查询、无反馈开环） |
 | ARM 三 profile | **通过** | `build\v1544_logs\arm_all_final.log`（SIM/BENCH/RUN） |
-| Keil RUN | **0 Error / 0 Warning**；Code=67712 RO-data=10924 RW-data=180 ZI-data=25380 | `build\v1544_logs\keil_final.log`、`keil_v1544_build_log.htm`；`MDK-ARM\chen_bot_v1.5.4.4_keil.log` |
+| Keil RUN | **0 Error / 0 Warning**；Code=67712 RO-data=10924 RW-data=180 ZI-data=25380；`CreateHexFile=0` 无 HEX | `build\v1544_logs\keil_final.log`、`keil_v1544_build_log.htm`；`MDK-ARM\chen_bot_v1.5.4.4_keil.log` |
 | PC M1 冻结回归 | **40 项通过** | `build\v1544_logs\pc_tests_final_v.log`（PC 代码未改） |
 | Android M1a 冻结回归 | **协议 5 向量 + BLE 策略通过** | `build\v1544_logs\android_tests_final.log`（APK/源码未改；未真机） |
 | PC 调试入口 | **8 项通过** | `build\v1544_logs\pc_motor_debug_tests.log`（状态过期/写失败/单轮/hold/STOP/新会话/诊断解析）；CLI `--help` 通过 |
@@ -60,22 +60,21 @@
 
 **最终产物 SHA-256（同一 Keil RUN 批次）**：
 
-- HEX `chen_bot_v1.5.4.4.hex`：`3497033ECA78215AE8910AD986840A8C4CCDD51361679C659A8E79E5C1B65C1C`（221,738 B）
 - BIN `chen_bot_v1.5.4.4.bin`：`E1CB61E80A31735095956D89C6C516BFD2AA8BABF6894834096A103019A4D625`（78,816 B）
-- AXF `chen_bot_v1.5.4.4.axf`：`D32A524769B0A346A1E7582D332B8AB4798D1D6D6B53E17C529A5364FC18721F`（2,131,976 B）
+- AXF `chen_bot_v1.5.4.4.axf`：`51F10BC72D275C4AD5CB1DC7D6BEE228EBB5E96DA544018ACD572BA9002DA648`（2,131,980 B）
 - MAP `chen_bot_v1.5.4.4.map`：`6A9283DE88A61BE1C8F14524989F85AE067CDDCF7286141E4ABEE40C6C96123F`（490,036 B）
 
-完整路径、旧产物保留与归档见 `V1.5.4.4_RELEASE_MANIFEST.md`。**旧 V1.5.4.3 HEX `D24C...` 与成功 V1.5.3 `A9B8...` 未被覆盖。**
+HEX：**不提供**（`CreateHexFile=0`；当前分支移除跟踪；旧冻结归档中的历史 HEX 仅审计、不作入口）。完整路径、入口与归档见 [`V1.5.4.4_KEIL_MDK_ENTRY.md`](V1.5.4.4_KEIL_MDK_ENTRY.md)、[`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)。旧冻结归档未改。
 
 ## 5. 首轮必须现场确认（按优先级；AI 不执行）
 
 1. **NC2/NC1**：NC2 是否实际接 PE2、低健康极性、NC1 独立硬切；未确认前不接动力。NC2 未接时软件只有 NC1 兜底，不能宣称 R02 全车通过。
-2. **烧录身份**：负责人只烧 `chen_bot_v1.5.4.4.hex` 的 SHA-256；先核对工作树/HEX，不烧旧 `.3` 或旧工作树 HEX；LCD 应显示 V1.5.4.4，VERSION 仍 1/5/4。
+2. **工程身份**：负责人用 Keil 打开 `MDK-ARM\chen_bot_v_1_0.uvprojx`，核对 Target `CHEN_BOT`、`CHEN_PROFILE=3`、`CHEN_FW_VERSION_STR="1.5.4.4"`，Build 后从 Keil 下载 AXF；不用 HEX、不烧旧工作树产物；LCD 应显示 V1.5.4.4，VERSION 仍 1/5/4。
 3. **无动力核对**：K2→K1 时序、STM32 PA0/PA2、方向、PC10 STBY、TB6612 输入；确认 H1 针序（R14）与 VM/VCC/共地/保险/限流；不重复手动跨接试验。
 4. **单轮开环**：接已核实一路、另一轮 0、四根编码器线断开绝缘、PC 有线 `pc_motor_debug`；`arm`→`diag`/`status`→`left 300 300` 或 `right 300 300`；先读首因（`cause/detail`、`power_stage`、`estop_configured`、`voltage_valid`、`gate`、`ccr`、`out`）再判断。
 5. **若仍不转**：用 `MOTOR_DIAG` 定位首阻断（授权/电源等待/PE2/电压/驱动/PWM/死手/预算/启动不足）；不盲升占空、不自动重试、不连续试错。F13 仍未知。
 6. **若转动**：验证松手/定时结束/STOP/串口失联/状态过期不续发；记录正转、停止；反向/双轮/编码器/闭环、带载、长测、温升均另批。
-7. **回退**：异常立即断电；回退冻结 V1.5.3（`0949ca7`/`A9B8...`）须负责人另批。旧 V1.5.4.3 仅历史回退点。
+7. **回退**：异常立即断电；回退冻结 V1.5.3（`0949ca7`；新恢复包 `mdk/v1.5.3` 工程）须负责人另批。旧 V1.5.4.3 仅历史回退点。
 
 ## 6. 主要风险/未闭合
 
@@ -90,6 +89,7 @@
 ## 7. 入口
 
 - 现场证据/F13：[`V1.5.4.4_FIELD_EVIDENCE.md`](V1.5.4.4_FIELD_EVIDENCE.md)
+- ARM MDK 工程入口：[`V1.5.4.4_KEIL_MDK_ENTRY.md`](V1.5.4.4_KEIL_MDK_ENTRY.md)
 - 首轮现场验证卡：[`V1.5.4.4_MANUAL_VERIFICATION.md`](V1.5.4.4_MANUAL_VERIFICATION.md)
 - 安全去留/电压/PE2/PE3：[`V1.5.4.4_SAFETY_GATES.md`](V1.5.4.4_SAFETY_GATES.md)
 - 官方来源/复用：[`V1.5.4.4_OFFICIAL_SOURCE_TABLE.md`](V1.5.4.4_OFFICIAL_SOURCE_TABLE.md)

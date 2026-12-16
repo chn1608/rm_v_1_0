@@ -114,6 +114,10 @@ def main():
     target.find("TargetName").text = "CHEN_BOT"
     tco = target.find("./TargetOption/TargetCommonOption")
     tco.find("OutputName").text = "chen_bot_v_1_0"
+    # The delivery entry is the Keil MDK project; do not emit HEX by default.
+    hex_node = tco.find("CreateHexFile")
+    if hex_node is not None:
+        hex_node.text = "0"
     tco.find("OutputDirectory").text = "..\\..\\build\\keil\\chen_bot_v_1_0\\"
     tco.find("ListingPath").text = "..\\..\\build\\keil\\chen_bot_v_1_0\\"
 

@@ -1,6 +1,6 @@
 # 通信协议 V1.5.3（三端共用；V1.5.3M1 不改协议）
 
-> **V1.5.4.4 增补（2026-12-16）**：帧格式、旧命令号、STATUS 48 B、VERSION 12 B、旧字段均不变。新增唯一只读命令 **`0x0F` / `0x8F` MOTOR_DIAG（64 B）**，feature bit `0x002000`；旧 PC M1/Android M1a 不发送即可继续互操作，旧主机顶部仍只显示 VERSION 三段 `1/5/4`；LCD/HEX/构建清单为完整 `1.5.4.4`。**首轮 BLE 非零 MOTION 返回 ACK_DENIED（BLE ARM/SERVO/STOP/零目标保留）；PC 有线电机入口为 `pc_motor_debug`，旧 PC M1 不作为异常工况控制端。** 以下 §V1.5.4.4 为本轮新增；其余为历史冻结说明，仍适用于未变字段。
+> **V1.5.4.4 增补（2026-12-16）**：帧格式、旧命令号、STATUS 48 B、VERSION 12 B、旧字段均不变。新增唯一只读命令 **`0x0F` / `0x8F` MOTOR_DIAG（64 B）**，feature bit `0x002000`；旧 PC M1/Android M1a 不发送即可继续互操作，旧主机顶部仍只显示 VERSION 三段 `1/5/4`；LCD/Keil 工程/构建清单为完整 `1.5.4.4`。**首轮 BLE 非零 MOTION 返回 ACK_DENIED（BLE ARM/SERVO/STOP/零目标保留）；PC 有线电机入口为 `pc_motor_debug`，旧 PC M1 不作为异常工况控制端。** 以下 §V1.5.4.4 为本轮新增；其余为历史冻结说明，仍适用于未变字段。
 
 ## V1.5.4.4 MOTOR_DIAG（只读、同拍已完成控制拍）
 

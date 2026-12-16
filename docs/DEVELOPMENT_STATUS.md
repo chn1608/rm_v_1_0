@@ -3,7 +3,7 @@
 > **V1.5.4.4 增补（2026-12-16）**：在 `f877ba7` 的 V1.5.4.3 工作树/原分支原地开发，未新建分支/worktree/平行工程。  
 > 实现提交：`53ed9e4`（主体）+ `2b8a1db`（MOTOR_DIAG 按完成拍回答）；版本 V1.5.4.4（VERSION 三段仍 1/5/4）。  
 > 已完成：删除电机专属 PE2/供电无效锁存，PE2 配置化急停/未配置 NC1 兜底；当前拍 ADC+50 ms 年龄；真实时间换向；开环/编码器分离；STOP 前置/中途；PE3 活动拒绝；新 ARM 零目标/session；LCD 电机隐式点动移除/本地 STOP 优先；SAVE 预切电删除且保存入口禁用；BLE 非零电机隔离；首因 64 B 只读 `MOTOR_DIAG`；IWDG/首次真实心跳/遥测上限；同拍诊断；独立 `pc_motor_debug`。  
-> 验证：host（含 APP fake BSP）、ARM 三 profile、Keil RUN 0/0、PC 40、Android 5 向量+BLE、PC 调试入口 8 项通过。  
+> 验证：host（含 APP fake BSP）、ARM 三 profile、Keil RUN 0/0、PC 40、Android 5 向量+BLE、PC 调试入口 8 项通过。**工程入口统一为 ARM MDK（`MDK-ARM\chen_bot_v_1_0.uvprojx`）；`CreateHexFile=0`，不提供 HEX；旧历史 HEX 仅旧冻结归档审计。**  
 > 现场：F12/F15 仍是 V1.5.4.3 遥控使能/舵机成功；F13 电机不动根因仍未知；F14 手动 K1/输入空转；F16 未接编码器；F17 负责人听继电器吸合/释放。**V1.5.4.4 未烧录/未上电/未实物验证**。  
 > 新文档：[`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)、[`V1.5.4.4_FIELD_EVIDENCE.md`](V1.5.4.4_FIELD_EVIDENCE.md)、[`V1.5.4.4_SAFETY_GATES.md`](V1.5.4.4_SAFETY_GATES.md)、[`V1.5.4.4_OFFICIAL_SOURCE_TABLE.md`](V1.5.4.4_OFFICIAL_SOURCE_TABLE.md)、[`V1.5.4.4_REVIEW_DISPOSITION.md`](V1.5.4.4_REVIEW_DISPOSITION.md)。现行状态以 [`CURRENT_STATE.md`](CURRENT_STATE.md) 为准。
 

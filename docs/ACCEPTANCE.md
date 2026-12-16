@@ -2,7 +2,7 @@
 
 > **V1.5.4.4 增补（2026-12-16）**：V1.5.4.4 是软件候选，不是实物验收；F13（V1.5.4.3 电机不动）在新候选上仍**未知**，F14/F16/F17 只分别证明手动空转、未接编码器照片和成功工程继电器听觉/舵机动作。  
 > 已执行：host（含 APP fake BSP）、ARM 三 profile、Keil RUN 0/0、PC 40、Android 5 向量+BLE、PC 调试入口 8 项通过。**未执行**：V1.5.4.4 烧录/上电、VERSION/LCD、K1 后 VM、PWM/STBY/方向、电机实际转动/停止、NC1/NC2 实测、编码器/闭环、双轮/带载/温升、Android 真机 BLE 电机。  
-> 首轮只批准单轮开环、无编码器、PC 有线、默认 ≤300‰、短时限流和硬件 STOP；BLE 电机/双轮/带载/闭环/长测不批准。详见 [`V1.5.4.4_FIELD_EVIDENCE.md`](V1.5.4.4_FIELD_EVIDENCE.md)、[`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)。
+> 首轮只批准单轮开环、无编码器、PC 有线、默认 ≤300‰、短时限流和硬件 STOP；BLE 电机/双轮/带载/闭环/长测不批准。工程入口为 ARM MDK（`MDK-ARM\chen_bot_v_1_0.uvprojx`）；`CreateHexFile=0`，不提供 HEX。详见 [`V1.5.4.4_FIELD_EVIDENCE.md`](V1.5.4.4_FIELD_EVIDENCE.md)、[`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)、[`V1.5.4.4_KEIL_MDK_ENTRY.md`](V1.5.4.4_KEIL_MDK_ENTRY.md)。
 
 > **V1.5.4.3 增补（2026-12-15 23:13 更新）**：负责人确认桌面新路径 V1.5.4.3 候选上遥控使能、舵机角度控制成功（F12），**电机仍不动（F13）**；此前旧根目录 V1.5.4.2 工程的失败反馈已撤回，不作为本候选结果。
 > 本轮是电机专项**候选**，不改变既有官方评分或“舵机子项成功”的证据边界。
