@@ -115,13 +115,12 @@ Section Cross References
     app.o(i.control_step) refers to safety.o(i.safety_active) for safety_active
     app.o(i.control_step) refers to safety.o(i.safety_step) for safety_step
     app.o(i.control_step) refers to servo_ctrl.o(i.servo_output_us) for servo_output_us
-    app.o(i.control_step) refers to app.o(i.build_motor_diag) for build_motor_diag
-    app.o(i.control_step) refers to app.o(i.push_reply) for push_reply
     app.o(i.control_step) refers to debug_service.o(i.debug_nak) for debug_nak
+    app.o(i.control_step) refers to app.o(i.push_reply) for push_reply
     app.o(i.control_step) refers to rt_memclr_w.o(.text) for __aeabi_memclr4
+    app.o(i.control_step) refers to debug_service.o(i.debug_apply) for debug_apply
     app.o(i.control_step) refers to app.o(.bss) for app
     app.o(i.control_step) refers to app.o(.constdata) for .constdata
-    app.o(i.control_step) refers to debug_service.o(i.debug_apply) for debug_apply
     app.o(i.control_step) refers to protocol.o(i.protocol_u16) for protocol_u16
     app.o(i.control_step) refers to app.o(i.motor_diag_begin) for motor_diag_begin
     app.o(i.control_step) refers to app.o(i.motor_diag_set) for motor_diag_set
@@ -155,6 +154,7 @@ Section Cross References
     app.o(i.control_step) refers to board.o(i.board_reset_cause) for board_reset_cause
     app.o(i.control_step) refers to board.o(i.board_boot_count) for board_boot_count
     app.o(i.control_step) refers to app.o(i.publish) for publish
+    app.o(i.control_step) refers to app.o(i.build_motor_diag) for build_motor_diag
     app.o(i.control_task) refers to tasks.o(i.xTaskGetTickCount) for xTaskGetTickCount
     app.o(i.control_task) refers to board.o(i.board_cycles) for board_cycles
     app.o(i.control_task) refers to stm32h7xx_hal.o(i.HAL_GetTick) for HAL_GetTick
@@ -3092,458 +3092,458 @@ Image Symbol Table
     i.app_request_stop                       0x08009244   Section        0  app.o(i.app_request_stop)
     i.app_snapshot                           0x0800925c   Section        0  app.o(i.app_snapshot)
     i.app_start                              0x08009278   Section        0  app.o(i.app_start)
-    i.apply_calibration                      0x080093b0   Section        0  app.o(i.apply_calibration)
-    apply_calibration                        0x080093b1   Thumb Code    16  app.o(i.apply_calibration)
-    i.approach                               0x080093c0   Section        0  chassis.o(i.approach)
-    approach                                 0x080093c1   Thumb Code    32  chassis.o(i.approach)
-    i.authority_ok                           0x080093e0   Section        0  safety.o(i.authority_ok)
-    authority_ok                             0x080093e1   Thumb Code    38  safety.o(i.authority_ok)
-    i.backup_init                            0x08009408   Section        0  board.o(i.backup_init)
-    backup_init                              0x08009409   Thumb Code    30  board.o(i.backup_init)
-    i.ble_pins                               0x08009430   Section        0  uart_link.o(i.ble_pins)
-    ble_pins                                 0x08009431   Thumb Code   164  uart_link.o(i.ble_pins)
-    i.ble_read                               0x080094e0   Section        0  uart_link.o(i.ble_read)
-    ble_read                                 0x080094e1   Thumb Code    28  uart_link.o(i.ble_read)
-    i.ble_write                              0x08009500   Section        0  uart_link.o(i.ble_write)
-    ble_write                                0x08009501   Thumb Code    20  uart_link.o(i.ble_write)
-    i.board_analog_battery                   0x08009518   Section        0  board.o(i.board_analog_battery)
-    i.board_analog_init                      0x08009528   Section        0  board.o(i.board_analog_init)
-    i.board_analog_k1                        0x08009698   Section        0  board.o(i.board_analog_k1)
-    i.board_analog_k2                        0x080096c4   Section        0  board.o(i.board_analog_k2)
-    i.board_analog_key                       0x080096f0   Section        0  board.o(i.board_analog_key)
-    i.board_analog_refresh                   0x08009710   Section        0  board.o(i.board_analog_refresh)
-    i.board_analog_set_cal                   0x08009794   Section        0  board.o(i.board_analog_set_cal)
-    i.board_ble_linked                       0x080097f8   Section        0  uart_link.o(i.board_ble_linked)
-    i.board_ble_ready                        0x08009814   Section        0  uart_link.o(i.board_ble_ready)
-    i.board_ble_sta                          0x08009820   Section        0  uart_link.o(i.board_ble_sta)
-    i.board_ble_transport                    0x0800983c   Section        0  uart_link.o(i.board_ble_transport)
-    i.board_boot_count                       0x08009854   Section        0  board.o(i.board_boot_count)
-    i.board_boot_mark_healthy                0x08009860   Section        0  board.o(i.board_boot_mark_healthy)
-    i.board_clock_init                       0x08009880   Section        0  board.o(i.board_clock_init)
-    i.board_cycles                           0x08009a7c   Section        0  board.o(i.board_cycles)
-    i.board_cycles_init                      0x08009a88   Section        0  board.o(i.board_cycles_init)
-    i.board_cycles_to_us                     0x08009ab0   Section        0  board.o(i.board_cycles_to_us)
-    i.board_encoder_delta                    0x08009ad0   Section        0  board.o(i.board_encoder_delta)
-    i.board_encoder_init                     0x08009b44   Section        0  board.o(i.board_encoder_init)
-    i.board_encoder_ready                    0x08009bc8   Section        0  board.o(i.board_encoder_ready)
-    i.board_encoder_reset_total              0x08009bd4   Section        0  board.o(i.board_encoder_reset_total)
-    i.board_estop_healthy                    0x08009bf8   Section        0  board.o(i.board_estop_healthy)
-    i.board_fatal                            0x08009c10   Section        0  board.o(i.board_fatal)
-    i.board_imu_init                         0x08009c1c   Section        0  imu.o(i.board_imu_init)
-    i.board_imu_read                         0x08009f08   Section        0  imu.o(i.board_imu_read)
-    i.board_imu_ready                        0x08009fd4   Section        0  imu.o(i.board_imu_ready)
-    i.board_iwdg_feed                        0x08009fe0   Section        0  board.o(i.board_iwdg_feed)
-    i.board_iwdg_held                        0x08009ff8   Section        0  board.o(i.board_iwdg_held)
-    i.board_iwdg_running                     0x0800a02c   Section        0  board.o(i.board_iwdg_running)
-    i.board_iwdg_start                       0x0800a038   Section        0  board.o(i.board_iwdg_start)
-    i.board_iwdg_tick                        0x0800a0d4   Section        0  board.o(i.board_iwdg_tick)
-    i.board_links_init                       0x0800a0e4   Section        0  uart_link.o(i.board_links_init)
-    i.board_motor_direction                  0x0800a138   Section        0  board.o(i.board_motor_direction)
-    board_motor_direction                    0x0800a139   Thumb Code    18  board.o(i.board_motor_direction)
-    i.board_motor_enable                     0x0800a14c   Section        0  board.o(i.board_motor_enable)
-    i.board_motor_get_state                  0x0800a180   Section        0  board.o(i.board_motor_get_state)
-    i.board_motor_off                        0x0800a1e0   Section        0  board.o(i.board_motor_off)
-    i.board_motor_permille_to_ccr            0x0800a26c   Section        0  board.o(i.board_motor_permille_to_ccr)
-    board_motor_permille_to_ccr              0x0800a26d   Thumb Code    42  board.o(i.board_motor_permille_to_ccr)
-    i.board_motor_set                        0x0800a298   Section        0  board.o(i.board_motor_set)
-    i.board_panic                            0x0800a3dc   Section        0  board.o(i.board_panic)
-    i.board_pc_ready                         0x0800a44c   Section        0  uart_link.o(i.board_pc_ready)
-    i.board_pc_transport                     0x0800a458   Section        0  uart_link.o(i.board_pc_transport)
-    i.board_persist                          0x0800a470   Section        0  board.o(i.board_persist)
-    i.board_power_closed                     0x0800a49c   Section        0  board.o(i.board_power_closed)
-    i.board_power_cut_now                    0x0800a4b0   Section        0  board.o(i.board_power_cut_now)
-    i.board_power_ready                      0x0800a51c   Section        0  board.o(i.board_power_ready)
-    i.board_power_set                        0x0800a530   Section        0  board.o(i.board_power_set)
-    i.board_pwm_init                         0x0800a5e4   Section        0  board.o(i.board_pwm_init)
-    i.board_pwm_ready                        0x0800a778   Section        0  board.o(i.board_pwm_ready)
-    i.board_recall                           0x0800a784   Section        0  board.o(i.board_recall)
-    i.board_reenable_pressed                 0x0800a7ac   Section        0  board.o(i.board_reenable_pressed)
-    i.board_relay_state                      0x0800a7c4   Section        0  board.o(i.board_relay_state)
-    i.board_reset_cause                      0x0800a7d0   Section        0  board.o(i.board_reset_cause)
-    i.board_safe_defaults                    0x0800a7dc   Section        0  board.o(i.board_safe_defaults)
-    i.board_servo_set                        0x0800a8a0   Section        0  board.o(i.board_servo_set)
-    i.boolean                                0x0800a8d0   Section        0  hmi.o(i.boolean)
-    boolean                                  0x0800a8d1   Thumb Code    20  hmi.o(i.boolean)
-    i.build_motor_diag                       0x0800a8e4   Section        0  app.o(i.build_motor_diag)
-    build_motor_diag                         0x0800a8e5   Thumb Code   800  app.o(i.build_motor_diag)
-    i.chassis_apply_wheels                   0x0800ac14   Section        0  chassis.o(i.chassis_apply_wheels)
-    chassis_apply_wheels                     0x0800ac15   Thumb Code   218  chassis.o(i.chassis_apply_wheels)
-    i.chassis_configure_stall                0x0800acee   Section        0  chassis.o(i.chassis_configure_stall)
-    i.chassis_guard_step                     0x0800ad38   Section        0  chassis.o(i.chassis_guard_step)
-    i.chassis_init                           0x0800ade8   Section        0  chassis.o(i.chassis_init)
-    i.chassis_motor_permit                   0x0800ae98   Section        0  chassis.o(i.chassis_motor_permit)
-    i.chassis_set_wheels_at                  0x0800aeb6   Section        0  chassis.o(i.chassis_set_wheels_at)
-    i.chassis_stall_ms                       0x0800aedc   Section        0  chassis.o(i.chassis_stall_ms)
-    i.chassis_stall_release                  0x0800aee8   Section        0  chassis.o(i.chassis_stall_release)
-    i.chassis_stall_tripped                  0x0800aefe   Section        0  chassis.o(i.chassis_stall_tripped)
-    i.chassis_wheel                          0x0800af10   Section        0  chassis.o(i.chassis_wheel)
-    i.clamp                                  0x0800af26   Section        0  pid.o(i.clamp)
-    clamp                                    0x0800af27   Thumb Code    22  pid.o(i.clamp)
-    i.clamp32                                0x0800af3c   Section        0  speed_loop.o(i.clamp32)
-    clamp32                                  0x0800af3d   Thumb Code    22  speed_loop.o(i.clamp32)
-    i.clamp_u16                              0x0800af52   Section        0  snapshot.o(i.clamp_u16)
-    clamp_u16                                0x0800af53   Thumb Code    26  snapshot.o(i.clamp_u16)
-    i.comm_task                              0x0800af6c   Section        0  app.o(i.comm_task)
-    comm_task                                0x0800af6d   Thumb Code    68  app.o(i.comm_task)
-    i.command                                0x0800afb4   Section        0  lcd.o(i.command)
-    command                                  0x0800afb5   Thumb Code    78  lcd.o(i.command)
-    i.control_step                           0x0800b00c   Section        0  app.o(i.control_step)
-    control_step                             0x0800b00d   Thumb Code  3128  app.o(i.control_step)
-    i.control_task                           0x0800bc5c   Section        0  app.o(i.control_task)
-    control_task                             0x0800bc5d   Thumb Code   236  app.o(i.control_task)
-    i.cs_high                                0x0800bd54   Section        0  imu.o(i.cs_high)
-    cs_high                                  0x0800bd55   Thumb Code    24  imu.o(i.cs_high)
-    i.cs_low                                 0x0800bd70   Section        0  imu.o(i.cs_low)
-    cs_low                                   0x0800bd71   Thumb Code    24  imu.o(i.cs_low)
-    i.debug_apply                            0x0800bd8c   Section        0  debug_service.o(i.debug_apply)
-    i.debug_init                             0x0800be50   Section        0  debug_service.o(i.debug_init)
-    i.debug_inline                           0x0800be7a   Section        0  debug_service.o(i.debug_inline)
-    i.debug_is_inline                        0x0800bf46   Section        0  debug_service.o(i.debug_is_inline)
-    i.debug_nak                              0x0800bf7e   Section        0  debug_service.o(i.debug_nak)
-    i.delay_ms                               0x0800bf94   Section        0  imu.o(i.delay_ms)
-    delay_ms                                 0x0800bf95   Thumb Code    12  imu.o(i.delay_ms)
-    i.diag_task                              0x0800bfa0   Section        0  app.o(i.diag_task)
-    diag_task                                0x0800bfa1   Thumb Code   164  app.o(i.diag_task)
-    i.disarm_motion                          0x0800c04c   Section        0  safety.o(i.disarm_motion)
-    disarm_motion                            0x0800c04d   Thumb Code    30  safety.o(i.disarm_motion)
-    i.drain_replies                          0x0800c06c   Section        0  app.o(i.drain_replies)
-    drain_replies                            0x0800c06d   Thumb Code   134  app.o(i.drain_replies)
-    i.draw_band                              0x0800c104   Section        0  hmi.o(i.draw_band)
-    draw_band                                0x0800c105   Thumb Code   550  hmi.o(i.draw_band)
-    i.draw_text                              0x0800c3a8   Section        0  hmi.o(i.draw_text)
-    draw_text                                0x0800c3a9   Thumb Code   128  hmi.o(i.draw_text)
-    i.drop                                   0x0800c428   Section        0  protocol.o(i.drop)
-    drop                                     0x0800c429   Thumb Code    24  protocol.o(i.drop)
-    i.encoder_pin                            0x0800c440   Section        0  board.o(i.encoder_pin)
-    encoder_pin                              0x0800c441   Thumb Code    44  board.o(i.encoder_pin)
-    i.encoder_start                          0x0800c470   Section        0  board.o(i.encoder_start)
-    encoder_start                            0x0800c471   Thumb Code   172  board.o(i.encoder_start)
-    i.encoder_update                         0x0800c520   Section        0  app.o(i.encoder_update)
-    encoder_update                           0x0800c521   Thumb Code    80  app.o(i.encoder_update)
-    i.encoder_watch                          0x0800c57c   Section        0  app.o(i.encoder_watch)
-    encoder_watch                            0x0800c57d   Thumb Code   282  app.o(i.encoder_watch)
-    i.estop_policy                           0x0800c6a4   Section        0  app.o(i.estop_policy)
-    estop_policy                             0x0800c6a5   Thumb Code   148  app.o(i.estop_policy)
-    i.fill_hmi                               0x0800c740   Section        0  app.o(i.fill_hmi)
-    fill_hmi                                 0x0800c741   Thumb Code   840  app.o(i.fill_hmi)
-    i.find_glyph                             0x0800ca8c   Section        0  hmi.o(i.find_glyph)
-    find_glyph                               0x0800ca8d   Thumb Code    74  hmi.o(i.find_glyph)
-    i.fixed_value                            0x0800cadc   Section        0  hmi.o(i.fixed_value)
-    fixed_value                              0x0800cadd   Thumb Code    84  hmi.o(i.fixed_value)
-    i.flash_erase_sector                     0x0800cb48   Section        0  param_store.o(i.flash_erase_sector)
-    flash_erase_sector                       0x0800cb49   Thumb Code    74  param_store.o(i.flash_erase_sector)
-    i.fnv1a                                  0x0800cb9c   Section        0  param_store.o(i.fnv1a)
-    fnv1a                                    0x0800cb9d   Thumb Code    28  param_store.o(i.fnv1a)
-    i.force_safe                             0x0800cbc0   Section        0  safety.o(i.force_safe)
-    force_safe                               0x0800cbc1   Thumb Code    16  safety.o(i.force_safe)
-    i.format_value                           0x0800cbd0   Section        0  hmi.o(i.format_value)
-    format_value                             0x0800cbd1   Thumb Code   534  hmi.o(i.format_value)
-    i.gather_inputs                          0x0800cee4   Section        0  app.o(i.gather_inputs)
-    gather_inputs                            0x0800cee5   Thumb Code   216  app.o(i.gather_inputs)
-    i.get_u32                                0x0800cfc4   Section        0  param_store.o(i.get_u32)
-    get_u32                                  0x0800cfc5   Thumb Code    24  param_store.o(i.get_u32)
-    i.glyph_advance                          0x0800cfdc   Section        0  hmi.o(i.glyph_advance)
-    glyph_advance                            0x0800cfdd   Thumb Code    14  hmi.o(i.glyph_advance)
-    i.handle_arm                             0x0800cfea   Section        0  debug_service.o(i.handle_arm)
-    handle_arm                               0x0800cfeb   Thumb Code   154  debug_service.o(i.handle_arm)
-    i.handle_faults                          0x0800d084   Section        0  debug_service.o(i.handle_faults)
-    handle_faults                            0x0800d085   Thumb Code    64  debug_service.o(i.handle_faults)
-    i.handle_health                          0x0800d0c4   Section        0  debug_service.o(i.handle_health)
-    handle_health                            0x0800d0c5   Thumb Code    38  debug_service.o(i.handle_health)
-    i.handle_imu                             0x0800d0ea   Section        0  debug_service.o(i.handle_imu)
-    handle_imu                               0x0800d0eb   Thumb Code   118  debug_service.o(i.handle_imu)
-    i.handle_motion                          0x0800d160   Section        0  debug_service.o(i.handle_motion)
-    handle_motion                            0x0800d161   Thumb Code   216  debug_service.o(i.handle_motion)
-    i.handle_param_get                       0x0800d238   Section        0  debug_service.o(i.handle_param_get)
-    handle_param_get                         0x0800d239   Thumb Code   146  debug_service.o(i.handle_param_get)
-    i.handle_param_save                      0x0800d2ca   Section        0  debug_service.o(i.handle_param_save)
-    handle_param_save                        0x0800d2cb   Thumb Code   108  debug_service.o(i.handle_param_save)
-    i.handle_param_set                       0x0800d336   Section        0  debug_service.o(i.handle_param_set)
-    handle_param_set                         0x0800d337   Thumb Code   156  debug_service.o(i.handle_param_set)
-    i.handle_servo                           0x0800d3d2   Section        0  debug_service.o(i.handle_servo)
-    handle_servo                             0x0800d3d3   Thumb Code   116  debug_service.o(i.handle_servo)
-    i.handle_status                          0x0800d446   Section        0  debug_service.o(i.handle_status)
-    handle_status                            0x0800d447   Thumb Code    38  debug_service.o(i.handle_status)
-    i.handle_stop                            0x0800d46c   Section        0  debug_service.o(i.handle_stop)
-    handle_stop                              0x0800d46d   Thumb Code    34  debug_service.o(i.handle_stop)
-    i.handle_version                         0x0800d48e   Section        0  debug_service.o(i.handle_version)
-    handle_version                           0x0800d48f   Thumb Code    82  debug_service.o(i.handle_version)
-    i.heartbeat                              0x0800d4e0   Section        0  app.o(i.heartbeat)
-    heartbeat                                0x0800d4e1   Thumb Code    18  app.o(i.heartbeat)
-    i.hmi_handle_key                         0x0800d4f8   Section        0  hmi.o(i.hmi_handle_key)
-    i.hmi_has_pending                        0x0800d584   Section        0  hmi.o(i.hmi_has_pending)
-    i.hmi_init                               0x0800d5aa   Section        0  hmi.o(i.hmi_init)
-    i.hmi_render                             0x0800d5c4   Section        0  hmi.o(i.hmi_render)
-    i.hmi_task                               0x0800d7dc   Section        0  app.o(i.hmi_task)
-    hmi_task                                 0x0800d7dd   Thumb Code   220  app.o(i.hmi_task)
-    i.imu_read                               0x0800d8c8   Section        0  imu.o(i.imu_read)
-    imu_read                                 0x0800d8c9   Thumb Code   130  imu.o(i.imu_read)
-    i.imu_write                              0x0800d94a   Section        0  imu.o(i.imu_write)
-    imu_write                                0x0800d94b   Thumb Code    52  imu.o(i.imu_write)
-    i.imu_write_verify                       0x0800d97e   Section        0  imu.o(i.imu_write_verify)
-    imu_write_verify                         0x0800d97f   Thumb Code    78  imu.o(i.imu_write_verify)
-    i.init_lcd_pins                          0x0800d9cc   Section        0  lcd.o(i.init_lcd_pins)
-    init_lcd_pins                            0x0800d9cd   Thumb Code   218  lcd.o(i.init_lcd_pins)
-    i.invalidate_requests                    0x0800dab8   Section        0  app.o(i.invalidate_requests)
-    invalidate_requests                      0x0800dab9   Thumb Code    34  app.o(i.invalidate_requests)
-    i.key_classify_raw                       0x0800dae0   Section        0  keys.o(i.key_classify_raw)
-    i.key_update                             0x0800db36   Section        0  keys.o(i.key_update)
-    i.link_error                             0x0800db86   Section        0  uart_link.o(i.link_error)
-    link_error                               0x0800db87   Thumb Code    38  uart_link.o(i.link_error)
-    i.link_irq                               0x0800dbac   Section        0  uart_link.o(i.link_irq)
-    link_irq                                 0x0800dbad   Thumb Code    12  uart_link.o(i.link_irq)
-    i.link_read                              0x0800dbb8   Section        0  uart_link.o(i.link_read)
-    link_read                                0x0800dbb9   Thumb Code   124  uart_link.o(i.link_read)
-    i.link_recent                            0x0800dc34   Section        0  app.o(i.link_recent)
-    link_recent                              0x0800dc35   Thumb Code    18  app.o(i.link_recent)
-    i.link_rx_complete                       0x0800dc46   Section        0  uart_link.o(i.link_rx_complete)
-    link_rx_complete                         0x0800dc47   Thumb Code   102  uart_link.o(i.link_rx_complete)
-    i.link_start                             0x0800dcac   Section        0  uart_link.o(i.link_start)
-    link_start                               0x0800dcad   Thumb Code   106  uart_link.o(i.link_start)
-    i.link_supervise                         0x0800dd16   Section        0  safety.o(i.link_supervise)
-    link_supervise                           0x0800dd17   Thumb Code   144  safety.o(i.link_supervise)
-    i.link_write                             0x0800dda6   Section        0  uart_link.o(i.link_write)
-    link_write                               0x0800dda7   Thumb Code   142  uart_link.o(i.link_write)
-    i.local_action                           0x0800de34   Section        0  app.o(i.local_action)
-    local_action                             0x0800de35   Thumb Code   150  app.o(i.local_action)
-    i.magnitude                              0x0800ded4   Section        0  chassis.o(i.magnitude)
-    magnitude                                0x0800ded5   Thumb Code    16  chassis.o(i.magnitude)
-    i.main                                   0x0800dee4   Section        0  main.o(i.main)
-    i.may_control                            0x0800df5e   Section        0  debug_service.o(i.may_control)
-    may_control                              0x0800df5f   Thumb Code    22  debug_service.o(i.may_control)
-    i.motor_diag_begin                       0x0800df74   Section        0  app.o(i.motor_diag_begin)
-    motor_diag_begin                         0x0800df75   Thumb Code    76  app.o(i.motor_diag_begin)
-    i.motor_diag_clear                       0x0800dfc4   Section        0  app.o(i.motor_diag_clear)
-    motor_diag_clear                         0x0800dfc5   Thumb Code    50  app.o(i.motor_diag_clear)
-    i.motor_diag_output_ok                   0x0800dffc   Section        0  app.o(i.motor_diag_output_ok)
-    motor_diag_output_ok                     0x0800dffd   Thumb Code    48  app.o(i.motor_diag_output_ok)
-    i.motor_diag_set                         0x0800e030   Section        0  app.o(i.motor_diag_set)
-    motor_diag_set                           0x0800e031   Thumb Code    42  app.o(i.motor_diag_set)
-    i.motor_fault_clear                      0x0800e060   Section        0  app.o(i.motor_fault_clear)
-    motor_fault_clear                        0x0800e061   Thumb Code    76  app.o(i.motor_fault_clear)
-    i.motor_fault_set                        0x0800e0b8   Section        0  app.o(i.motor_fault_set)
-    motor_fault_set                          0x0800e0b9   Thumb Code    64  app.o(i.motor_fault_set)
-    i.motor_pin_af                           0x0800e100   Section        0  board.o(i.motor_pin_af)
-    motor_pin_af                             0x0800e101   Thumb Code    42  board.o(i.motor_pin_af)
-    i.next_code                              0x0800e130   Section        0  hmi.o(i.next_code)
-    next_code                                0x0800e131   Thumb Code    66  hmi.o(i.next_code)
-    i.on_frame                               0x0800e174   Section        0  app.o(i.on_frame)
-    on_frame                                 0x0800e175   Thumb Code   246  app.o(i.on_frame)
-    i.output                                 0x0800e274   Section        0  board.o(i.output)
-    output                                   0x0800e275   Thumb Code    62  board.o(i.output)
-    i.panel_blit                             0x0800e2b2   Section        0  app.o(i.panel_blit)
-    panel_blit                               0x0800e2b3   Thumb Code    36  app.o(i.panel_blit)
-    i.param_store_build                      0x0800e2d8   Section        0  param_store.o(i.param_store_build)
-    i.param_store_load                       0x0800e348   Section        0  param_store.o(i.param_store_load)
-    i.param_store_ok                         0x0800e3f0   Section        0  param_store.o(i.param_store_ok)
-    i.param_store_parse                      0x0800e3fc   Section        0  param_store.o(i.param_store_parse)
-    i.param_store_save                       0x0800e49c   Section        0  param_store.o(i.param_store_save)
-    i.params_block_crc                       0x0800e570   Section        0  params.o(i.params_block_crc)
-    i.params_defaults                        0x0800e594   Section        0  params.o(i.params_defaults)
-    i.params_get                             0x0800e5c8   Section        0  params.o(i.params_get)
-    i.params_info                            0x0800e5e0   Section        0  params.o(i.params_info)
-    i.params_range_ok                        0x0800e5fc   Section        0  params.o(i.params_range_ok)
-    i.params_self_check                      0x0800e630   Section        0  params.o(i.params_self_check)
-    i.params_set                             0x0800e684   Section        0  params.o(i.params_set)
-    i.pc_pins                                0x0800e730   Section        0  uart_link.o(i.pc_pins)
-    pc_pins                                  0x0800e731   Thumb Code   108  uart_link.o(i.pc_pins)
-    i.pc_read                                0x0800e7a4   Section        0  uart_link.o(i.pc_read)
-    pc_read                                  0x0800e7a5   Thumb Code    28  uart_link.o(i.pc_read)
-    i.pc_write                               0x0800e7c4   Section        0  uart_link.o(i.pc_write)
-    pc_write                                 0x0800e7c5   Thumb Code    20  uart_link.o(i.pc_write)
-    i.pid_configure                          0x0800e7dc   Section        0  pid.o(i.pid_configure)
-    i.pid_reset                              0x0800e814   Section        0  pid.o(i.pid_reset)
-    i.pid_update                             0x0800e824   Section        0  pid.o(i.pid_update)
-    i.pixel                                  0x0800e8c6   Section        0  hmi.o(i.pixel)
-    pixel                                    0x0800e8c7   Thumb Code    52  hmi.o(i.pixel)
-    i.pop_request                            0x0800e8fc   Section        0  app.o(i.pop_request)
-    pop_request                              0x0800e8fd   Thumb Code    76  app.o(i.pop_request)
-    i.port                                   0x0800e950   Section        0  board.o(i.port)
-    port                                     0x0800e951   Thumb Code    40  board.o(i.port)
-    i.protocol_crc                           0x0800e98c   Section        0  protocol.o(i.protocol_crc)
-    i.protocol_encode                        0x0800e9c8   Section        0  protocol.o(i.protocol_encode)
-    i.protocol_feed                          0x0800ea26   Section        0  protocol.o(i.protocol_feed)
-    i.protocol_parser_reset                  0x0800eb40   Section        0  protocol.o(i.protocol_parser_reset)
-    i.protocol_put_u16                       0x0800eb48   Section        0  protocol.o(i.protocol_put_u16)
-    i.protocol_put_u32                       0x0800eb50   Section        0  protocol.o(i.protocol_put_u32)
-    i.protocol_u16                           0x0800eb68   Section        0  protocol.o(i.protocol_u16)
-    i.protocol_u32                           0x0800eb74   Section        0  protocol.o(i.protocol_u32)
-    i.prvAddCurrentTaskToDelayedList         0x0800eb8c   Section        0  tasks.o(i.prvAddCurrentTaskToDelayedList)
-    prvAddCurrentTaskToDelayedList           0x0800eb8d   Thumb Code   104  tasks.o(i.prvAddCurrentTaskToDelayedList)
-    i.prvAddNewTaskToReadyList               0x0800ec0c   Section        0  tasks.o(i.prvAddNewTaskToReadyList)
-    prvAddNewTaskToReadyList                 0x0800ec0d   Thumb Code   150  tasks.o(i.prvAddNewTaskToReadyList)
-    i.prvCheckTasksWaitingTermination        0x0800ecc0   Section        0  tasks.o(i.prvCheckTasksWaitingTermination)
-    prvCheckTasksWaitingTermination          0x0800ecc1   Thumb Code     2  tasks.o(i.prvCheckTasksWaitingTermination)
-    i.prvIdleTask                            0x0800ecc4   Section        0  tasks.o(i.prvIdleTask)
-    prvIdleTask                              0x0800ecc5   Thumb Code    32  tasks.o(i.prvIdleTask)
-    i.prvInitialiseNewTask                   0x0800ecec   Section        0  tasks.o(i.prvInitialiseNewTask)
-    prvInitialiseNewTask                     0x0800eced   Thumb Code   166  tasks.o(i.prvInitialiseNewTask)
-    i.prvInitialiseTaskLists                 0x0800ed94   Section        0  tasks.o(i.prvInitialiseTaskLists)
-    prvInitialiseTaskLists                   0x0800ed95   Thumb Code    58  tasks.o(i.prvInitialiseTaskLists)
-    i.prvResetNextTaskUnblockTime            0x0800ede8   Section        0  tasks.o(i.prvResetNextTaskUnblockTime)
-    prvResetNextTaskUnblockTime              0x0800ede9   Thumb Code    42  tasks.o(i.prvResetNextTaskUnblockTime)
-    i.prvTaskCheckFreeStackSpace             0x0800ee1c   Section        0  tasks.o(i.prvTaskCheckFreeStackSpace)
-    prvTaskCheckFreeStackSpace               0x0800ee1d   Thumb Code    22  tasks.o(i.prvTaskCheckFreeStackSpace)
-    i.prvTaskExitError                       0x0800ee34   Section        0  port.o(i.prvTaskExitError)
-    prvTaskExitError                         0x0800ee35   Thumb Code    38  port.o(i.prvTaskExitError)
-    i.publish                                0x0800ee60   Section        0  app.o(i.publish)
-    publish                                  0x0800ee61   Thumb Code    24  app.o(i.publish)
-    i.pump                                   0x0800ee7c   Section        0  app.o(i.pump)
-    pump                                     0x0800ee7d   Thumb Code   112  app.o(i.pump)
-    i.push_reply                             0x0800eef4   Section        0  app.o(i.push_reply)
-    push_reply                               0x0800eef5   Thumb Code   110  app.o(i.push_reply)
-    i.push_request                           0x0800ef70   Section        0  app.o(i.push_request)
-    push_request                             0x0800ef71   Thumb Code   132  app.o(i.push_request)
-    i.put_u32                                0x0800f000   Section        0  param_store.o(i.put_u32)
-    put_u32                                  0x0800f001   Thumb Code    16  param_store.o(i.put_u32)
-    i.pxPortInitialiseStack                  0x0800f010   Section        0  port.o(i.pxPortInitialiseStack)
-    i.ramp_valid                             0x0800f03c   Section        0  chassis.o(i.ramp_valid)
-    ramp_valid                               0x0800f03d   Thumb Code    34  chassis.o(i.ramp_valid)
-    i.real_current                           0x0800f060   Section        0  real_devices.o(i.real_current)
-    real_current                             0x0800f061   Thumb Code    44  real_devices.o(i.real_current)
-    i.real_devices                           0x0800f090   Section        0  real_devices.o(i.real_devices)
-    i.real_display                           0x0800f100   Section        0  real_devices.o(i.real_display)
-    real_display                             0x0800f101   Thumb Code     6  real_devices.o(i.real_display)
-    i.real_keys                              0x0800f106   Section        0  real_devices.o(i.real_keys)
-    real_keys                                0x0800f107   Thumb Code    42  real_devices.o(i.real_keys)
-    i.real_motor                             0x0800f130   Section        0  real_devices.o(i.real_motor)
-    real_motor                               0x0800f131   Thumb Code    54  real_devices.o(i.real_motor)
-    i.real_position                          0x0800f168   Section        0  real_devices.o(i.real_position)
-    real_position                            0x0800f169   Thumb Code    44  real_devices.o(i.real_position)
-    i.real_power                             0x0800f198   Section        0  real_devices.o(i.real_power)
-    real_power                               0x0800f199   Thumb Code    18  real_devices.o(i.real_power)
-    i.real_relay                             0x0800f1aa   Section        0  real_devices.o(i.real_relay)
-    real_relay                               0x0800f1ab   Thumb Code    28  real_devices.o(i.real_relay)
-    i.real_servo                             0x0800f1c6   Section        0  real_devices.o(i.real_servo)
-    real_servo                               0x0800f1c7   Thumb Code    34  real_devices.o(i.real_servo)
-    i.real_speed                             0x0800f1e8   Section        0  real_devices.o(i.real_speed)
-    real_speed                               0x0800f1e9   Thumb Code   252  real_devices.o(i.real_speed)
-    i.real_voltage                           0x0800f2ec   Section        0  real_devices.o(i.real_voltage)
-    real_voltage                             0x0800f2ed   Thumb Code    88  real_devices.o(i.real_voltage)
-    i.record_valid_at                        0x0800f344   Section        0  param_store.o(i.record_valid_at)
-    record_valid_at                          0x0800f345   Thumb Code    46  param_store.o(i.record_valid_at)
-    i.rect                                   0x0800f378   Section        0  hmi.o(i.rect)
-    rect                                     0x0800f379   Thumb Code   114  hmi.o(i.rect)
-    i.reenable_press                         0x0800f3ec   Section        0  app.o(i.reenable_press)
-    reenable_press                           0x0800f3ed   Thumb Code    94  app.o(i.reenable_press)
-    i.right_text                             0x0800f450   Section        0  hmi.o(i.right_text)
-    right_text                               0x0800f451   Thumb Code    48  hmi.o(i.right_text)
-    i.row_at                                 0x0800f480   Section        0  hmi.o(i.row_at)
-    row_at                                   0x0800f481   Thumb Code    26  hmi.o(i.row_at)
-    i.row_has_value                          0x0800f49a   Section        0  hmi.o(i.row_has_value)
-    row_has_value                            0x0800f49b   Thumb Code    32  hmi.o(i.row_has_value)
-    i.safety_active                          0x0800f4ba   Section        0  safety.o(i.safety_active)
-    i.safety_arm                             0x0800f4d0   Section        0  safety.o(i.safety_arm)
-    i.safety_begin                           0x0800f5cc   Section        0  safety.o(i.safety_begin)
-    i.safety_inputs_init                     0x0800f5f0   Section        0  board.o(i.safety_inputs_init)
-    safety_inputs_init                       0x0800f5f1   Thumb Code    36  board.o(i.safety_inputs_init)
-    i.safety_link_stage                      0x0800f618   Section        0  safety.o(i.safety_link_stage)
-    i.safety_motion                          0x0800f620   Section        0  safety.o(i.safety_motion)
-    i.safety_note_boot_faults                0x0800f6cc   Section        0  safety.o(i.safety_note_boot_faults)
-    i.safety_reenable                        0x0800f6e4   Section        0  safety.o(i.safety_reenable)
-    i.safety_self_test                       0x0800f748   Section        0  safety.o(i.safety_self_test)
-    i.safety_servo                           0x0800f76a   Section        0  safety.o(i.safety_servo)
-    i.safety_soft_fault                      0x0800f7ba   Section        0  safety.o(i.safety_soft_fault)
-    i.safety_step                            0x0800f7ec   Section        0  safety.o(i.safety_step)
-    i.safety_stop                            0x0800f8a2   Section        0  safety.o(i.safety_stop)
-    i.safety_trip                            0x0800f8cc   Section        0  safety.o(i.safety_trip)
-    i.safety_want_power                      0x0800f90a   Section        0  safety.o(i.safety_want_power)
-    i.same_value                             0x0800f912   Section        0  hmi.o(i.same_value)
-    same_value                               0x0800f913   Thumb Code    38  hmi.o(i.same_value)
-    i.servo_cal_valid                        0x0800f938   Section        0  servo_ctrl.o(i.servo_cal_valid)
-    i.servo_command_mdeg                     0x0800f99c   Section        0  servo_ctrl.o(i.servo_command_mdeg)
-    i.servo_init                             0x0800f9ae   Section        0  servo_ctrl.o(i.servo_init)
-    i.servo_output_us                        0x0800f9f8   Section        0  servo_ctrl.o(i.servo_output_us)
-    i.servo_step                             0x0800fa0a   Section        0  servo_ctrl.o(i.servo_step)
-    i.servo_target                           0x0800fa4e   Section        0  servo_ctrl.o(i.servo_target)
-    i.sign_of                                0x0800fa80   Section        0  chassis.o(i.sign_of)
-    sign_of                                  0x0800fa81   Thumb Code    18  chassis.o(i.sign_of)
-    i.smoke_panel_blit565                    0x0800fa94   Section        0  lcd.o(i.smoke_panel_blit565)
-    i.smoke_panel_init                       0x0800fb6c   Section        0  lcd.o(i.smoke_panel_init)
-    i.smoke_panel_set_backlight              0x0800fc60   Section        0  lcd.o(i.smoke_panel_set_backlight)
-    i.snapshot_clear                         0x0800fc78   Section        0  snapshot.o(i.snapshot_clear)
-    i.snapshot_encode_health                 0x0800fd30   Section        0  snapshot.o(i.snapshot_encode_health)
-    i.snapshot_encode_status                 0x0800fd9e   Section        0  snapshot.o(i.snapshot_encode_status)
-    i.speed_loop_abort                       0x0800ffee   Section        0  speed_loop.o(i.speed_loop_abort)
-    i.speed_loop_init                        0x0801000a   Section        0  speed_loop.o(i.speed_loop_init)
-    i.speed_loop_invalid                     0x08010062   Section        0  speed_loop.o(i.speed_loop_invalid)
-    i.speed_loop_step                        0x08010074   Section        0  speed_loop.o(i.speed_loop_step)
-    i.spi_transfer                           0x08010104   Section        0  imu.o(i.spi_transfer)
-    spi_transfer                             0x08010105   Thumb Code    34  imu.o(i.spi_transfer)
-    i.spi_write                              0x0801012c   Section        0  lcd.o(i.spi_write)
-    spi_write                                0x0801012d   Thumb Code    28  lcd.o(i.spi_write)
-    i.telemetry_task                         0x0801014c   Section        0  app.o(i.telemetry_task)
-    telemetry_task                           0x0801014d   Thumb Code   144  app.o(i.telemetry_task)
-    i.text_width                             0x080101e8   Section        0  hmi.o(i.text_width)
-    text_width                               0x080101e9   Thumb Code    32  hmi.o(i.text_width)
-    i.tx_kick                                0x08010208   Section        0  uart_link.o(i.tx_kick)
-    tx_kick                                  0x08010209   Thumb Code   138  uart_link.o(i.tx_kick)
-    i.uxListRemove                           0x08010292   Section        0  list.o(i.uxListRemove)
-    i.uxTaskGetStackHighWaterMark            0x080102bc   Section        0  tasks.o(i.uxTaskGetStackHighWaterMark)
-    i.vApplicationGetIdleTaskMemory          0x080102e4   Section        0  main.o(i.vApplicationGetIdleTaskMemory)
-    i.vApplicationStackOverflowHook          0x080102fc   Section        0  main.o(i.vApplicationStackOverflowHook)
-    i.vListInitialise                        0x08010302   Section        0  list.o(i.vListInitialise)
-    i.vListInitialiseItem                    0x0801031c   Section        0  list.o(i.vListInitialiseItem)
-    i.vListInsert                            0x08010322   Section        0  list.o(i.vListInsert)
-    i.vListInsertEnd                         0x08010356   Section        0  list.o(i.vListInsertEnd)
-    i.vPortEnterCritical                     0x08010370   Section        0  port.o(i.vPortEnterCritical)
-    i.vPortExitCritical                      0x080103b0   Section        0  port.o(i.vPortExitCritical)
-    i.vPortSetupTimerInterrupt               0x080103e0   Section        0  port.o(i.vPortSetupTimerInterrupt)
-    i.vTaskDelayUntil                        0x08010408   Section        0  tasks.o(i.vTaskDelayUntil)
-    i.vTaskStartScheduler                    0x080104a4   Section        0  tasks.o(i.vTaskStartScheduler)
-    i.vTaskSuspendAll                        0x0801053c   Section        0  tasks.o(i.vTaskSuspendAll)
-    i.vTaskSwitchContext                     0x0801054c   Section        0  tasks.o(i.vTaskSwitchContext)
-    i.value_of                               0x080105f8   Section        0  app.o(i.value_of)
-    value_of                                 0x080105f9   Thumb Code    18  app.o(i.value_of)
-    i.wheel_stop                             0x0801060c   Section        0  chassis.o(i.wheel_stop)
-    wheel_stop                               0x0801060d   Thumb Code    42  chassis.o(i.wheel_stop)
-    i.wheel_update                           0x0801063c   Section        0  chassis.o(i.wheel_update)
-    wheel_update                             0x0801063d   Thumb Code   134  chassis.o(i.wheel_update)
-    i.wheel_update_timed                     0x080106c2   Section        0  chassis.o(i.wheel_update_timed)
-    wheel_update_timed                       0x080106c3   Thumb Code   168  chassis.o(i.wheel_update_timed)
-    i.xPortStartScheduler                    0x0801076c   Section        0  port.o(i.xPortStartScheduler)
-    i.xTaskCreateStatic                      0x0801086c   Section        0  tasks.o(i.xTaskCreateStatic)
-    i.xTaskGetTickCount                      0x080108dc   Section        0  tasks.o(i.xTaskGetTickCount)
-    i.xTaskIncrementTick                     0x080108e8   Section        0  tasks.o(i.xTaskIncrementTick)
-    i.xTaskResumeAll                         0x08010a20   Section        0  tasks.o(i.xTaskResumeAll)
-    x$fpl$fpinit                             0x08010b18   Section       10  fpinit.o(x$fpl$fpinit)
-    $v0                                      0x08010b18   Number         0  fpinit.o(x$fpl$fpinit)
-    .constdata                               0x08010b24   Section       88  app.o(.constdata)
-    display                                  0x08010b60   Data           8  app.o(.constdata)
-    .constdata                               0x08010b7c   Section     7768  hmi.o(.constdata)
-    home                                     0x08010b7c   Data          96  hmi.o(.constdata)
-    motor                                    0x08010bdc   Data         108  hmi.o(.constdata)
-    servo                                    0x08010c48   Data          96  hmi.o(.constdata)
-    comm                                     0x08010ca8   Data          72  hmi.o(.constdata)
-    faults                                   0x08010cf0   Data          96  hmi.o(.constdata)
-    settings                                 0x08010d50   Data          60  hmi.o(.constdata)
-    pages                                    0x08010d8c   Data          72  hmi.o(.constdata)
-    font                                     0x08010dd4   Data        7110  hmi.o(.constdata)
-    states                                   0x0801299c   Data          28  hmi.o(.constdata)
-    modes                                    0x080129b8   Data          16  hmi.o(.constdata)
-    directions                               0x080129c8   Data          12  hmi.o(.constdata)
-    .constdata                               0x080129d4   Section       64  chassis.o(.constdata)
-    <Data1>                                  0x080129d4   Data          16  chassis.o(.constdata)
-    <Data2>                                  0x080129e4   Data          16  chassis.o(.constdata)
-    <Data3>                                  0x080129f4   Data          16  chassis.o(.constdata)
-    <Data4>                                  0x08012a04   Data          16  chassis.o(.constdata)
-    .constdata                               0x08012a14   Section       84  snapshot.o(.constdata)
-    .constdata                               0x08012a68   Section      528  params.o(.constdata)
-    table                                    0x08012a68   Data         528  params.o(.constdata)
-    .constdata                               0x08012c78   Section       36  board.o(.constdata)
-    .constdata                               0x08012c9c   Section      224  lcd.o(.constdata)
-    init                                     0x08012c9c   Data         224  lcd.o(.constdata)
-    .constdata                               0x08012d7c   Section       24  uart_link.o(.constdata)
-    .constdata                               0x08012d94   Section       48  real_devices.o(.constdata)
-    .constdata                               0x08012dc4   Section       16  system_stm32h7xx.o(.constdata)
-    .constdata                               0x08012dd4   Section       24  stm32h7xx_hal_uart.o(.constdata)
-    .constdata                               0x08012dec   Section       40  _printf_hex_int.o(.constdata)
-    uc_hextab                                0x08012dec   Data          20  _printf_hex_int.o(.constdata)
-    lc_hextab                                0x08012e00   Data          20  _printf_hex_int.o(.constdata)
-    .constdata                               0x08012e14   Section       17  __printf_flags_ss_wp.o(.constdata)
-    maptable                                 0x08012e14   Data          17  __printf_flags_ss_wp.o(.constdata)
-    .conststring                             0x08012e28   Section      817  hmi.o(.conststring)
-    .conststring                             0x0801315c   Section      392  params.o(.conststring)
+    i.apply_calibration                      0x080093b4   Section        0  app.o(i.apply_calibration)
+    apply_calibration                        0x080093b5   Thumb Code    16  app.o(i.apply_calibration)
+    i.approach                               0x080093c4   Section        0  chassis.o(i.approach)
+    approach                                 0x080093c5   Thumb Code    32  chassis.o(i.approach)
+    i.authority_ok                           0x080093e4   Section        0  safety.o(i.authority_ok)
+    authority_ok                             0x080093e5   Thumb Code    38  safety.o(i.authority_ok)
+    i.backup_init                            0x0800940c   Section        0  board.o(i.backup_init)
+    backup_init                              0x0800940d   Thumb Code    30  board.o(i.backup_init)
+    i.ble_pins                               0x08009434   Section        0  uart_link.o(i.ble_pins)
+    ble_pins                                 0x08009435   Thumb Code   164  uart_link.o(i.ble_pins)
+    i.ble_read                               0x080094e4   Section        0  uart_link.o(i.ble_read)
+    ble_read                                 0x080094e5   Thumb Code    28  uart_link.o(i.ble_read)
+    i.ble_write                              0x08009504   Section        0  uart_link.o(i.ble_write)
+    ble_write                                0x08009505   Thumb Code    20  uart_link.o(i.ble_write)
+    i.board_analog_battery                   0x0800951c   Section        0  board.o(i.board_analog_battery)
+    i.board_analog_init                      0x0800952c   Section        0  board.o(i.board_analog_init)
+    i.board_analog_k1                        0x0800969c   Section        0  board.o(i.board_analog_k1)
+    i.board_analog_k2                        0x080096c8   Section        0  board.o(i.board_analog_k2)
+    i.board_analog_key                       0x080096f4   Section        0  board.o(i.board_analog_key)
+    i.board_analog_refresh                   0x08009714   Section        0  board.o(i.board_analog_refresh)
+    i.board_analog_set_cal                   0x08009798   Section        0  board.o(i.board_analog_set_cal)
+    i.board_ble_linked                       0x080097fc   Section        0  uart_link.o(i.board_ble_linked)
+    i.board_ble_ready                        0x08009818   Section        0  uart_link.o(i.board_ble_ready)
+    i.board_ble_sta                          0x08009824   Section        0  uart_link.o(i.board_ble_sta)
+    i.board_ble_transport                    0x08009840   Section        0  uart_link.o(i.board_ble_transport)
+    i.board_boot_count                       0x08009858   Section        0  board.o(i.board_boot_count)
+    i.board_boot_mark_healthy                0x08009864   Section        0  board.o(i.board_boot_mark_healthy)
+    i.board_clock_init                       0x08009884   Section        0  board.o(i.board_clock_init)
+    i.board_cycles                           0x08009a80   Section        0  board.o(i.board_cycles)
+    i.board_cycles_init                      0x08009a8c   Section        0  board.o(i.board_cycles_init)
+    i.board_cycles_to_us                     0x08009ab4   Section        0  board.o(i.board_cycles_to_us)
+    i.board_encoder_delta                    0x08009ad4   Section        0  board.o(i.board_encoder_delta)
+    i.board_encoder_init                     0x08009b48   Section        0  board.o(i.board_encoder_init)
+    i.board_encoder_ready                    0x08009bcc   Section        0  board.o(i.board_encoder_ready)
+    i.board_encoder_reset_total              0x08009bd8   Section        0  board.o(i.board_encoder_reset_total)
+    i.board_estop_healthy                    0x08009bfc   Section        0  board.o(i.board_estop_healthy)
+    i.board_fatal                            0x08009c14   Section        0  board.o(i.board_fatal)
+    i.board_imu_init                         0x08009c20   Section        0  imu.o(i.board_imu_init)
+    i.board_imu_read                         0x08009f0c   Section        0  imu.o(i.board_imu_read)
+    i.board_imu_ready                        0x08009fd8   Section        0  imu.o(i.board_imu_ready)
+    i.board_iwdg_feed                        0x08009fe4   Section        0  board.o(i.board_iwdg_feed)
+    i.board_iwdg_held                        0x08009ffc   Section        0  board.o(i.board_iwdg_held)
+    i.board_iwdg_running                     0x0800a030   Section        0  board.o(i.board_iwdg_running)
+    i.board_iwdg_start                       0x0800a03c   Section        0  board.o(i.board_iwdg_start)
+    i.board_iwdg_tick                        0x0800a0d8   Section        0  board.o(i.board_iwdg_tick)
+    i.board_links_init                       0x0800a0e8   Section        0  uart_link.o(i.board_links_init)
+    i.board_motor_direction                  0x0800a13c   Section        0  board.o(i.board_motor_direction)
+    board_motor_direction                    0x0800a13d   Thumb Code    18  board.o(i.board_motor_direction)
+    i.board_motor_enable                     0x0800a150   Section        0  board.o(i.board_motor_enable)
+    i.board_motor_get_state                  0x0800a184   Section        0  board.o(i.board_motor_get_state)
+    i.board_motor_off                        0x0800a1e4   Section        0  board.o(i.board_motor_off)
+    i.board_motor_permille_to_ccr            0x0800a270   Section        0  board.o(i.board_motor_permille_to_ccr)
+    board_motor_permille_to_ccr              0x0800a271   Thumb Code    42  board.o(i.board_motor_permille_to_ccr)
+    i.board_motor_set                        0x0800a29c   Section        0  board.o(i.board_motor_set)
+    i.board_panic                            0x0800a3e0   Section        0  board.o(i.board_panic)
+    i.board_pc_ready                         0x0800a450   Section        0  uart_link.o(i.board_pc_ready)
+    i.board_pc_transport                     0x0800a45c   Section        0  uart_link.o(i.board_pc_transport)
+    i.board_persist                          0x0800a474   Section        0  board.o(i.board_persist)
+    i.board_power_closed                     0x0800a4a0   Section        0  board.o(i.board_power_closed)
+    i.board_power_cut_now                    0x0800a4b4   Section        0  board.o(i.board_power_cut_now)
+    i.board_power_ready                      0x0800a520   Section        0  board.o(i.board_power_ready)
+    i.board_power_set                        0x0800a534   Section        0  board.o(i.board_power_set)
+    i.board_pwm_init                         0x0800a5e8   Section        0  board.o(i.board_pwm_init)
+    i.board_pwm_ready                        0x0800a77c   Section        0  board.o(i.board_pwm_ready)
+    i.board_recall                           0x0800a788   Section        0  board.o(i.board_recall)
+    i.board_reenable_pressed                 0x0800a7b0   Section        0  board.o(i.board_reenable_pressed)
+    i.board_relay_state                      0x0800a7c8   Section        0  board.o(i.board_relay_state)
+    i.board_reset_cause                      0x0800a7d4   Section        0  board.o(i.board_reset_cause)
+    i.board_safe_defaults                    0x0800a7e0   Section        0  board.o(i.board_safe_defaults)
+    i.board_servo_set                        0x0800a8a4   Section        0  board.o(i.board_servo_set)
+    i.boolean                                0x0800a8d4   Section        0  hmi.o(i.boolean)
+    boolean                                  0x0800a8d5   Thumb Code    20  hmi.o(i.boolean)
+    i.build_motor_diag                       0x0800a8e8   Section        0  app.o(i.build_motor_diag)
+    build_motor_diag                         0x0800a8e9   Thumb Code   800  app.o(i.build_motor_diag)
+    i.chassis_apply_wheels                   0x0800ac18   Section        0  chassis.o(i.chassis_apply_wheels)
+    chassis_apply_wheels                     0x0800ac19   Thumb Code   218  chassis.o(i.chassis_apply_wheels)
+    i.chassis_configure_stall                0x0800acf2   Section        0  chassis.o(i.chassis_configure_stall)
+    i.chassis_guard_step                     0x0800ad3c   Section        0  chassis.o(i.chassis_guard_step)
+    i.chassis_init                           0x0800adec   Section        0  chassis.o(i.chassis_init)
+    i.chassis_motor_permit                   0x0800ae9c   Section        0  chassis.o(i.chassis_motor_permit)
+    i.chassis_set_wheels_at                  0x0800aeba   Section        0  chassis.o(i.chassis_set_wheels_at)
+    i.chassis_stall_ms                       0x0800aee0   Section        0  chassis.o(i.chassis_stall_ms)
+    i.chassis_stall_release                  0x0800aeec   Section        0  chassis.o(i.chassis_stall_release)
+    i.chassis_stall_tripped                  0x0800af02   Section        0  chassis.o(i.chassis_stall_tripped)
+    i.chassis_wheel                          0x0800af14   Section        0  chassis.o(i.chassis_wheel)
+    i.clamp                                  0x0800af2a   Section        0  pid.o(i.clamp)
+    clamp                                    0x0800af2b   Thumb Code    22  pid.o(i.clamp)
+    i.clamp32                                0x0800af40   Section        0  speed_loop.o(i.clamp32)
+    clamp32                                  0x0800af41   Thumb Code    22  speed_loop.o(i.clamp32)
+    i.clamp_u16                              0x0800af56   Section        0  snapshot.o(i.clamp_u16)
+    clamp_u16                                0x0800af57   Thumb Code    26  snapshot.o(i.clamp_u16)
+    i.comm_task                              0x0800af70   Section        0  app.o(i.comm_task)
+    comm_task                                0x0800af71   Thumb Code    68  app.o(i.comm_task)
+    i.command                                0x0800afb8   Section        0  lcd.o(i.command)
+    command                                  0x0800afb9   Thumb Code    78  lcd.o(i.command)
+    i.control_step                           0x0800b010   Section        0  app.o(i.control_step)
+    control_step                             0x0800b011   Thumb Code  3164  app.o(i.control_step)
+    i.control_task                           0x0800bc84   Section        0  app.o(i.control_task)
+    control_task                             0x0800bc85   Thumb Code   236  app.o(i.control_task)
+    i.cs_high                                0x0800bd7c   Section        0  imu.o(i.cs_high)
+    cs_high                                  0x0800bd7d   Thumb Code    24  imu.o(i.cs_high)
+    i.cs_low                                 0x0800bd98   Section        0  imu.o(i.cs_low)
+    cs_low                                   0x0800bd99   Thumb Code    24  imu.o(i.cs_low)
+    i.debug_apply                            0x0800bdb4   Section        0  debug_service.o(i.debug_apply)
+    i.debug_init                             0x0800be78   Section        0  debug_service.o(i.debug_init)
+    i.debug_inline                           0x0800bea2   Section        0  debug_service.o(i.debug_inline)
+    i.debug_is_inline                        0x0800bf6e   Section        0  debug_service.o(i.debug_is_inline)
+    i.debug_nak                              0x0800bfa6   Section        0  debug_service.o(i.debug_nak)
+    i.delay_ms                               0x0800bfbc   Section        0  imu.o(i.delay_ms)
+    delay_ms                                 0x0800bfbd   Thumb Code    12  imu.o(i.delay_ms)
+    i.diag_task                              0x0800bfc8   Section        0  app.o(i.diag_task)
+    diag_task                                0x0800bfc9   Thumb Code   164  app.o(i.diag_task)
+    i.disarm_motion                          0x0800c074   Section        0  safety.o(i.disarm_motion)
+    disarm_motion                            0x0800c075   Thumb Code    30  safety.o(i.disarm_motion)
+    i.drain_replies                          0x0800c094   Section        0  app.o(i.drain_replies)
+    drain_replies                            0x0800c095   Thumb Code   134  app.o(i.drain_replies)
+    i.draw_band                              0x0800c12c   Section        0  hmi.o(i.draw_band)
+    draw_band                                0x0800c12d   Thumb Code   550  hmi.o(i.draw_band)
+    i.draw_text                              0x0800c3d0   Section        0  hmi.o(i.draw_text)
+    draw_text                                0x0800c3d1   Thumb Code   128  hmi.o(i.draw_text)
+    i.drop                                   0x0800c450   Section        0  protocol.o(i.drop)
+    drop                                     0x0800c451   Thumb Code    24  protocol.o(i.drop)
+    i.encoder_pin                            0x0800c468   Section        0  board.o(i.encoder_pin)
+    encoder_pin                              0x0800c469   Thumb Code    44  board.o(i.encoder_pin)
+    i.encoder_start                          0x0800c498   Section        0  board.o(i.encoder_start)
+    encoder_start                            0x0800c499   Thumb Code   172  board.o(i.encoder_start)
+    i.encoder_update                         0x0800c548   Section        0  app.o(i.encoder_update)
+    encoder_update                           0x0800c549   Thumb Code    80  app.o(i.encoder_update)
+    i.encoder_watch                          0x0800c5a4   Section        0  app.o(i.encoder_watch)
+    encoder_watch                            0x0800c5a5   Thumb Code   282  app.o(i.encoder_watch)
+    i.estop_policy                           0x0800c6cc   Section        0  app.o(i.estop_policy)
+    estop_policy                             0x0800c6cd   Thumb Code   148  app.o(i.estop_policy)
+    i.fill_hmi                               0x0800c768   Section        0  app.o(i.fill_hmi)
+    fill_hmi                                 0x0800c769   Thumb Code   840  app.o(i.fill_hmi)
+    i.find_glyph                             0x0800cab4   Section        0  hmi.o(i.find_glyph)
+    find_glyph                               0x0800cab5   Thumb Code    74  hmi.o(i.find_glyph)
+    i.fixed_value                            0x0800cb04   Section        0  hmi.o(i.fixed_value)
+    fixed_value                              0x0800cb05   Thumb Code    84  hmi.o(i.fixed_value)
+    i.flash_erase_sector                     0x0800cb70   Section        0  param_store.o(i.flash_erase_sector)
+    flash_erase_sector                       0x0800cb71   Thumb Code    74  param_store.o(i.flash_erase_sector)
+    i.fnv1a                                  0x0800cbc4   Section        0  param_store.o(i.fnv1a)
+    fnv1a                                    0x0800cbc5   Thumb Code    28  param_store.o(i.fnv1a)
+    i.force_safe                             0x0800cbe8   Section        0  safety.o(i.force_safe)
+    force_safe                               0x0800cbe9   Thumb Code    16  safety.o(i.force_safe)
+    i.format_value                           0x0800cbf8   Section        0  hmi.o(i.format_value)
+    format_value                             0x0800cbf9   Thumb Code   534  hmi.o(i.format_value)
+    i.gather_inputs                          0x0800cf0c   Section        0  app.o(i.gather_inputs)
+    gather_inputs                            0x0800cf0d   Thumb Code   216  app.o(i.gather_inputs)
+    i.get_u32                                0x0800cfec   Section        0  param_store.o(i.get_u32)
+    get_u32                                  0x0800cfed   Thumb Code    24  param_store.o(i.get_u32)
+    i.glyph_advance                          0x0800d004   Section        0  hmi.o(i.glyph_advance)
+    glyph_advance                            0x0800d005   Thumb Code    14  hmi.o(i.glyph_advance)
+    i.handle_arm                             0x0800d012   Section        0  debug_service.o(i.handle_arm)
+    handle_arm                               0x0800d013   Thumb Code   154  debug_service.o(i.handle_arm)
+    i.handle_faults                          0x0800d0ac   Section        0  debug_service.o(i.handle_faults)
+    handle_faults                            0x0800d0ad   Thumb Code    64  debug_service.o(i.handle_faults)
+    i.handle_health                          0x0800d0ec   Section        0  debug_service.o(i.handle_health)
+    handle_health                            0x0800d0ed   Thumb Code    38  debug_service.o(i.handle_health)
+    i.handle_imu                             0x0800d112   Section        0  debug_service.o(i.handle_imu)
+    handle_imu                               0x0800d113   Thumb Code   118  debug_service.o(i.handle_imu)
+    i.handle_motion                          0x0800d188   Section        0  debug_service.o(i.handle_motion)
+    handle_motion                            0x0800d189   Thumb Code   216  debug_service.o(i.handle_motion)
+    i.handle_param_get                       0x0800d260   Section        0  debug_service.o(i.handle_param_get)
+    handle_param_get                         0x0800d261   Thumb Code   146  debug_service.o(i.handle_param_get)
+    i.handle_param_save                      0x0800d2f2   Section        0  debug_service.o(i.handle_param_save)
+    handle_param_save                        0x0800d2f3   Thumb Code   108  debug_service.o(i.handle_param_save)
+    i.handle_param_set                       0x0800d35e   Section        0  debug_service.o(i.handle_param_set)
+    handle_param_set                         0x0800d35f   Thumb Code   156  debug_service.o(i.handle_param_set)
+    i.handle_servo                           0x0800d3fa   Section        0  debug_service.o(i.handle_servo)
+    handle_servo                             0x0800d3fb   Thumb Code   116  debug_service.o(i.handle_servo)
+    i.handle_status                          0x0800d46e   Section        0  debug_service.o(i.handle_status)
+    handle_status                            0x0800d46f   Thumb Code    38  debug_service.o(i.handle_status)
+    i.handle_stop                            0x0800d494   Section        0  debug_service.o(i.handle_stop)
+    handle_stop                              0x0800d495   Thumb Code    34  debug_service.o(i.handle_stop)
+    i.handle_version                         0x0800d4b6   Section        0  debug_service.o(i.handle_version)
+    handle_version                           0x0800d4b7   Thumb Code    82  debug_service.o(i.handle_version)
+    i.heartbeat                              0x0800d508   Section        0  app.o(i.heartbeat)
+    heartbeat                                0x0800d509   Thumb Code    18  app.o(i.heartbeat)
+    i.hmi_handle_key                         0x0800d520   Section        0  hmi.o(i.hmi_handle_key)
+    i.hmi_has_pending                        0x0800d5ac   Section        0  hmi.o(i.hmi_has_pending)
+    i.hmi_init                               0x0800d5d2   Section        0  hmi.o(i.hmi_init)
+    i.hmi_render                             0x0800d5ec   Section        0  hmi.o(i.hmi_render)
+    i.hmi_task                               0x0800d804   Section        0  app.o(i.hmi_task)
+    hmi_task                                 0x0800d805   Thumb Code   220  app.o(i.hmi_task)
+    i.imu_read                               0x0800d8f0   Section        0  imu.o(i.imu_read)
+    imu_read                                 0x0800d8f1   Thumb Code   130  imu.o(i.imu_read)
+    i.imu_write                              0x0800d972   Section        0  imu.o(i.imu_write)
+    imu_write                                0x0800d973   Thumb Code    52  imu.o(i.imu_write)
+    i.imu_write_verify                       0x0800d9a6   Section        0  imu.o(i.imu_write_verify)
+    imu_write_verify                         0x0800d9a7   Thumb Code    78  imu.o(i.imu_write_verify)
+    i.init_lcd_pins                          0x0800d9f4   Section        0  lcd.o(i.init_lcd_pins)
+    init_lcd_pins                            0x0800d9f5   Thumb Code   218  lcd.o(i.init_lcd_pins)
+    i.invalidate_requests                    0x0800dae0   Section        0  app.o(i.invalidate_requests)
+    invalidate_requests                      0x0800dae1   Thumb Code    34  app.o(i.invalidate_requests)
+    i.key_classify_raw                       0x0800db08   Section        0  keys.o(i.key_classify_raw)
+    i.key_update                             0x0800db5e   Section        0  keys.o(i.key_update)
+    i.link_error                             0x0800dbae   Section        0  uart_link.o(i.link_error)
+    link_error                               0x0800dbaf   Thumb Code    38  uart_link.o(i.link_error)
+    i.link_irq                               0x0800dbd4   Section        0  uart_link.o(i.link_irq)
+    link_irq                                 0x0800dbd5   Thumb Code    12  uart_link.o(i.link_irq)
+    i.link_read                              0x0800dbe0   Section        0  uart_link.o(i.link_read)
+    link_read                                0x0800dbe1   Thumb Code   124  uart_link.o(i.link_read)
+    i.link_recent                            0x0800dc5c   Section        0  app.o(i.link_recent)
+    link_recent                              0x0800dc5d   Thumb Code    18  app.o(i.link_recent)
+    i.link_rx_complete                       0x0800dc6e   Section        0  uart_link.o(i.link_rx_complete)
+    link_rx_complete                         0x0800dc6f   Thumb Code   102  uart_link.o(i.link_rx_complete)
+    i.link_start                             0x0800dcd4   Section        0  uart_link.o(i.link_start)
+    link_start                               0x0800dcd5   Thumb Code   106  uart_link.o(i.link_start)
+    i.link_supervise                         0x0800dd3e   Section        0  safety.o(i.link_supervise)
+    link_supervise                           0x0800dd3f   Thumb Code   144  safety.o(i.link_supervise)
+    i.link_write                             0x0800ddce   Section        0  uart_link.o(i.link_write)
+    link_write                               0x0800ddcf   Thumb Code   142  uart_link.o(i.link_write)
+    i.local_action                           0x0800de5c   Section        0  app.o(i.local_action)
+    local_action                             0x0800de5d   Thumb Code   150  app.o(i.local_action)
+    i.magnitude                              0x0800defc   Section        0  chassis.o(i.magnitude)
+    magnitude                                0x0800defd   Thumb Code    16  chassis.o(i.magnitude)
+    i.main                                   0x0800df0c   Section        0  main.o(i.main)
+    i.may_control                            0x0800df86   Section        0  debug_service.o(i.may_control)
+    may_control                              0x0800df87   Thumb Code    22  debug_service.o(i.may_control)
+    i.motor_diag_begin                       0x0800df9c   Section        0  app.o(i.motor_diag_begin)
+    motor_diag_begin                         0x0800df9d   Thumb Code    76  app.o(i.motor_diag_begin)
+    i.motor_diag_clear                       0x0800dfec   Section        0  app.o(i.motor_diag_clear)
+    motor_diag_clear                         0x0800dfed   Thumb Code    50  app.o(i.motor_diag_clear)
+    i.motor_diag_output_ok                   0x0800e024   Section        0  app.o(i.motor_diag_output_ok)
+    motor_diag_output_ok                     0x0800e025   Thumb Code    48  app.o(i.motor_diag_output_ok)
+    i.motor_diag_set                         0x0800e058   Section        0  app.o(i.motor_diag_set)
+    motor_diag_set                           0x0800e059   Thumb Code    42  app.o(i.motor_diag_set)
+    i.motor_fault_clear                      0x0800e088   Section        0  app.o(i.motor_fault_clear)
+    motor_fault_clear                        0x0800e089   Thumb Code    76  app.o(i.motor_fault_clear)
+    i.motor_fault_set                        0x0800e0e0   Section        0  app.o(i.motor_fault_set)
+    motor_fault_set                          0x0800e0e1   Thumb Code    64  app.o(i.motor_fault_set)
+    i.motor_pin_af                           0x0800e128   Section        0  board.o(i.motor_pin_af)
+    motor_pin_af                             0x0800e129   Thumb Code    42  board.o(i.motor_pin_af)
+    i.next_code                              0x0800e158   Section        0  hmi.o(i.next_code)
+    next_code                                0x0800e159   Thumb Code    66  hmi.o(i.next_code)
+    i.on_frame                               0x0800e19c   Section        0  app.o(i.on_frame)
+    on_frame                                 0x0800e19d   Thumb Code   246  app.o(i.on_frame)
+    i.output                                 0x0800e29c   Section        0  board.o(i.output)
+    output                                   0x0800e29d   Thumb Code    62  board.o(i.output)
+    i.panel_blit                             0x0800e2da   Section        0  app.o(i.panel_blit)
+    panel_blit                               0x0800e2db   Thumb Code    36  app.o(i.panel_blit)
+    i.param_store_build                      0x0800e300   Section        0  param_store.o(i.param_store_build)
+    i.param_store_load                       0x0800e370   Section        0  param_store.o(i.param_store_load)
+    i.param_store_ok                         0x0800e418   Section        0  param_store.o(i.param_store_ok)
+    i.param_store_parse                      0x0800e424   Section        0  param_store.o(i.param_store_parse)
+    i.param_store_save                       0x0800e4c4   Section        0  param_store.o(i.param_store_save)
+    i.params_block_crc                       0x0800e598   Section        0  params.o(i.params_block_crc)
+    i.params_defaults                        0x0800e5bc   Section        0  params.o(i.params_defaults)
+    i.params_get                             0x0800e5f0   Section        0  params.o(i.params_get)
+    i.params_info                            0x0800e608   Section        0  params.o(i.params_info)
+    i.params_range_ok                        0x0800e624   Section        0  params.o(i.params_range_ok)
+    i.params_self_check                      0x0800e658   Section        0  params.o(i.params_self_check)
+    i.params_set                             0x0800e6ac   Section        0  params.o(i.params_set)
+    i.pc_pins                                0x0800e758   Section        0  uart_link.o(i.pc_pins)
+    pc_pins                                  0x0800e759   Thumb Code   108  uart_link.o(i.pc_pins)
+    i.pc_read                                0x0800e7cc   Section        0  uart_link.o(i.pc_read)
+    pc_read                                  0x0800e7cd   Thumb Code    28  uart_link.o(i.pc_read)
+    i.pc_write                               0x0800e7ec   Section        0  uart_link.o(i.pc_write)
+    pc_write                                 0x0800e7ed   Thumb Code    20  uart_link.o(i.pc_write)
+    i.pid_configure                          0x0800e804   Section        0  pid.o(i.pid_configure)
+    i.pid_reset                              0x0800e83c   Section        0  pid.o(i.pid_reset)
+    i.pid_update                             0x0800e84c   Section        0  pid.o(i.pid_update)
+    i.pixel                                  0x0800e8ee   Section        0  hmi.o(i.pixel)
+    pixel                                    0x0800e8ef   Thumb Code    52  hmi.o(i.pixel)
+    i.pop_request                            0x0800e924   Section        0  app.o(i.pop_request)
+    pop_request                              0x0800e925   Thumb Code    76  app.o(i.pop_request)
+    i.port                                   0x0800e978   Section        0  board.o(i.port)
+    port                                     0x0800e979   Thumb Code    40  board.o(i.port)
+    i.protocol_crc                           0x0800e9b4   Section        0  protocol.o(i.protocol_crc)
+    i.protocol_encode                        0x0800e9f0   Section        0  protocol.o(i.protocol_encode)
+    i.protocol_feed                          0x0800ea4e   Section        0  protocol.o(i.protocol_feed)
+    i.protocol_parser_reset                  0x0800eb68   Section        0  protocol.o(i.protocol_parser_reset)
+    i.protocol_put_u16                       0x0800eb70   Section        0  protocol.o(i.protocol_put_u16)
+    i.protocol_put_u32                       0x0800eb78   Section        0  protocol.o(i.protocol_put_u32)
+    i.protocol_u16                           0x0800eb90   Section        0  protocol.o(i.protocol_u16)
+    i.protocol_u32                           0x0800eb9c   Section        0  protocol.o(i.protocol_u32)
+    i.prvAddCurrentTaskToDelayedList         0x0800ebb4   Section        0  tasks.o(i.prvAddCurrentTaskToDelayedList)
+    prvAddCurrentTaskToDelayedList           0x0800ebb5   Thumb Code   104  tasks.o(i.prvAddCurrentTaskToDelayedList)
+    i.prvAddNewTaskToReadyList               0x0800ec34   Section        0  tasks.o(i.prvAddNewTaskToReadyList)
+    prvAddNewTaskToReadyList                 0x0800ec35   Thumb Code   150  tasks.o(i.prvAddNewTaskToReadyList)
+    i.prvCheckTasksWaitingTermination        0x0800ece8   Section        0  tasks.o(i.prvCheckTasksWaitingTermination)
+    prvCheckTasksWaitingTermination          0x0800ece9   Thumb Code     2  tasks.o(i.prvCheckTasksWaitingTermination)
+    i.prvIdleTask                            0x0800ecec   Section        0  tasks.o(i.prvIdleTask)
+    prvIdleTask                              0x0800eced   Thumb Code    32  tasks.o(i.prvIdleTask)
+    i.prvInitialiseNewTask                   0x0800ed14   Section        0  tasks.o(i.prvInitialiseNewTask)
+    prvInitialiseNewTask                     0x0800ed15   Thumb Code   166  tasks.o(i.prvInitialiseNewTask)
+    i.prvInitialiseTaskLists                 0x0800edbc   Section        0  tasks.o(i.prvInitialiseTaskLists)
+    prvInitialiseTaskLists                   0x0800edbd   Thumb Code    58  tasks.o(i.prvInitialiseTaskLists)
+    i.prvResetNextTaskUnblockTime            0x0800ee10   Section        0  tasks.o(i.prvResetNextTaskUnblockTime)
+    prvResetNextTaskUnblockTime              0x0800ee11   Thumb Code    42  tasks.o(i.prvResetNextTaskUnblockTime)
+    i.prvTaskCheckFreeStackSpace             0x0800ee44   Section        0  tasks.o(i.prvTaskCheckFreeStackSpace)
+    prvTaskCheckFreeStackSpace               0x0800ee45   Thumb Code    22  tasks.o(i.prvTaskCheckFreeStackSpace)
+    i.prvTaskExitError                       0x0800ee5c   Section        0  port.o(i.prvTaskExitError)
+    prvTaskExitError                         0x0800ee5d   Thumb Code    38  port.o(i.prvTaskExitError)
+    i.publish                                0x0800ee88   Section        0  app.o(i.publish)
+    publish                                  0x0800ee89   Thumb Code    24  app.o(i.publish)
+    i.pump                                   0x0800eea4   Section        0  app.o(i.pump)
+    pump                                     0x0800eea5   Thumb Code   112  app.o(i.pump)
+    i.push_reply                             0x0800ef1c   Section        0  app.o(i.push_reply)
+    push_reply                               0x0800ef1d   Thumb Code   110  app.o(i.push_reply)
+    i.push_request                           0x0800ef98   Section        0  app.o(i.push_request)
+    push_request                             0x0800ef99   Thumb Code   132  app.o(i.push_request)
+    i.put_u32                                0x0800f028   Section        0  param_store.o(i.put_u32)
+    put_u32                                  0x0800f029   Thumb Code    16  param_store.o(i.put_u32)
+    i.pxPortInitialiseStack                  0x0800f038   Section        0  port.o(i.pxPortInitialiseStack)
+    i.ramp_valid                             0x0800f064   Section        0  chassis.o(i.ramp_valid)
+    ramp_valid                               0x0800f065   Thumb Code    34  chassis.o(i.ramp_valid)
+    i.real_current                           0x0800f088   Section        0  real_devices.o(i.real_current)
+    real_current                             0x0800f089   Thumb Code    44  real_devices.o(i.real_current)
+    i.real_devices                           0x0800f0b8   Section        0  real_devices.o(i.real_devices)
+    i.real_display                           0x0800f128   Section        0  real_devices.o(i.real_display)
+    real_display                             0x0800f129   Thumb Code     6  real_devices.o(i.real_display)
+    i.real_keys                              0x0800f12e   Section        0  real_devices.o(i.real_keys)
+    real_keys                                0x0800f12f   Thumb Code    42  real_devices.o(i.real_keys)
+    i.real_motor                             0x0800f158   Section        0  real_devices.o(i.real_motor)
+    real_motor                               0x0800f159   Thumb Code    54  real_devices.o(i.real_motor)
+    i.real_position                          0x0800f190   Section        0  real_devices.o(i.real_position)
+    real_position                            0x0800f191   Thumb Code    44  real_devices.o(i.real_position)
+    i.real_power                             0x0800f1c0   Section        0  real_devices.o(i.real_power)
+    real_power                               0x0800f1c1   Thumb Code    18  real_devices.o(i.real_power)
+    i.real_relay                             0x0800f1d2   Section        0  real_devices.o(i.real_relay)
+    real_relay                               0x0800f1d3   Thumb Code    28  real_devices.o(i.real_relay)
+    i.real_servo                             0x0800f1ee   Section        0  real_devices.o(i.real_servo)
+    real_servo                               0x0800f1ef   Thumb Code    34  real_devices.o(i.real_servo)
+    i.real_speed                             0x0800f210   Section        0  real_devices.o(i.real_speed)
+    real_speed                               0x0800f211   Thumb Code   252  real_devices.o(i.real_speed)
+    i.real_voltage                           0x0800f314   Section        0  real_devices.o(i.real_voltage)
+    real_voltage                             0x0800f315   Thumb Code    88  real_devices.o(i.real_voltage)
+    i.record_valid_at                        0x0800f36c   Section        0  param_store.o(i.record_valid_at)
+    record_valid_at                          0x0800f36d   Thumb Code    46  param_store.o(i.record_valid_at)
+    i.rect                                   0x0800f3a0   Section        0  hmi.o(i.rect)
+    rect                                     0x0800f3a1   Thumb Code   114  hmi.o(i.rect)
+    i.reenable_press                         0x0800f414   Section        0  app.o(i.reenable_press)
+    reenable_press                           0x0800f415   Thumb Code    94  app.o(i.reenable_press)
+    i.right_text                             0x0800f478   Section        0  hmi.o(i.right_text)
+    right_text                               0x0800f479   Thumb Code    48  hmi.o(i.right_text)
+    i.row_at                                 0x0800f4a8   Section        0  hmi.o(i.row_at)
+    row_at                                   0x0800f4a9   Thumb Code    26  hmi.o(i.row_at)
+    i.row_has_value                          0x0800f4c2   Section        0  hmi.o(i.row_has_value)
+    row_has_value                            0x0800f4c3   Thumb Code    32  hmi.o(i.row_has_value)
+    i.safety_active                          0x0800f4e2   Section        0  safety.o(i.safety_active)
+    i.safety_arm                             0x0800f4f8   Section        0  safety.o(i.safety_arm)
+    i.safety_begin                           0x0800f5f4   Section        0  safety.o(i.safety_begin)
+    i.safety_inputs_init                     0x0800f618   Section        0  board.o(i.safety_inputs_init)
+    safety_inputs_init                       0x0800f619   Thumb Code    36  board.o(i.safety_inputs_init)
+    i.safety_link_stage                      0x0800f640   Section        0  safety.o(i.safety_link_stage)
+    i.safety_motion                          0x0800f648   Section        0  safety.o(i.safety_motion)
+    i.safety_note_boot_faults                0x0800f6f4   Section        0  safety.o(i.safety_note_boot_faults)
+    i.safety_reenable                        0x0800f70c   Section        0  safety.o(i.safety_reenable)
+    i.safety_self_test                       0x0800f770   Section        0  safety.o(i.safety_self_test)
+    i.safety_servo                           0x0800f792   Section        0  safety.o(i.safety_servo)
+    i.safety_soft_fault                      0x0800f7e2   Section        0  safety.o(i.safety_soft_fault)
+    i.safety_step                            0x0800f814   Section        0  safety.o(i.safety_step)
+    i.safety_stop                            0x0800f8ca   Section        0  safety.o(i.safety_stop)
+    i.safety_trip                            0x0800f8f4   Section        0  safety.o(i.safety_trip)
+    i.safety_want_power                      0x0800f932   Section        0  safety.o(i.safety_want_power)
+    i.same_value                             0x0800f93a   Section        0  hmi.o(i.same_value)
+    same_value                               0x0800f93b   Thumb Code    38  hmi.o(i.same_value)
+    i.servo_cal_valid                        0x0800f960   Section        0  servo_ctrl.o(i.servo_cal_valid)
+    i.servo_command_mdeg                     0x0800f9c4   Section        0  servo_ctrl.o(i.servo_command_mdeg)
+    i.servo_init                             0x0800f9d6   Section        0  servo_ctrl.o(i.servo_init)
+    i.servo_output_us                        0x0800fa20   Section        0  servo_ctrl.o(i.servo_output_us)
+    i.servo_step                             0x0800fa32   Section        0  servo_ctrl.o(i.servo_step)
+    i.servo_target                           0x0800fa76   Section        0  servo_ctrl.o(i.servo_target)
+    i.sign_of                                0x0800faa8   Section        0  chassis.o(i.sign_of)
+    sign_of                                  0x0800faa9   Thumb Code    18  chassis.o(i.sign_of)
+    i.smoke_panel_blit565                    0x0800fabc   Section        0  lcd.o(i.smoke_panel_blit565)
+    i.smoke_panel_init                       0x0800fb94   Section        0  lcd.o(i.smoke_panel_init)
+    i.smoke_panel_set_backlight              0x0800fc88   Section        0  lcd.o(i.smoke_panel_set_backlight)
+    i.snapshot_clear                         0x0800fca0   Section        0  snapshot.o(i.snapshot_clear)
+    i.snapshot_encode_health                 0x0800fd58   Section        0  snapshot.o(i.snapshot_encode_health)
+    i.snapshot_encode_status                 0x0800fdc6   Section        0  snapshot.o(i.snapshot_encode_status)
+    i.speed_loop_abort                       0x08010016   Section        0  speed_loop.o(i.speed_loop_abort)
+    i.speed_loop_init                        0x08010032   Section        0  speed_loop.o(i.speed_loop_init)
+    i.speed_loop_invalid                     0x0801008a   Section        0  speed_loop.o(i.speed_loop_invalid)
+    i.speed_loop_step                        0x0801009c   Section        0  speed_loop.o(i.speed_loop_step)
+    i.spi_transfer                           0x0801012c   Section        0  imu.o(i.spi_transfer)
+    spi_transfer                             0x0801012d   Thumb Code    34  imu.o(i.spi_transfer)
+    i.spi_write                              0x08010154   Section        0  lcd.o(i.spi_write)
+    spi_write                                0x08010155   Thumb Code    28  lcd.o(i.spi_write)
+    i.telemetry_task                         0x08010174   Section        0  app.o(i.telemetry_task)
+    telemetry_task                           0x08010175   Thumb Code   144  app.o(i.telemetry_task)
+    i.text_width                             0x08010210   Section        0  hmi.o(i.text_width)
+    text_width                               0x08010211   Thumb Code    32  hmi.o(i.text_width)
+    i.tx_kick                                0x08010230   Section        0  uart_link.o(i.tx_kick)
+    tx_kick                                  0x08010231   Thumb Code   138  uart_link.o(i.tx_kick)
+    i.uxListRemove                           0x080102ba   Section        0  list.o(i.uxListRemove)
+    i.uxTaskGetStackHighWaterMark            0x080102e4   Section        0  tasks.o(i.uxTaskGetStackHighWaterMark)
+    i.vApplicationGetIdleTaskMemory          0x0801030c   Section        0  main.o(i.vApplicationGetIdleTaskMemory)
+    i.vApplicationStackOverflowHook          0x08010324   Section        0  main.o(i.vApplicationStackOverflowHook)
+    i.vListInitialise                        0x0801032a   Section        0  list.o(i.vListInitialise)
+    i.vListInitialiseItem                    0x08010344   Section        0  list.o(i.vListInitialiseItem)
+    i.vListInsert                            0x0801034a   Section        0  list.o(i.vListInsert)
+    i.vListInsertEnd                         0x0801037e   Section        0  list.o(i.vListInsertEnd)
+    i.vPortEnterCritical                     0x08010398   Section        0  port.o(i.vPortEnterCritical)
+    i.vPortExitCritical                      0x080103d8   Section        0  port.o(i.vPortExitCritical)
+    i.vPortSetupTimerInterrupt               0x08010408   Section        0  port.o(i.vPortSetupTimerInterrupt)
+    i.vTaskDelayUntil                        0x08010430   Section        0  tasks.o(i.vTaskDelayUntil)
+    i.vTaskStartScheduler                    0x080104cc   Section        0  tasks.o(i.vTaskStartScheduler)
+    i.vTaskSuspendAll                        0x08010564   Section        0  tasks.o(i.vTaskSuspendAll)
+    i.vTaskSwitchContext                     0x08010574   Section        0  tasks.o(i.vTaskSwitchContext)
+    i.value_of                               0x08010620   Section        0  app.o(i.value_of)
+    value_of                                 0x08010621   Thumb Code    18  app.o(i.value_of)
+    i.wheel_stop                             0x08010634   Section        0  chassis.o(i.wheel_stop)
+    wheel_stop                               0x08010635   Thumb Code    42  chassis.o(i.wheel_stop)
+    i.wheel_update                           0x08010664   Section        0  chassis.o(i.wheel_update)
+    wheel_update                             0x08010665   Thumb Code   134  chassis.o(i.wheel_update)
+    i.wheel_update_timed                     0x080106ea   Section        0  chassis.o(i.wheel_update_timed)
+    wheel_update_timed                       0x080106eb   Thumb Code   168  chassis.o(i.wheel_update_timed)
+    i.xPortStartScheduler                    0x08010794   Section        0  port.o(i.xPortStartScheduler)
+    i.xTaskCreateStatic                      0x08010894   Section        0  tasks.o(i.xTaskCreateStatic)
+    i.xTaskGetTickCount                      0x08010904   Section        0  tasks.o(i.xTaskGetTickCount)
+    i.xTaskIncrementTick                     0x08010910   Section        0  tasks.o(i.xTaskIncrementTick)
+    i.xTaskResumeAll                         0x08010a48   Section        0  tasks.o(i.xTaskResumeAll)
+    x$fpl$fpinit                             0x08010b40   Section       10  fpinit.o(x$fpl$fpinit)
+    $v0                                      0x08010b40   Number         0  fpinit.o(x$fpl$fpinit)
+    .constdata                               0x08010b4c   Section       88  app.o(.constdata)
+    display                                  0x08010b88   Data           8  app.o(.constdata)
+    .constdata                               0x08010ba4   Section     7768  hmi.o(.constdata)
+    home                                     0x08010ba4   Data          96  hmi.o(.constdata)
+    motor                                    0x08010c04   Data         108  hmi.o(.constdata)
+    servo                                    0x08010c70   Data          96  hmi.o(.constdata)
+    comm                                     0x08010cd0   Data          72  hmi.o(.constdata)
+    faults                                   0x08010d18   Data          96  hmi.o(.constdata)
+    settings                                 0x08010d78   Data          60  hmi.o(.constdata)
+    pages                                    0x08010db4   Data          72  hmi.o(.constdata)
+    font                                     0x08010dfc   Data        7110  hmi.o(.constdata)
+    states                                   0x080129c4   Data          28  hmi.o(.constdata)
+    modes                                    0x080129e0   Data          16  hmi.o(.constdata)
+    directions                               0x080129f0   Data          12  hmi.o(.constdata)
+    .constdata                               0x080129fc   Section       64  chassis.o(.constdata)
+    <Data1>                                  0x080129fc   Data          16  chassis.o(.constdata)
+    <Data2>                                  0x08012a0c   Data          16  chassis.o(.constdata)
+    <Data3>                                  0x08012a1c   Data          16  chassis.o(.constdata)
+    <Data4>                                  0x08012a2c   Data          16  chassis.o(.constdata)
+    .constdata                               0x08012a3c   Section       84  snapshot.o(.constdata)
+    .constdata                               0x08012a90   Section      528  params.o(.constdata)
+    table                                    0x08012a90   Data         528  params.o(.constdata)
+    .constdata                               0x08012ca0   Section       36  board.o(.constdata)
+    .constdata                               0x08012cc4   Section      224  lcd.o(.constdata)
+    init                                     0x08012cc4   Data         224  lcd.o(.constdata)
+    .constdata                               0x08012da4   Section       24  uart_link.o(.constdata)
+    .constdata                               0x08012dbc   Section       48  real_devices.o(.constdata)
+    .constdata                               0x08012dec   Section       16  system_stm32h7xx.o(.constdata)
+    .constdata                               0x08012dfc   Section       24  stm32h7xx_hal_uart.o(.constdata)
+    .constdata                               0x08012e14   Section       40  _printf_hex_int.o(.constdata)
+    uc_hextab                                0x08012e14   Data          20  _printf_hex_int.o(.constdata)
+    lc_hextab                                0x08012e28   Data          20  _printf_hex_int.o(.constdata)
+    .constdata                               0x08012e3c   Section       17  __printf_flags_ss_wp.o(.constdata)
+    maptable                                 0x08012e3c   Data          17  __printf_flags_ss_wp.o(.constdata)
+    .conststring                             0x08012e50   Section      817  hmi.o(.conststring)
+    .conststring                             0x08013184   Section      392  params.o(.conststring)
     .data                                    0x20000000   Section       12  param_store.o(.data)
     store_ok                                 0x20000000   Data           1  param_store.o(.data)
     save_count                               0x20000004   Data           4  param_store.o(.data)
@@ -3597,8 +3597,8 @@ Image Symbol Table
     .bss                                     0x200000b4   Section      588  main.o(.bss)
     idle_task                                0x200000b4   Data          76  main.o(.bss)
     idle_stack                               0x20000100   Data         512  main.o(.bss)
-    .bss                                     0x20000300   Section    20120  app.o(.bss)
-    app                                      0x20000300   Data       20120  app.o(.bss)
+    .bss                                     0x20000300   Section    20124  app.o(.bss)
+    app                                      0x20000300   Data       20124  app.o(.bss)
     .bss                                     0x200051a0   Section      128  param_store.o(.bss)
     save_record                              0x200051a0   Data         128  param_store.o(.bss)
     .bss                                     0x20005220   Section      428  board.o(.bss)
@@ -4034,162 +4034,162 @@ Image Symbol Table
     app_init                                 0x08009021   Thumb Code   524  app.o(i.app_init)
     app_request_stop                         0x08009245   Thumb Code    20  app.o(i.app_request_stop)
     app_snapshot                             0x0800925d   Thumb Code    24  app.o(i.app_snapshot)
-    app_start                                0x08009279   Thumb Code   238  app.o(i.app_start)
-    board_analog_battery                     0x08009519   Thumb Code    14  board.o(i.board_analog_battery)
-    board_analog_init                        0x08009529   Thumb Code   334  board.o(i.board_analog_init)
-    board_analog_k1                          0x08009699   Thumb Code    40  board.o(i.board_analog_k1)
-    board_analog_k2                          0x080096c5   Thumb Code    40  board.o(i.board_analog_k2)
-    board_analog_key                         0x080096f1   Thumb Code    24  board.o(i.board_analog_key)
-    board_analog_refresh                     0x08009711   Thumb Code   110  board.o(i.board_analog_refresh)
-    board_analog_set_cal                     0x08009795   Thumb Code    92  board.o(i.board_analog_set_cal)
-    board_ble_linked                         0x080097f9   Thumb Code    22  uart_link.o(i.board_ble_linked)
-    board_ble_ready                          0x08009815   Thumb Code     8  uart_link.o(i.board_ble_ready)
-    board_ble_sta                            0x08009821   Thumb Code    22  uart_link.o(i.board_ble_sta)
-    board_ble_transport                      0x0800983d   Thumb Code    20  uart_link.o(i.board_ble_transport)
-    board_boot_count                         0x08009855   Thumb Code     6  board.o(i.board_boot_count)
-    board_boot_mark_healthy                  0x08009861   Thumb Code    26  board.o(i.board_boot_mark_healthy)
-    board_clock_init                         0x08009881   Thumb Code   488  board.o(i.board_clock_init)
-    board_cycles                             0x08009a7d   Thumb Code     6  board.o(i.board_cycles)
-    board_cycles_init                        0x08009a89   Thumb Code    30  board.o(i.board_cycles_init)
-    board_cycles_to_us                       0x08009ab1   Thumb Code    24  board.o(i.board_cycles_to_us)
-    board_encoder_delta                      0x08009ad1   Thumb Code    90  board.o(i.board_encoder_delta)
-    board_encoder_init                       0x08009b45   Thumb Code   106  board.o(i.board_encoder_init)
-    board_encoder_ready                      0x08009bc9   Thumb Code     6  board.o(i.board_encoder_ready)
-    board_encoder_reset_total                0x08009bd5   Thumb Code    22  board.o(i.board_encoder_reset_total)
-    board_estop_healthy                      0x08009bf9   Thumb Code    20  board.o(i.board_estop_healthy)
-    board_fatal                              0x08009c11   Thumb Code    12  board.o(i.board_fatal)
-    board_imu_init                           0x08009c1d   Thumb Code   720  imu.o(i.board_imu_init)
-    board_imu_read                           0x08009f09   Thumb Code   198  imu.o(i.board_imu_read)
-    board_imu_ready                          0x08009fd5   Thumb Code     6  imu.o(i.board_imu_ready)
-    board_iwdg_feed                          0x08009fe1   Thumb Code    16  board.o(i.board_iwdg_feed)
-    board_iwdg_held                          0x08009ff9   Thumb Code    42  board.o(i.board_iwdg_held)
-    board_iwdg_running                       0x0800a02d   Thumb Code     6  board.o(i.board_iwdg_running)
-    board_iwdg_start                         0x0800a039   Thumb Code   140  board.o(i.board_iwdg_start)
-    board_iwdg_tick                          0x0800a0d5   Thumb Code    14  board.o(i.board_iwdg_tick)
-    board_links_init                         0x0800a0e5   Thumb Code    66  uart_link.o(i.board_links_init)
-    board_motor_enable                       0x0800a14d   Thumb Code    38  board.o(i.board_motor_enable)
-    board_motor_get_state                    0x0800a181   Thumb Code    64  board.o(i.board_motor_get_state)
-    board_motor_off                          0x0800a1e1   Thumb Code    94  board.o(i.board_motor_off)
-    board_motor_set                          0x0800a299   Thumb Code   280  board.o(i.board_motor_set)
-    board_panic                              0x0800a3dd   Thumb Code   102  board.o(i.board_panic)
-    board_pc_ready                           0x0800a44d   Thumb Code     8  uart_link.o(i.board_pc_ready)
-    board_pc_transport                       0x0800a459   Thumb Code    20  uart_link.o(i.board_pc_transport)
-    board_persist                            0x0800a471   Thumb Code    34  board.o(i.board_persist)
-    board_power_closed                       0x0800a49d   Thumb Code    14  board.o(i.board_power_closed)
-    board_power_cut_now                      0x0800a4b1   Thumb Code    82  board.o(i.board_power_cut_now)
-    board_power_ready                        0x0800a51d   Thumb Code    16  board.o(i.board_power_ready)
-    board_power_set                          0x0800a531   Thumb Code   170  board.o(i.board_power_set)
-    board_pwm_init                           0x0800a5e5   Thumb Code   376  board.o(i.board_pwm_init)
-    board_pwm_ready                          0x0800a779   Thumb Code     6  board.o(i.board_pwm_ready)
-    board_recall                             0x0800a785   Thumb Code    30  board.o(i.board_recall)
-    board_reenable_pressed                   0x0800a7ad   Thumb Code    20  board.o(i.board_reenable_pressed)
-    board_relay_state                        0x0800a7c5   Thumb Code    12  board.o(i.board_relay_state)
-    board_reset_cause                        0x0800a7d1   Thumb Code     6  board.o(i.board_reset_cause)
-    board_safe_defaults                      0x0800a7dd   Thumb Code   186  board.o(i.board_safe_defaults)
-    board_servo_set                          0x0800a8a1   Thumb Code    38  board.o(i.board_servo_set)
-    chassis_configure_stall                  0x0800acef   Thumb Code    74  chassis.o(i.chassis_configure_stall)
-    chassis_guard_step                       0x0800ad39   Thumb Code   176  chassis.o(i.chassis_guard_step)
-    chassis_init                             0x0800ade9   Thumb Code   162  chassis.o(i.chassis_init)
-    chassis_motor_permit                     0x0800ae99   Thumb Code    30  chassis.o(i.chassis_motor_permit)
-    chassis_set_wheels_at                    0x0800aeb7   Thumb Code    38  chassis.o(i.chassis_set_wheels_at)
-    chassis_stall_ms                         0x0800aedd   Thumb Code    12  chassis.o(i.chassis_stall_ms)
-    chassis_stall_release                    0x0800aee9   Thumb Code    22  chassis.o(i.chassis_stall_release)
-    chassis_stall_tripped                    0x0800aeff   Thumb Code    18  chassis.o(i.chassis_stall_tripped)
-    chassis_wheel                            0x0800af11   Thumb Code    22  chassis.o(i.chassis_wheel)
-    debug_apply                              0x0800bd8d   Thumb Code   196  debug_service.o(i.debug_apply)
-    debug_init                               0x0800be51   Thumb Code    42  debug_service.o(i.debug_init)
-    debug_inline                             0x0800be7b   Thumb Code   204  debug_service.o(i.debug_inline)
-    debug_is_inline                          0x0800bf47   Thumb Code    56  debug_service.o(i.debug_is_inline)
-    debug_nak                                0x0800bf7f   Thumb Code    22  debug_service.o(i.debug_nak)
-    hmi_handle_key                           0x0800d4f9   Thumb Code   134  hmi.o(i.hmi_handle_key)
-    hmi_has_pending                          0x0800d585   Thumb Code    38  hmi.o(i.hmi_has_pending)
-    hmi_init                                 0x0800d5ab   Thumb Code    26  hmi.o(i.hmi_init)
-    hmi_render                               0x0800d5c5   Thumb Code   532  hmi.o(i.hmi_render)
-    key_classify_raw                         0x0800dae1   Thumb Code    86  keys.o(i.key_classify_raw)
-    key_update                               0x0800db37   Thumb Code    80  keys.o(i.key_update)
-    main                                     0x0800dee5   Thumb Code   122  main.o(i.main)
-    param_store_build                        0x0800e2d9   Thumb Code   108  param_store.o(i.param_store_build)
-    param_store_load                         0x0800e349   Thumb Code   154  param_store.o(i.param_store_load)
-    param_store_ok                           0x0800e3f1   Thumb Code     6  param_store.o(i.param_store_ok)
-    param_store_parse                        0x0800e3fd   Thumb Code   154  param_store.o(i.param_store_parse)
-    param_store_save                         0x0800e49d   Thumb Code   182  param_store.o(i.param_store_save)
-    params_block_crc                         0x0800e571   Thumb Code    28  params.o(i.params_block_crc)
-    params_defaults                          0x0800e595   Thumb Code    48  params.o(i.params_defaults)
-    params_get                               0x0800e5c9   Thumb Code    22  params.o(i.params_get)
-    params_info                              0x0800e5e1   Thumb Code    22  params.o(i.params_info)
-    params_range_ok                          0x0800e5fd   Thumb Code    48  params.o(i.params_range_ok)
-    params_self_check                        0x0800e631   Thumb Code    82  params.o(i.params_self_check)
-    params_set                               0x0800e685   Thumb Code   168  params.o(i.params_set)
-    pid_configure                            0x0800e7dd   Thumb Code    56  pid.o(i.pid_configure)
-    pid_reset                                0x0800e815   Thumb Code    16  pid.o(i.pid_reset)
-    pid_update                               0x0800e825   Thumb Code   162  pid.o(i.pid_update)
-    protocol_crc                             0x0800e98d   Thumb Code    60  protocol.o(i.protocol_crc)
-    protocol_encode                          0x0800e9c9   Thumb Code    94  protocol.o(i.protocol_encode)
-    protocol_feed                            0x0800ea27   Thumb Code   282  protocol.o(i.protocol_feed)
-    protocol_parser_reset                    0x0800eb41   Thumb Code     8  protocol.o(i.protocol_parser_reset)
-    protocol_put_u16                         0x0800eb49   Thumb Code     8  protocol.o(i.protocol_put_u16)
-    protocol_put_u32                         0x0800eb51   Thumb Code    24  protocol.o(i.protocol_put_u32)
-    protocol_u16                             0x0800eb69   Thumb Code    12  protocol.o(i.protocol_u16)
-    protocol_u32                             0x0800eb75   Thumb Code    24  protocol.o(i.protocol_u32)
-    pxPortInitialiseStack                    0x0800f011   Thumb Code    38  port.o(i.pxPortInitialiseStack)
-    real_devices                             0x0800f091   Thumb Code    72  real_devices.o(i.real_devices)
-    safety_active                            0x0800f4bb   Thumb Code    22  safety.o(i.safety_active)
-    safety_arm                               0x0800f4d1   Thumb Code   252  safety.o(i.safety_arm)
-    safety_begin                             0x0800f5cd   Thumb Code    36  safety.o(i.safety_begin)
-    safety_link_stage                        0x0800f619   Thumb Code     8  safety.o(i.safety_link_stage)
-    safety_motion                            0x0800f621   Thumb Code   172  safety.o(i.safety_motion)
-    safety_note_boot_faults                  0x0800f6cd   Thumb Code    24  safety.o(i.safety_note_boot_faults)
-    safety_reenable                          0x0800f6e5   Thumb Code   100  safety.o(i.safety_reenable)
-    safety_self_test                         0x0800f749   Thumb Code    34  safety.o(i.safety_self_test)
-    safety_servo                             0x0800f76b   Thumb Code    80  safety.o(i.safety_servo)
-    safety_soft_fault                        0x0800f7bb   Thumb Code    50  safety.o(i.safety_soft_fault)
-    safety_step                              0x0800f7ed   Thumb Code   182  safety.o(i.safety_step)
-    safety_stop                              0x0800f8a3   Thumb Code    42  safety.o(i.safety_stop)
-    safety_trip                              0x0800f8cd   Thumb Code    62  safety.o(i.safety_trip)
-    safety_want_power                        0x0800f90b   Thumb Code     8  safety.o(i.safety_want_power)
-    servo_cal_valid                          0x0800f939   Thumb Code    94  servo_ctrl.o(i.servo_cal_valid)
-    servo_command_mdeg                       0x0800f99d   Thumb Code    18  servo_ctrl.o(i.servo_command_mdeg)
-    servo_init                               0x0800f9af   Thumb Code    74  servo_ctrl.o(i.servo_init)
-    servo_output_us                          0x0800f9f9   Thumb Code    18  servo_ctrl.o(i.servo_output_us)
-    servo_step                               0x0800fa0b   Thumb Code    68  servo_ctrl.o(i.servo_step)
-    servo_target                             0x0800fa4f   Thumb Code    50  servo_ctrl.o(i.servo_target)
-    smoke_panel_blit565                      0x0800fa95   Thumb Code   208  lcd.o(i.smoke_panel_blit565)
-    smoke_panel_init                         0x0800fb6d   Thumb Code   224  lcd.o(i.smoke_panel_init)
-    smoke_panel_set_backlight                0x0800fc61   Thumb Code    18  lcd.o(i.smoke_panel_set_backlight)
-    snapshot_clear                           0x0800fc79   Thumb Code   180  snapshot.o(i.snapshot_clear)
-    snapshot_encode_health                   0x0800fd31   Thumb Code   110  snapshot.o(i.snapshot_encode_health)
-    snapshot_encode_status                   0x0800fd9f   Thumb Code   592  snapshot.o(i.snapshot_encode_status)
-    speed_loop_abort                         0x0800ffef   Thumb Code    28  speed_loop.o(i.speed_loop_abort)
-    speed_loop_init                          0x0801000b   Thumb Code    88  speed_loop.o(i.speed_loop_init)
-    speed_loop_invalid                       0x08010063   Thumb Code    18  speed_loop.o(i.speed_loop_invalid)
-    speed_loop_step                          0x08010075   Thumb Code   144  speed_loop.o(i.speed_loop_step)
-    uxListRemove                             0x08010293   Thumb Code    40  list.o(i.uxListRemove)
-    uxTaskGetStackHighWaterMark              0x080102bd   Thumb Code    34  tasks.o(i.uxTaskGetStackHighWaterMark)
-    vApplicationGetIdleTaskMemory            0x080102e5   Thumb Code    14  main.o(i.vApplicationGetIdleTaskMemory)
-    vApplicationStackOverflowHook            0x080102fd   Thumb Code     6  main.o(i.vApplicationStackOverflowHook)
-    vListInitialise                          0x08010303   Thumb Code    26  list.o(i.vListInitialise)
-    vListInitialiseItem                      0x0801031d   Thumb Code     6  list.o(i.vListInitialiseItem)
-    vListInsert                              0x08010323   Thumb Code    52  list.o(i.vListInsert)
-    vListInsertEnd                           0x08010357   Thumb Code    24  list.o(i.vListInsertEnd)
-    vPortEnterCritical                       0x08010371   Thumb Code    56  port.o(i.vPortEnterCritical)
-    vPortExitCritical                        0x080103b1   Thumb Code    44  port.o(i.vPortExitCritical)
-    vPortSetupTimerInterrupt                 0x080103e1   Thumb Code    36  port.o(i.vPortSetupTimerInterrupt)
-    vTaskDelayUntil                          0x08010409   Thumb Code   142  tasks.o(i.vTaskDelayUntil)
-    vTaskStartScheduler                      0x080104a5   Thumb Code   124  tasks.o(i.vTaskStartScheduler)
-    vTaskSuspendAll                          0x0801053d   Thumb Code    12  tasks.o(i.vTaskSuspendAll)
-    vTaskSwitchContext                       0x0801054d   Thumb Code   152  tasks.o(i.vTaskSwitchContext)
-    xPortStartScheduler                      0x0801076d   Thumb Code   226  port.o(i.xPortStartScheduler)
-    xTaskCreateStatic                        0x0801086d   Thumb Code   112  tasks.o(i.xTaskCreateStatic)
-    xTaskGetTickCount                        0x080108dd   Thumb Code     6  tasks.o(i.xTaskGetTickCount)
-    xTaskIncrementTick                       0x080108e9   Thumb Code   268  tasks.o(i.xTaskIncrementTick)
-    xTaskResumeAll                           0x08010a21   Thumb Code   210  tasks.o(i.xTaskResumeAll)
-    _fp_init                                 0x08010b19   Thumb Code    10  fpinit.o(x$fpl$fpinit)
-    __fplib_config_fpu_vfp                   0x08010b21   Thumb Code     0  fpinit.o(x$fpl$fpinit)
-    __fplib_config_pureend_doubles           0x08010b21   Thumb Code     0  fpinit.o(x$fpl$fpinit)
-    D1CorePrescTable                         0x08012dc4   Data          16  system_stm32h7xx.o(.constdata)
-    UARTPrescTable                           0x08012dd4   Data          24  stm32h7xx_hal_uart.o(.constdata)
-    Region$$Table$$Base                      0x080132e4   Number         0  anon$$obj.o(Region$$Table)
-    Region$$Table$$Limit                     0x08013304   Number         0  anon$$obj.o(Region$$Table)
+    app_start                                0x08009279   Thumb Code   232  app.o(i.app_start)
+    board_analog_battery                     0x0800951d   Thumb Code    14  board.o(i.board_analog_battery)
+    board_analog_init                        0x0800952d   Thumb Code   334  board.o(i.board_analog_init)
+    board_analog_k1                          0x0800969d   Thumb Code    40  board.o(i.board_analog_k1)
+    board_analog_k2                          0x080096c9   Thumb Code    40  board.o(i.board_analog_k2)
+    board_analog_key                         0x080096f5   Thumb Code    24  board.o(i.board_analog_key)
+    board_analog_refresh                     0x08009715   Thumb Code   110  board.o(i.board_analog_refresh)
+    board_analog_set_cal                     0x08009799   Thumb Code    92  board.o(i.board_analog_set_cal)
+    board_ble_linked                         0x080097fd   Thumb Code    22  uart_link.o(i.board_ble_linked)
+    board_ble_ready                          0x08009819   Thumb Code     8  uart_link.o(i.board_ble_ready)
+    board_ble_sta                            0x08009825   Thumb Code    22  uart_link.o(i.board_ble_sta)
+    board_ble_transport                      0x08009841   Thumb Code    20  uart_link.o(i.board_ble_transport)
+    board_boot_count                         0x08009859   Thumb Code     6  board.o(i.board_boot_count)
+    board_boot_mark_healthy                  0x08009865   Thumb Code    26  board.o(i.board_boot_mark_healthy)
+    board_clock_init                         0x08009885   Thumb Code   488  board.o(i.board_clock_init)
+    board_cycles                             0x08009a81   Thumb Code     6  board.o(i.board_cycles)
+    board_cycles_init                        0x08009a8d   Thumb Code    30  board.o(i.board_cycles_init)
+    board_cycles_to_us                       0x08009ab5   Thumb Code    24  board.o(i.board_cycles_to_us)
+    board_encoder_delta                      0x08009ad5   Thumb Code    90  board.o(i.board_encoder_delta)
+    board_encoder_init                       0x08009b49   Thumb Code   106  board.o(i.board_encoder_init)
+    board_encoder_ready                      0x08009bcd   Thumb Code     6  board.o(i.board_encoder_ready)
+    board_encoder_reset_total                0x08009bd9   Thumb Code    22  board.o(i.board_encoder_reset_total)
+    board_estop_healthy                      0x08009bfd   Thumb Code    20  board.o(i.board_estop_healthy)
+    board_fatal                              0x08009c15   Thumb Code    12  board.o(i.board_fatal)
+    board_imu_init                           0x08009c21   Thumb Code   720  imu.o(i.board_imu_init)
+    board_imu_read                           0x08009f0d   Thumb Code   198  imu.o(i.board_imu_read)
+    board_imu_ready                          0x08009fd9   Thumb Code     6  imu.o(i.board_imu_ready)
+    board_iwdg_feed                          0x08009fe5   Thumb Code    16  board.o(i.board_iwdg_feed)
+    board_iwdg_held                          0x08009ffd   Thumb Code    42  board.o(i.board_iwdg_held)
+    board_iwdg_running                       0x0800a031   Thumb Code     6  board.o(i.board_iwdg_running)
+    board_iwdg_start                         0x0800a03d   Thumb Code   140  board.o(i.board_iwdg_start)
+    board_iwdg_tick                          0x0800a0d9   Thumb Code    14  board.o(i.board_iwdg_tick)
+    board_links_init                         0x0800a0e9   Thumb Code    66  uart_link.o(i.board_links_init)
+    board_motor_enable                       0x0800a151   Thumb Code    38  board.o(i.board_motor_enable)
+    board_motor_get_state                    0x0800a185   Thumb Code    64  board.o(i.board_motor_get_state)
+    board_motor_off                          0x0800a1e5   Thumb Code    94  board.o(i.board_motor_off)
+    board_motor_set                          0x0800a29d   Thumb Code   280  board.o(i.board_motor_set)
+    board_panic                              0x0800a3e1   Thumb Code   102  board.o(i.board_panic)
+    board_pc_ready                           0x0800a451   Thumb Code     8  uart_link.o(i.board_pc_ready)
+    board_pc_transport                       0x0800a45d   Thumb Code    20  uart_link.o(i.board_pc_transport)
+    board_persist                            0x0800a475   Thumb Code    34  board.o(i.board_persist)
+    board_power_closed                       0x0800a4a1   Thumb Code    14  board.o(i.board_power_closed)
+    board_power_cut_now                      0x0800a4b5   Thumb Code    82  board.o(i.board_power_cut_now)
+    board_power_ready                        0x0800a521   Thumb Code    16  board.o(i.board_power_ready)
+    board_power_set                          0x0800a535   Thumb Code   170  board.o(i.board_power_set)
+    board_pwm_init                           0x0800a5e9   Thumb Code   376  board.o(i.board_pwm_init)
+    board_pwm_ready                          0x0800a77d   Thumb Code     6  board.o(i.board_pwm_ready)
+    board_recall                             0x0800a789   Thumb Code    30  board.o(i.board_recall)
+    board_reenable_pressed                   0x0800a7b1   Thumb Code    20  board.o(i.board_reenable_pressed)
+    board_relay_state                        0x0800a7c9   Thumb Code    12  board.o(i.board_relay_state)
+    board_reset_cause                        0x0800a7d5   Thumb Code     6  board.o(i.board_reset_cause)
+    board_safe_defaults                      0x0800a7e1   Thumb Code   186  board.o(i.board_safe_defaults)
+    board_servo_set                          0x0800a8a5   Thumb Code    38  board.o(i.board_servo_set)
+    chassis_configure_stall                  0x0800acf3   Thumb Code    74  chassis.o(i.chassis_configure_stall)
+    chassis_guard_step                       0x0800ad3d   Thumb Code   176  chassis.o(i.chassis_guard_step)
+    chassis_init                             0x0800aded   Thumb Code   162  chassis.o(i.chassis_init)
+    chassis_motor_permit                     0x0800ae9d   Thumb Code    30  chassis.o(i.chassis_motor_permit)
+    chassis_set_wheels_at                    0x0800aebb   Thumb Code    38  chassis.o(i.chassis_set_wheels_at)
+    chassis_stall_ms                         0x0800aee1   Thumb Code    12  chassis.o(i.chassis_stall_ms)
+    chassis_stall_release                    0x0800aeed   Thumb Code    22  chassis.o(i.chassis_stall_release)
+    chassis_stall_tripped                    0x0800af03   Thumb Code    18  chassis.o(i.chassis_stall_tripped)
+    chassis_wheel                            0x0800af15   Thumb Code    22  chassis.o(i.chassis_wheel)
+    debug_apply                              0x0800bdb5   Thumb Code   196  debug_service.o(i.debug_apply)
+    debug_init                               0x0800be79   Thumb Code    42  debug_service.o(i.debug_init)
+    debug_inline                             0x0800bea3   Thumb Code   204  debug_service.o(i.debug_inline)
+    debug_is_inline                          0x0800bf6f   Thumb Code    56  debug_service.o(i.debug_is_inline)
+    debug_nak                                0x0800bfa7   Thumb Code    22  debug_service.o(i.debug_nak)
+    hmi_handle_key                           0x0800d521   Thumb Code   134  hmi.o(i.hmi_handle_key)
+    hmi_has_pending                          0x0800d5ad   Thumb Code    38  hmi.o(i.hmi_has_pending)
+    hmi_init                                 0x0800d5d3   Thumb Code    26  hmi.o(i.hmi_init)
+    hmi_render                               0x0800d5ed   Thumb Code   532  hmi.o(i.hmi_render)
+    key_classify_raw                         0x0800db09   Thumb Code    86  keys.o(i.key_classify_raw)
+    key_update                               0x0800db5f   Thumb Code    80  keys.o(i.key_update)
+    main                                     0x0800df0d   Thumb Code   122  main.o(i.main)
+    param_store_build                        0x0800e301   Thumb Code   108  param_store.o(i.param_store_build)
+    param_store_load                         0x0800e371   Thumb Code   154  param_store.o(i.param_store_load)
+    param_store_ok                           0x0800e419   Thumb Code     6  param_store.o(i.param_store_ok)
+    param_store_parse                        0x0800e425   Thumb Code   154  param_store.o(i.param_store_parse)
+    param_store_save                         0x0800e4c5   Thumb Code   182  param_store.o(i.param_store_save)
+    params_block_crc                         0x0800e599   Thumb Code    28  params.o(i.params_block_crc)
+    params_defaults                          0x0800e5bd   Thumb Code    48  params.o(i.params_defaults)
+    params_get                               0x0800e5f1   Thumb Code    22  params.o(i.params_get)
+    params_info                              0x0800e609   Thumb Code    22  params.o(i.params_info)
+    params_range_ok                          0x0800e625   Thumb Code    48  params.o(i.params_range_ok)
+    params_self_check                        0x0800e659   Thumb Code    82  params.o(i.params_self_check)
+    params_set                               0x0800e6ad   Thumb Code   168  params.o(i.params_set)
+    pid_configure                            0x0800e805   Thumb Code    56  pid.o(i.pid_configure)
+    pid_reset                                0x0800e83d   Thumb Code    16  pid.o(i.pid_reset)
+    pid_update                               0x0800e84d   Thumb Code   162  pid.o(i.pid_update)
+    protocol_crc                             0x0800e9b5   Thumb Code    60  protocol.o(i.protocol_crc)
+    protocol_encode                          0x0800e9f1   Thumb Code    94  protocol.o(i.protocol_encode)
+    protocol_feed                            0x0800ea4f   Thumb Code   282  protocol.o(i.protocol_feed)
+    protocol_parser_reset                    0x0800eb69   Thumb Code     8  protocol.o(i.protocol_parser_reset)
+    protocol_put_u16                         0x0800eb71   Thumb Code     8  protocol.o(i.protocol_put_u16)
+    protocol_put_u32                         0x0800eb79   Thumb Code    24  protocol.o(i.protocol_put_u32)
+    protocol_u16                             0x0800eb91   Thumb Code    12  protocol.o(i.protocol_u16)
+    protocol_u32                             0x0800eb9d   Thumb Code    24  protocol.o(i.protocol_u32)
+    pxPortInitialiseStack                    0x0800f039   Thumb Code    38  port.o(i.pxPortInitialiseStack)
+    real_devices                             0x0800f0b9   Thumb Code    72  real_devices.o(i.real_devices)
+    safety_active                            0x0800f4e3   Thumb Code    22  safety.o(i.safety_active)
+    safety_arm                               0x0800f4f9   Thumb Code   252  safety.o(i.safety_arm)
+    safety_begin                             0x0800f5f5   Thumb Code    36  safety.o(i.safety_begin)
+    safety_link_stage                        0x0800f641   Thumb Code     8  safety.o(i.safety_link_stage)
+    safety_motion                            0x0800f649   Thumb Code   172  safety.o(i.safety_motion)
+    safety_note_boot_faults                  0x0800f6f5   Thumb Code    24  safety.o(i.safety_note_boot_faults)
+    safety_reenable                          0x0800f70d   Thumb Code   100  safety.o(i.safety_reenable)
+    safety_self_test                         0x0800f771   Thumb Code    34  safety.o(i.safety_self_test)
+    safety_servo                             0x0800f793   Thumb Code    80  safety.o(i.safety_servo)
+    safety_soft_fault                        0x0800f7e3   Thumb Code    50  safety.o(i.safety_soft_fault)
+    safety_step                              0x0800f815   Thumb Code   182  safety.o(i.safety_step)
+    safety_stop                              0x0800f8cb   Thumb Code    42  safety.o(i.safety_stop)
+    safety_trip                              0x0800f8f5   Thumb Code    62  safety.o(i.safety_trip)
+    safety_want_power                        0x0800f933   Thumb Code     8  safety.o(i.safety_want_power)
+    servo_cal_valid                          0x0800f961   Thumb Code    94  servo_ctrl.o(i.servo_cal_valid)
+    servo_command_mdeg                       0x0800f9c5   Thumb Code    18  servo_ctrl.o(i.servo_command_mdeg)
+    servo_init                               0x0800f9d7   Thumb Code    74  servo_ctrl.o(i.servo_init)
+    servo_output_us                          0x0800fa21   Thumb Code    18  servo_ctrl.o(i.servo_output_us)
+    servo_step                               0x0800fa33   Thumb Code    68  servo_ctrl.o(i.servo_step)
+    servo_target                             0x0800fa77   Thumb Code    50  servo_ctrl.o(i.servo_target)
+    smoke_panel_blit565                      0x0800fabd   Thumb Code   208  lcd.o(i.smoke_panel_blit565)
+    smoke_panel_init                         0x0800fb95   Thumb Code   224  lcd.o(i.smoke_panel_init)
+    smoke_panel_set_backlight                0x0800fc89   Thumb Code    18  lcd.o(i.smoke_panel_set_backlight)
+    snapshot_clear                           0x0800fca1   Thumb Code   180  snapshot.o(i.snapshot_clear)
+    snapshot_encode_health                   0x0800fd59   Thumb Code   110  snapshot.o(i.snapshot_encode_health)
+    snapshot_encode_status                   0x0800fdc7   Thumb Code   592  snapshot.o(i.snapshot_encode_status)
+    speed_loop_abort                         0x08010017   Thumb Code    28  speed_loop.o(i.speed_loop_abort)
+    speed_loop_init                          0x08010033   Thumb Code    88  speed_loop.o(i.speed_loop_init)
+    speed_loop_invalid                       0x0801008b   Thumb Code    18  speed_loop.o(i.speed_loop_invalid)
+    speed_loop_step                          0x0801009d   Thumb Code   144  speed_loop.o(i.speed_loop_step)
+    uxListRemove                             0x080102bb   Thumb Code    40  list.o(i.uxListRemove)
+    uxTaskGetStackHighWaterMark              0x080102e5   Thumb Code    34  tasks.o(i.uxTaskGetStackHighWaterMark)
+    vApplicationGetIdleTaskMemory            0x0801030d   Thumb Code    14  main.o(i.vApplicationGetIdleTaskMemory)
+    vApplicationStackOverflowHook            0x08010325   Thumb Code     6  main.o(i.vApplicationStackOverflowHook)
+    vListInitialise                          0x0801032b   Thumb Code    26  list.o(i.vListInitialise)
+    vListInitialiseItem                      0x08010345   Thumb Code     6  list.o(i.vListInitialiseItem)
+    vListInsert                              0x0801034b   Thumb Code    52  list.o(i.vListInsert)
+    vListInsertEnd                           0x0801037f   Thumb Code    24  list.o(i.vListInsertEnd)
+    vPortEnterCritical                       0x08010399   Thumb Code    56  port.o(i.vPortEnterCritical)
+    vPortExitCritical                        0x080103d9   Thumb Code    44  port.o(i.vPortExitCritical)
+    vPortSetupTimerInterrupt                 0x08010409   Thumb Code    36  port.o(i.vPortSetupTimerInterrupt)
+    vTaskDelayUntil                          0x08010431   Thumb Code   142  tasks.o(i.vTaskDelayUntil)
+    vTaskStartScheduler                      0x080104cd   Thumb Code   124  tasks.o(i.vTaskStartScheduler)
+    vTaskSuspendAll                          0x08010565   Thumb Code    12  tasks.o(i.vTaskSuspendAll)
+    vTaskSwitchContext                       0x08010575   Thumb Code   152  tasks.o(i.vTaskSwitchContext)
+    xPortStartScheduler                      0x08010795   Thumb Code   226  port.o(i.xPortStartScheduler)
+    xTaskCreateStatic                        0x08010895   Thumb Code   112  tasks.o(i.xTaskCreateStatic)
+    xTaskGetTickCount                        0x08010905   Thumb Code     6  tasks.o(i.xTaskGetTickCount)
+    xTaskIncrementTick                       0x08010911   Thumb Code   268  tasks.o(i.xTaskIncrementTick)
+    xTaskResumeAll                           0x08010a49   Thumb Code   210  tasks.o(i.xTaskResumeAll)
+    _fp_init                                 0x08010b41   Thumb Code    10  fpinit.o(x$fpl$fpinit)
+    __fplib_config_fpu_vfp                   0x08010b49   Thumb Code     0  fpinit.o(x$fpl$fpinit)
+    __fplib_config_pureend_doubles           0x08010b49   Thumb Code     0  fpinit.o(x$fpl$fpinit)
+    D1CorePrescTable                         0x08012dec   Data          16  system_stm32h7xx.o(.constdata)
+    UARTPrescTable                           0x08012dfc   Data          24  stm32h7xx_hal_uart.o(.constdata)
+    Region$$Table$$Base                      0x0801330c   Number         0  anon$$obj.o(Region$$Table)
+    Region$$Table$$Limit                     0x0801332c   Number         0  anon$$obj.o(Region$$Table)
     SystemCoreClock                          0x2000005c   Data           4  system_stm32h7xx.o(.data)
     SystemD2Clock                            0x20000060   Data           4  system_stm32h7xx.o(.data)
     uwTick                                   0x20000064   Data           4  stm32h7xx_hal.o(.data)
@@ -4208,9 +4208,9 @@ Memory Map of the image
 
   Image Entry point : 0x080002cd
 
-  Load Region LR_FLASH (Base: 0x08000000, Size: 0x000133b8, Max: 0x000e0000, ABSOLUTE)
+  Load Region LR_FLASH (Base: 0x08000000, Size: 0x000133e0, Max: 0x000e0000, ABSOLUTE)
 
-    Execution Region ER_FLASH (Exec base: 0x08000000, Load base: 0x08000000, Size: 0x00013304, Max: 0x000e0000, ABSOLUTE)
+    Execution Region ER_FLASH (Exec base: 0x08000000, Load base: 0x08000000, Size: 0x0001332c, Max: 0x000e0000, ABSOLUTE)
 
     Exec Addr    Load Addr    Size         Type   Attr      Idx    E Section Name        Object
 
@@ -4464,348 +4464,348 @@ Memory Map of the image
     0x08009020   0x08009020   0x00000224   Code   RO          294    i.app_init          app.o
     0x08009244   0x08009244   0x00000018   Code   RO          296    i.app_request_stop  app.o
     0x0800925c   0x0800925c   0x0000001c   Code   RO          298    i.app_snapshot      app.o
-    0x08009278   0x08009278   0x00000138   Code   RO          299    i.app_start         app.o
-    0x080093b0   0x080093b0   0x00000010   Code   RO          300    i.apply_calibration  app.o
-    0x080093c0   0x080093c0   0x00000020   Code   RO          671    i.approach          chassis.o
-    0x080093e0   0x080093e0   0x00000026   Code   RO          828    i.authority_ok      safety.o
-    0x08009406   0x08009406   0x00000002   PAD
-    0x08009408   0x08009408   0x00000028   Code   RO         1431    i.backup_init       board.o
-    0x08009430   0x08009430   0x000000b0   Code   RO         1932    i.ble_pins          uart_link.o
-    0x080094e0   0x080094e0   0x00000020   Code   RO         1933    i.ble_read          uart_link.o
-    0x08009500   0x08009500   0x00000018   Code   RO         1934    i.ble_write         uart_link.o
-    0x08009518   0x08009518   0x0000000e   Code   RO         1432    i.board_analog_battery  board.o
-    0x08009526   0x08009526   0x00000002   PAD
-    0x08009528   0x08009528   0x00000170   Code   RO         1433    i.board_analog_init  board.o
-    0x08009698   0x08009698   0x0000002c   Code   RO         1434    i.board_analog_k1   board.o
-    0x080096c4   0x080096c4   0x0000002c   Code   RO         1435    i.board_analog_k2   board.o
-    0x080096f0   0x080096f0   0x00000020   Code   RO         1436    i.board_analog_key  board.o
-    0x08009710   0x08009710   0x00000084   Code   RO         1438    i.board_analog_refresh  board.o
-    0x08009794   0x08009794   0x00000064   Code   RO         1439    i.board_analog_set_cal  board.o
-    0x080097f8   0x080097f8   0x0000001c   Code   RO         1935    i.board_ble_linked  uart_link.o
-    0x08009814   0x08009814   0x0000000c   Code   RO         1936    i.board_ble_ready   uart_link.o
-    0x08009820   0x08009820   0x0000001c   Code   RO         1937    i.board_ble_sta     uart_link.o
-    0x0800983c   0x0800983c   0x00000018   Code   RO         1938    i.board_ble_transport  uart_link.o
-    0x08009854   0x08009854   0x0000000c   Code   RO         1440    i.board_boot_count  board.o
-    0x08009860   0x08009860   0x00000020   Code   RO         1441    i.board_boot_mark_healthy  board.o
-    0x08009880   0x08009880   0x000001fc   Code   RO         1442    i.board_clock_init  board.o
-    0x08009a7c   0x08009a7c   0x0000000c   Code   RO         1443    i.board_cycles      board.o
-    0x08009a88   0x08009a88   0x00000028   Code   RO         1444    i.board_cycles_init  board.o
-    0x08009ab0   0x08009ab0   0x00000020   Code   RO         1445    i.board_cycles_to_us  board.o
-    0x08009ad0   0x08009ad0   0x00000074   Code   RO         1446    i.board_encoder_delta  board.o
-    0x08009b44   0x08009b44   0x00000084   Code   RO         1447    i.board_encoder_init  board.o
-    0x08009bc8   0x08009bc8   0x0000000c   Code   RO         1448    i.board_encoder_ready  board.o
-    0x08009bd4   0x08009bd4   0x00000024   Code   RO         1449    i.board_encoder_reset_total  board.o
-    0x08009bf8   0x08009bf8   0x00000018   Code   RO         1451    i.board_estop_healthy  board.o
-    0x08009c10   0x08009c10   0x0000000c   Code   RO         1452    i.board_fatal       board.o
-    0x08009c1c   0x08009c1c   0x000002ec   Code   RO         1788    i.board_imu_init    imu.o
-    0x08009f08   0x08009f08   0x000000cc   Code   RO         1789    i.board_imu_read    imu.o
-    0x08009fd4   0x08009fd4   0x0000000c   Code   RO         1790    i.board_imu_ready   imu.o
-    0x08009fe0   0x08009fe0   0x00000018   Code   RO         1453    i.board_iwdg_feed   board.o
-    0x08009ff8   0x08009ff8   0x00000034   Code   RO         1454    i.board_iwdg_held   board.o
-    0x0800a02c   0x0800a02c   0x0000000c   Code   RO         1456    i.board_iwdg_running  board.o
-    0x0800a038   0x0800a038   0x0000009c   Code   RO         1457    i.board_iwdg_start  board.o
-    0x0800a0d4   0x0800a0d4   0x0000000e   Code   RO         1458    i.board_iwdg_tick   board.o
-    0x0800a0e2   0x0800a0e2   0x00000002   PAD
-    0x0800a0e4   0x0800a0e4   0x00000054   Code   RO         1939    i.board_links_init  uart_link.o
-    0x0800a138   0x0800a138   0x00000012   Code   RO         1459    i.board_motor_direction  board.o
-    0x0800a14a   0x0800a14a   0x00000002   PAD
-    0x0800a14c   0x0800a14c   0x00000034   Code   RO         1460    i.board_motor_enable  board.o
-    0x0800a180   0x0800a180   0x00000060   Code   RO         1462    i.board_motor_get_state  board.o
-    0x0800a1e0   0x0800a1e0   0x0000008c   Code   RO         1463    i.board_motor_off   board.o
-    0x0800a26c   0x0800a26c   0x0000002a   Code   RO         1464    i.board_motor_permille_to_ccr  board.o
-    0x0800a296   0x0800a296   0x00000002   PAD
-    0x0800a298   0x0800a298   0x00000144   Code   RO         1465    i.board_motor_set   board.o
-    0x0800a3dc   0x0800a3dc   0x00000070   Code   RO         1466    i.board_panic       board.o
-    0x0800a44c   0x0800a44c   0x0000000c   Code   RO         1940    i.board_pc_ready    uart_link.o
-    0x0800a458   0x0800a458   0x00000018   Code   RO         1941    i.board_pc_transport  uart_link.o
-    0x0800a470   0x0800a470   0x0000002c   Code   RO         1467    i.board_persist     board.o
-    0x0800a49c   0x0800a49c   0x00000014   Code   RO         1468    i.board_power_closed  board.o
-    0x0800a4b0   0x0800a4b0   0x0000006c   Code   RO         1469    i.board_power_cut_now  board.o
-    0x0800a51c   0x0800a51c   0x00000014   Code   RO         1470    i.board_power_ready  board.o
-    0x0800a530   0x0800a530   0x000000b4   Code   RO         1471    i.board_power_set   board.o
-    0x0800a5e4   0x0800a5e4   0x00000194   Code   RO         1472    i.board_pwm_init    board.o
-    0x0800a778   0x0800a778   0x0000000c   Code   RO         1473    i.board_pwm_ready   board.o
-    0x0800a784   0x0800a784   0x00000028   Code   RO         1474    i.board_recall      board.o
-    0x0800a7ac   0x0800a7ac   0x00000018   Code   RO         1475    i.board_reenable_pressed  board.o
-    0x0800a7c4   0x0800a7c4   0x0000000c   Code   RO         1476    i.board_relay_state  board.o
-    0x0800a7d0   0x0800a7d0   0x0000000c   Code   RO         1477    i.board_reset_cause  board.o
-    0x0800a7dc   0x0800a7dc   0x000000c4   Code   RO         1478    i.board_safe_defaults  board.o
-    0x0800a8a0   0x0800a8a0   0x00000030   Code   RO         1479    i.board_servo_set   board.o
-    0x0800a8d0   0x0800a8d0   0x00000014   Code   RO          549    i.boolean           hmi.o
-    0x0800a8e4   0x0800a8e4   0x00000330   Code   RO          301    i.build_motor_diag  app.o
-    0x0800ac14   0x0800ac14   0x000000da   Code   RO          673    i.chassis_apply_wheels  chassis.o
-    0x0800acee   0x0800acee   0x0000004a   Code   RO          674    i.chassis_configure_stall  chassis.o
-    0x0800ad38   0x0800ad38   0x000000b0   Code   RO          675    i.chassis_guard_step  chassis.o
-    0x0800ade8   0x0800ade8   0x000000b0   Code   RO          676    i.chassis_init      chassis.o
-    0x0800ae98   0x0800ae98   0x0000001e   Code   RO          677    i.chassis_motor_permit  chassis.o
-    0x0800aeb6   0x0800aeb6   0x00000026   Code   RO          679    i.chassis_set_wheels_at  chassis.o
-    0x0800aedc   0x0800aedc   0x0000000c   Code   RO          680    i.chassis_stall_ms  chassis.o
-    0x0800aee8   0x0800aee8   0x00000016   Code   RO          681    i.chassis_stall_release  chassis.o
-    0x0800aefe   0x0800aefe   0x00000012   Code   RO          682    i.chassis_stall_tripped  chassis.o
-    0x0800af10   0x0800af10   0x00000016   Code   RO          685    i.chassis_wheel     chassis.o
-    0x0800af26   0x0800af26   0x00000016   Code   RO          799    i.clamp             pid.o
-    0x0800af3c   0x0800af3c   0x00000016   Code   RO         1009    i.clamp32           speed_loop.o
-    0x0800af52   0x0800af52   0x0000001a   Code   RO         1225    i.clamp_u16         snapshot.o
-    0x0800af6c   0x0800af6c   0x00000048   Code   RO          302    i.comm_task         app.o
-    0x0800afb4   0x0800afb4   0x00000058   Code   RO         1863    i.command           lcd.o
-    0x0800b00c   0x0800b00c   0x00000c50   Code   RO          303    i.control_step      app.o
-    0x0800bc5c   0x0800bc5c   0x000000f8   Code   RO          304    i.control_task      app.o
-    0x0800bd54   0x0800bd54   0x0000001c   Code   RO         1791    i.cs_high           imu.o
-    0x0800bd70   0x0800bd70   0x0000001c   Code   RO         1792    i.cs_low            imu.o
-    0x0800bd8c   0x0800bd8c   0x000000c4   Code   RO         1256    i.debug_apply       debug_service.o
-    0x0800be50   0x0800be50   0x0000002a   Code   RO         1257    i.debug_init        debug_service.o
-    0x0800be7a   0x0800be7a   0x000000cc   Code   RO         1258    i.debug_inline      debug_service.o
-    0x0800bf46   0x0800bf46   0x00000038   Code   RO         1259    i.debug_is_inline   debug_service.o
-    0x0800bf7e   0x0800bf7e   0x00000016   Code   RO         1260    i.debug_nak         debug_service.o
-    0x0800bf94   0x0800bf94   0x0000000c   Code   RO         1793    i.delay_ms          imu.o
-    0x0800bfa0   0x0800bfa0   0x000000ac   Code   RO          305    i.diag_task         app.o
-    0x0800c04c   0x0800c04c   0x0000001e   Code   RO          829    i.disarm_motion     safety.o
-    0x0800c06a   0x0800c06a   0x00000002   PAD
-    0x0800c06c   0x0800c06c   0x00000098   Code   RO          306    i.drain_replies     app.o
-    0x0800c104   0x0800c104   0x000002a4   Code   RO          550    i.draw_band         hmi.o
-    0x0800c3a8   0x0800c3a8   0x00000080   Code   RO          551    i.draw_text         hmi.o
-    0x0800c428   0x0800c428   0x00000018   Code   RO         1166    i.drop              protocol.o
-    0x0800c440   0x0800c440   0x00000030   Code   RO         1480    i.encoder_pin       board.o
-    0x0800c470   0x0800c470   0x000000b0   Code   RO         1481    i.encoder_start     board.o
-    0x0800c520   0x0800c520   0x0000005c   Code   RO          307    i.encoder_update    app.o
-    0x0800c57c   0x0800c57c   0x00000128   Code   RO          308    i.encoder_watch     app.o
-    0x0800c6a4   0x0800c6a4   0x0000009c   Code   RO          309    i.estop_policy      app.o
-    0x0800c740   0x0800c740   0x0000034c   Code   RO          310    i.fill_hmi          app.o
-    0x0800ca8c   0x0800ca8c   0x00000050   Code   RO          552    i.find_glyph        hmi.o
-    0x0800cadc   0x0800cadc   0x0000006c   Code   RO          553    i.fixed_value       hmi.o
-    0x0800cb48   0x0800cb48   0x00000054   Code   RO         1087    i.flash_erase_sector  param_store.o
-    0x0800cb9c   0x0800cb9c   0x00000024   Code   RO         1088    i.fnv1a             param_store.o
-    0x0800cbc0   0x0800cbc0   0x00000010   Code   RO          830    i.force_safe        safety.o
-    0x0800cbd0   0x0800cbd0   0x00000314   Code   RO          554    i.format_value      hmi.o
-    0x0800cee4   0x0800cee4   0x000000e0   Code   RO          311    i.gather_inputs     app.o
-    0x0800cfc4   0x0800cfc4   0x00000018   Code   RO         1089    i.get_u32           param_store.o
-    0x0800cfdc   0x0800cfdc   0x0000000e   Code   RO          555    i.glyph_advance     hmi.o
-    0x0800cfea   0x0800cfea   0x0000009a   Code   RO         1261    i.handle_arm        debug_service.o
-    0x0800d084   0x0800d084   0x00000040   Code   RO         1262    i.handle_faults     debug_service.o
-    0x0800d0c4   0x0800d0c4   0x00000026   Code   RO         1263    i.handle_health     debug_service.o
-    0x0800d0ea   0x0800d0ea   0x00000076   Code   RO         1264    i.handle_imu        debug_service.o
-    0x0800d160   0x0800d160   0x000000d8   Code   RO         1265    i.handle_motion     debug_service.o
-    0x0800d238   0x0800d238   0x00000092   Code   RO         1266    i.handle_param_get  debug_service.o
-    0x0800d2ca   0x0800d2ca   0x0000006c   Code   RO         1267    i.handle_param_save  debug_service.o
-    0x0800d336   0x0800d336   0x0000009c   Code   RO         1268    i.handle_param_set  debug_service.o
-    0x0800d3d2   0x0800d3d2   0x00000074   Code   RO         1269    i.handle_servo      debug_service.o
-    0x0800d446   0x0800d446   0x00000026   Code   RO         1270    i.handle_status     debug_service.o
-    0x0800d46c   0x0800d46c   0x00000022   Code   RO         1271    i.handle_stop       debug_service.o
-    0x0800d48e   0x0800d48e   0x00000052   Code   RO         1272    i.handle_version    debug_service.o
-    0x0800d4e0   0x0800d4e0   0x00000018   Code   RO          312    i.heartbeat         app.o
-    0x0800d4f8   0x0800d4f8   0x0000008c   Code   RO          556    i.hmi_handle_key    hmi.o
-    0x0800d584   0x0800d584   0x00000026   Code   RO          557    i.hmi_has_pending   hmi.o
-    0x0800d5aa   0x0800d5aa   0x0000001a   Code   RO          558    i.hmi_init          hmi.o
-    0x0800d5c4   0x0800d5c4   0x00000218   Code   RO          559    i.hmi_render        hmi.o
-    0x0800d7dc   0x0800d7dc   0x000000ec   Code   RO          313    i.hmi_task          app.o
-    0x0800d8c8   0x0800d8c8   0x00000082   Code   RO         1794    i.imu_read          imu.o
-    0x0800d94a   0x0800d94a   0x00000034   Code   RO         1795    i.imu_write         imu.o
-    0x0800d97e   0x0800d97e   0x0000004e   Code   RO         1796    i.imu_write_verify  imu.o
-    0x0800d9cc   0x0800d9cc   0x000000ec   Code   RO         1864    i.init_lcd_pins     lcd.o
-    0x0800dab8   0x0800dab8   0x00000028   Code   RO          314    i.invalidate_requests  app.o
-    0x0800dae0   0x0800dae0   0x00000056   Code   RO         2132    i.key_classify_raw  keys.o
-    0x0800db36   0x0800db36   0x00000050   Code   RO         2133    i.key_update        keys.o
-    0x0800db86   0x0800db86   0x00000026   Code   RO         1942    i.link_error        uart_link.o
-    0x0800dbac   0x0800dbac   0x0000000c   Code   RO         1943    i.link_irq          uart_link.o
-    0x0800dbb8   0x0800dbb8   0x0000007c   Code   RO         1944    i.link_read         uart_link.o
-    0x0800dc34   0x0800dc34   0x00000012   Code   RO          315    i.link_recent       app.o
-    0x0800dc46   0x0800dc46   0x00000066   Code   RO         1945    i.link_rx_complete  uart_link.o
-    0x0800dcac   0x0800dcac   0x0000006a   Code   RO         1946    i.link_start        uart_link.o
-    0x0800dd16   0x0800dd16   0x00000090   Code   RO          831    i.link_supervise    safety.o
-    0x0800dda6   0x0800dda6   0x0000008e   Code   RO         1947    i.link_write        uart_link.o
-    0x0800de34   0x0800de34   0x000000a0   Code   RO          316    i.local_action      app.o
-    0x0800ded4   0x0800ded4   0x00000010   Code   RO          686    i.magnitude         chassis.o
-    0x0800dee4   0x0800dee4   0x0000007a   Code   RO            9    i.main              main.o
-    0x0800df5e   0x0800df5e   0x00000016   Code   RO         1273    i.may_control       debug_service.o
-    0x0800df74   0x0800df74   0x00000050   Code   RO          317    i.motor_diag_begin  app.o
-    0x0800dfc4   0x0800dfc4   0x00000038   Code   RO          318    i.motor_diag_clear  app.o
-    0x0800dffc   0x0800dffc   0x00000034   Code   RO          319    i.motor_diag_output_ok  app.o
-    0x0800e030   0x0800e030   0x00000030   Code   RO          320    i.motor_diag_set    app.o
-    0x0800e060   0x0800e060   0x00000058   Code   RO          321    i.motor_fault_clear  app.o
-    0x0800e0b8   0x0800e0b8   0x00000048   Code   RO          322    i.motor_fault_set   app.o
-    0x0800e100   0x0800e100   0x00000030   Code   RO         1482    i.motor_pin_af      board.o
-    0x0800e130   0x0800e130   0x00000042   Code   RO          560    i.next_code         hmi.o
-    0x0800e172   0x0800e172   0x00000002   PAD
-    0x0800e174   0x0800e174   0x00000100   Code   RO          323    i.on_frame          app.o
-    0x0800e274   0x0800e274   0x0000003e   Code   RO         1483    i.output            board.o
-    0x0800e2b2   0x0800e2b2   0x00000024   Code   RO          324    i.panel_blit        app.o
-    0x0800e2d6   0x0800e2d6   0x00000002   PAD
-    0x0800e2d8   0x0800e2d8   0x00000070   Code   RO         1090    i.param_store_build  param_store.o
-    0x0800e348   0x0800e348   0x000000a8   Code   RO         1091    i.param_store_load  param_store.o
-    0x0800e3f0   0x0800e3f0   0x0000000c   Code   RO         1092    i.param_store_ok    param_store.o
-    0x0800e3fc   0x0800e3fc   0x000000a0   Code   RO         1093    i.param_store_parse  param_store.o
-    0x0800e49c   0x0800e49c   0x000000d4   Code   RO         1094    i.param_store_save  param_store.o
-    0x0800e570   0x0800e570   0x00000024   Code   RO         1364    i.params_block_crc  params.o
-    0x0800e594   0x0800e594   0x00000034   Code   RO         1365    i.params_defaults   params.o
-    0x0800e5c8   0x0800e5c8   0x00000016   Code   RO         1366    i.params_get        params.o
-    0x0800e5de   0x0800e5de   0x00000002   PAD
-    0x0800e5e0   0x0800e5e0   0x0000001c   Code   RO         1368    i.params_info       params.o
-    0x0800e5fc   0x0800e5fc   0x00000034   Code   RO         1369    i.params_range_ok   params.o
-    0x0800e630   0x0800e630   0x00000052   Code   RO         1371    i.params_self_check  params.o
-    0x0800e682   0x0800e682   0x00000002   PAD
-    0x0800e684   0x0800e684   0x000000ac   Code   RO         1372    i.params_set        params.o
-    0x0800e730   0x0800e730   0x00000074   Code   RO         1948    i.pc_pins           uart_link.o
-    0x0800e7a4   0x0800e7a4   0x00000020   Code   RO         1949    i.pc_read           uart_link.o
-    0x0800e7c4   0x0800e7c4   0x00000018   Code   RO         1950    i.pc_write          uart_link.o
-    0x0800e7dc   0x0800e7dc   0x00000038   Code   RO          800    i.pid_configure     pid.o
-    0x0800e814   0x0800e814   0x00000010   Code   RO          801    i.pid_reset         pid.o
-    0x0800e824   0x0800e824   0x000000a2   Code   RO          802    i.pid_update        pid.o
-    0x0800e8c6   0x0800e8c6   0x00000034   Code   RO          561    i.pixel             hmi.o
-    0x0800e8fa   0x0800e8fa   0x00000002   PAD
-    0x0800e8fc   0x0800e8fc   0x00000054   Code   RO          325    i.pop_request       app.o
-    0x0800e950   0x0800e950   0x0000003c   Code   RO         1484    i.port              board.o
-    0x0800e98c   0x0800e98c   0x0000003c   Code   RO         1167    i.protocol_crc      protocol.o
-    0x0800e9c8   0x0800e9c8   0x0000005e   Code   RO         1168    i.protocol_encode   protocol.o
-    0x0800ea26   0x0800ea26   0x0000011a   Code   RO         1169    i.protocol_feed     protocol.o
-    0x0800eb40   0x0800eb40   0x00000008   Code   RO         1170    i.protocol_parser_reset  protocol.o
-    0x0800eb48   0x0800eb48   0x00000008   Code   RO         1171    i.protocol_put_u16  protocol.o
-    0x0800eb50   0x0800eb50   0x00000018   Code   RO         1172    i.protocol_put_u32  protocol.o
-    0x0800eb68   0x0800eb68   0x0000000c   Code   RO         1173    i.protocol_u16      protocol.o
-    0x0800eb74   0x0800eb74   0x00000018   Code   RO         1174    i.protocol_u32      protocol.o
-    0x0800eb8c   0x0800eb8c   0x00000080   Code   RO         6490    i.prvAddCurrentTaskToDelayedList  tasks.o
-    0x0800ec0c   0x0800ec0c   0x000000b4   Code   RO         6491    i.prvAddNewTaskToReadyList  tasks.o
-    0x0800ecc0   0x0800ecc0   0x00000002   Code   RO         6492    i.prvCheckTasksWaitingTermination  tasks.o
-    0x0800ecc2   0x0800ecc2   0x00000002   PAD
-    0x0800ecc4   0x0800ecc4   0x00000028   Code   RO         6493    i.prvIdleTask       tasks.o
-    0x0800ecec   0x0800ecec   0x000000a6   Code   RO         6494    i.prvInitialiseNewTask  tasks.o
-    0x0800ed92   0x0800ed92   0x00000002   PAD
-    0x0800ed94   0x0800ed94   0x00000054   Code   RO         6495    i.prvInitialiseTaskLists  tasks.o
-    0x0800ede8   0x0800ede8   0x00000034   Code   RO         6496    i.prvResetNextTaskUnblockTime  tasks.o
-    0x0800ee1c   0x0800ee1c   0x00000016   Code   RO         6497    i.prvTaskCheckFreeStackSpace  tasks.o
-    0x0800ee32   0x0800ee32   0x00000002   PAD
-    0x0800ee34   0x0800ee34   0x0000002c   Code   RO         6941    i.prvTaskExitError  port.o
-    0x0800ee60   0x0800ee60   0x0000001c   Code   RO          326    i.publish           app.o
-    0x0800ee7c   0x0800ee7c   0x00000078   Code   RO          327    i.pump              app.o
-    0x0800eef4   0x0800eef4   0x0000007c   Code   RO          328    i.push_reply        app.o
-    0x0800ef70   0x0800ef70   0x00000090   Code   RO          329    i.push_request      app.o
-    0x0800f000   0x0800f000   0x00000010   Code   RO         1096    i.put_u32           param_store.o
-    0x0800f010   0x0800f010   0x0000002c   Code   RO         6942    i.pxPortInitialiseStack  port.o
-    0x0800f03c   0x0800f03c   0x00000022   Code   RO          687    i.ramp_valid        chassis.o
-    0x0800f05e   0x0800f05e   0x00000002   PAD
-    0x0800f060   0x0800f060   0x00000030   Code   RO         2156    i.real_current      real_devices.o
-    0x0800f090   0x0800f090   0x00000070   Code   RO         2157    i.real_devices      real_devices.o
-    0x0800f100   0x0800f100   0x00000006   Code   RO         2158    i.real_display      real_devices.o
-    0x0800f106   0x0800f106   0x0000002a   Code   RO         2159    i.real_keys         real_devices.o
-    0x0800f130   0x0800f130   0x00000036   Code   RO         2160    i.real_motor        real_devices.o
-    0x0800f166   0x0800f166   0x00000002   PAD
-    0x0800f168   0x0800f168   0x00000030   Code   RO         2161    i.real_position     real_devices.o
-    0x0800f198   0x0800f198   0x00000012   Code   RO         2162    i.real_power        real_devices.o
-    0x0800f1aa   0x0800f1aa   0x0000001c   Code   RO         2163    i.real_relay        real_devices.o
-    0x0800f1c6   0x0800f1c6   0x00000022   Code   RO         2164    i.real_servo        real_devices.o
-    0x0800f1e8   0x0800f1e8   0x00000104   Code   RO         2165    i.real_speed        real_devices.o
-    0x0800f2ec   0x0800f2ec   0x00000058   Code   RO         2166    i.real_voltage      real_devices.o
-    0x0800f344   0x0800f344   0x00000034   Code   RO         1097    i.record_valid_at   param_store.o
-    0x0800f378   0x0800f378   0x00000072   Code   RO          562    i.rect              hmi.o
-    0x0800f3ea   0x0800f3ea   0x00000002   PAD
-    0x0800f3ec   0x0800f3ec   0x00000064   Code   RO          330    i.reenable_press    app.o
-    0x0800f450   0x0800f450   0x00000030   Code   RO          563    i.right_text        hmi.o
-    0x0800f480   0x0800f480   0x0000001a   Code   RO          564    i.row_at            hmi.o
-    0x0800f49a   0x0800f49a   0x00000020   Code   RO          565    i.row_has_value     hmi.o
-    0x0800f4ba   0x0800f4ba   0x00000016   Code   RO          833    i.safety_active     safety.o
-    0x0800f4d0   0x0800f4d0   0x000000fc   Code   RO          834    i.safety_arm        safety.o
-    0x0800f5cc   0x0800f5cc   0x00000024   Code   RO          835    i.safety_begin      safety.o
-    0x0800f5f0   0x0800f5f0   0x00000028   Code   RO         1485    i.safety_inputs_init  board.o
-    0x0800f618   0x0800f618   0x00000008   Code   RO          838    i.safety_link_stage  safety.o
-    0x0800f620   0x0800f620   0x000000ac   Code   RO          839    i.safety_motion     safety.o
-    0x0800f6cc   0x0800f6cc   0x00000018   Code   RO          840    i.safety_note_boot_faults  safety.o
-    0x0800f6e4   0x0800f6e4   0x00000064   Code   RO          841    i.safety_reenable   safety.o
-    0x0800f748   0x0800f748   0x00000022   Code   RO          842    i.safety_self_test  safety.o
-    0x0800f76a   0x0800f76a   0x00000050   Code   RO          843    i.safety_servo      safety.o
-    0x0800f7ba   0x0800f7ba   0x00000032   Code   RO          844    i.safety_soft_fault  safety.o
-    0x0800f7ec   0x0800f7ec   0x000000b6   Code   RO          846    i.safety_step       safety.o
-    0x0800f8a2   0x0800f8a2   0x0000002a   Code   RO          847    i.safety_stop       safety.o
-    0x0800f8cc   0x0800f8cc   0x0000003e   Code   RO          848    i.safety_trip       safety.o
-    0x0800f90a   0x0800f90a   0x00000008   Code   RO          849    i.safety_want_power  safety.o
-    0x0800f912   0x0800f912   0x00000026   Code   RO          566    i.same_value        hmi.o
-    0x0800f938   0x0800f938   0x00000064   Code   RO          963    i.servo_cal_valid   servo_ctrl.o
-    0x0800f99c   0x0800f99c   0x00000012   Code   RO          964    i.servo_command_mdeg  servo_ctrl.o
-    0x0800f9ae   0x0800f9ae   0x0000004a   Code   RO          965    i.servo_init        servo_ctrl.o
-    0x0800f9f8   0x0800f9f8   0x00000012   Code   RO          966    i.servo_output_us   servo_ctrl.o
-    0x0800fa0a   0x0800fa0a   0x00000044   Code   RO          967    i.servo_step        servo_ctrl.o
-    0x0800fa4e   0x0800fa4e   0x00000032   Code   RO          968    i.servo_target      servo_ctrl.o
-    0x0800fa80   0x0800fa80   0x00000012   Code   RO          688    i.sign_of           chassis.o
-    0x0800fa92   0x0800fa92   0x00000002   PAD
-    0x0800fa94   0x0800fa94   0x000000d8   Code   RO         1865    i.smoke_panel_blit565  lcd.o
-    0x0800fb6c   0x0800fb6c   0x000000f4   Code   RO         1867    i.smoke_panel_init  lcd.o
-    0x0800fc60   0x0800fc60   0x00000018   Code   RO         1868    i.smoke_panel_set_backlight  lcd.o
-    0x0800fc78   0x0800fc78   0x000000b8   Code   RO         1226    i.snapshot_clear    snapshot.o
-    0x0800fd30   0x0800fd30   0x0000006e   Code   RO         1227    i.snapshot_encode_health  snapshot.o
-    0x0800fd9e   0x0800fd9e   0x00000250   Code   RO         1228    i.snapshot_encode_status  snapshot.o
-    0x0800ffee   0x0800ffee   0x0000001c   Code   RO         1010    i.speed_loop_abort  speed_loop.o
-    0x0801000a   0x0801000a   0x00000058   Code   RO         1013    i.speed_loop_init   speed_loop.o
-    0x08010062   0x08010062   0x00000012   Code   RO         1014    i.speed_loop_invalid  speed_loop.o
-    0x08010074   0x08010074   0x00000090   Code   RO         1015    i.speed_loop_step   speed_loop.o
-    0x08010104   0x08010104   0x00000028   Code   RO         1797    i.spi_transfer      imu.o
-    0x0801012c   0x0801012c   0x00000020   Code   RO         1869    i.spi_write         lcd.o
-    0x0801014c   0x0801014c   0x0000009c   Code   RO          331    i.telemetry_task    app.o
-    0x080101e8   0x080101e8   0x00000020   Code   RO          567    i.text_width        hmi.o
-    0x08010208   0x08010208   0x0000008a   Code   RO         1951    i.tx_kick           uart_link.o
-    0x08010292   0x08010292   0x00000028   Code   RO         6900    i.uxListRemove      list.o
-    0x080102ba   0x080102ba   0x00000002   PAD
-    0x080102bc   0x080102bc   0x00000028   Code   RO         6501    i.uxTaskGetStackHighWaterMark  tasks.o
-    0x080102e4   0x080102e4   0x00000018   Code   RO           10    i.vApplicationGetIdleTaskMemory  main.o
-    0x080102fc   0x080102fc   0x00000006   Code   RO           11    i.vApplicationStackOverflowHook  main.o
-    0x08010302   0x08010302   0x0000001a   Code   RO         6901    i.vListInitialise   list.o
-    0x0801031c   0x0801031c   0x00000006   Code   RO         6902    i.vListInitialiseItem  list.o
-    0x08010322   0x08010322   0x00000034   Code   RO         6903    i.vListInsert       list.o
-    0x08010356   0x08010356   0x00000018   Code   RO         6904    i.vListInsertEnd    list.o
-    0x0801036e   0x0801036e   0x00000002   PAD
-    0x08010370   0x08010370   0x00000040   Code   RO         6944    i.vPortEnterCritical  port.o
-    0x080103b0   0x080103b0   0x00000030   Code   RO         6945    i.vPortExitCritical  port.o
-    0x080103e0   0x080103e0   0x00000028   Code   RO         6946    i.vPortSetupTimerInterrupt  port.o
-    0x08010408   0x08010408   0x0000009c   Code   RO         6503    i.vTaskDelayUntil   tasks.o
-    0x080104a4   0x080104a4   0x00000098   Code   RO         6512    i.vTaskStartScheduler  tasks.o
-    0x0801053c   0x0801053c   0x00000010   Code   RO         6513    i.vTaskSuspendAll   tasks.o
-    0x0801054c   0x0801054c   0x000000ac   Code   RO         6514    i.vTaskSwitchContext  tasks.o
-    0x080105f8   0x080105f8   0x00000012   Code   RO          332    i.value_of          app.o
-    0x0801060a   0x0801060a   0x00000002   PAD
-    0x0801060c   0x0801060c   0x00000030   Code   RO          689    i.wheel_stop        chassis.o
-    0x0801063c   0x0801063c   0x00000086   Code   RO          690    i.wheel_update      chassis.o
-    0x080106c2   0x080106c2   0x000000a8   Code   RO          691    i.wheel_update_timed  chassis.o
-    0x0801076a   0x0801076a   0x00000002   PAD
-    0x0801076c   0x0801076c   0x00000100   Code   RO         6948    i.xPortStartScheduler  port.o
-    0x0801086c   0x0801086c   0x00000070   Code   RO         6517    i.xTaskCreateStatic  tasks.o
-    0x080108dc   0x080108dc   0x0000000c   Code   RO         6520    i.xTaskGetTickCount  tasks.o
-    0x080108e8   0x080108e8   0x00000138   Code   RO         6522    i.xTaskIncrementTick  tasks.o
-    0x08010a20   0x08010a20   0x000000f8   Code   RO         6526    i.xTaskResumeAll    tasks.o
-    0x08010b18   0x08010b18   0x0000000a   Code   RO         7220    x$fpl$fpinit        fz_wv.l(fpinit.o)
-    0x08010b22   0x08010b22   0x00000002   PAD
-    0x08010b24   0x08010b24   0x00000058   Data   RO          334    .constdata          app.o
-    0x08010b7c   0x08010b7c   0x00001e58   Data   RO          568    .constdata          hmi.o
-    0x080129d4   0x080129d4   0x00000040   Data   RO          692    .constdata          chassis.o
-    0x08012a14   0x08012a14   0x00000054   Data   RO         1229    .constdata          snapshot.o
-    0x08012a68   0x08012a68   0x00000210   Data   RO         1373    .constdata          params.o
-    0x08012c78   0x08012c78   0x00000024   Data   RO         1487    .constdata          board.o
-    0x08012c9c   0x08012c9c   0x000000e0   Data   RO         1871    .constdata          lcd.o
-    0x08012d7c   0x08012d7c   0x00000018   Data   RO         1953    .constdata          uart_link.o
-    0x08012d94   0x08012d94   0x00000030   Data   RO         2168    .constdata          real_devices.o
-    0x08012dc4   0x08012dc4   0x00000010   Data   RO         2309    .constdata          system_stm32h7xx.o
-    0x08012dd4   0x08012dd4   0x00000018   Data   RO         4957    .constdata          stm32h7xx_hal_uart.o
-    0x08012dec   0x08012dec   0x00000028   Data   RO         7038    .constdata          c_w.l(_printf_hex_int.o)
-    0x08012e14   0x08012e14   0x00000011   Data   RO         7073    .constdata          c_w.l(__printf_flags_ss_wp.o)
-    0x08012e25   0x08012e25   0x00000003   PAD
-    0x08012e28   0x08012e28   0x00000331   Data   RO          569    .conststring        hmi.o
-    0x08013159   0x08013159   0x00000003   PAD
-    0x0801315c   0x0801315c   0x00000188   Data   RO         1374    .conststring        params.o
-    0x080132e4   0x080132e4   0x00000020   Data   RO         7276    Region$$Table       anon$$obj.o
+    0x08009278   0x08009278   0x0000013c   Code   RO          299    i.app_start         app.o
+    0x080093b4   0x080093b4   0x00000010   Code   RO          300    i.apply_calibration  app.o
+    0x080093c4   0x080093c4   0x00000020   Code   RO          671    i.approach          chassis.o
+    0x080093e4   0x080093e4   0x00000026   Code   RO          828    i.authority_ok      safety.o
+    0x0800940a   0x0800940a   0x00000002   PAD
+    0x0800940c   0x0800940c   0x00000028   Code   RO         1431    i.backup_init       board.o
+    0x08009434   0x08009434   0x000000b0   Code   RO         1932    i.ble_pins          uart_link.o
+    0x080094e4   0x080094e4   0x00000020   Code   RO         1933    i.ble_read          uart_link.o
+    0x08009504   0x08009504   0x00000018   Code   RO         1934    i.ble_write         uart_link.o
+    0x0800951c   0x0800951c   0x0000000e   Code   RO         1432    i.board_analog_battery  board.o
+    0x0800952a   0x0800952a   0x00000002   PAD
+    0x0800952c   0x0800952c   0x00000170   Code   RO         1433    i.board_analog_init  board.o
+    0x0800969c   0x0800969c   0x0000002c   Code   RO         1434    i.board_analog_k1   board.o
+    0x080096c8   0x080096c8   0x0000002c   Code   RO         1435    i.board_analog_k2   board.o
+    0x080096f4   0x080096f4   0x00000020   Code   RO         1436    i.board_analog_key  board.o
+    0x08009714   0x08009714   0x00000084   Code   RO         1438    i.board_analog_refresh  board.o
+    0x08009798   0x08009798   0x00000064   Code   RO         1439    i.board_analog_set_cal  board.o
+    0x080097fc   0x080097fc   0x0000001c   Code   RO         1935    i.board_ble_linked  uart_link.o
+    0x08009818   0x08009818   0x0000000c   Code   RO         1936    i.board_ble_ready   uart_link.o
+    0x08009824   0x08009824   0x0000001c   Code   RO         1937    i.board_ble_sta     uart_link.o
+    0x08009840   0x08009840   0x00000018   Code   RO         1938    i.board_ble_transport  uart_link.o
+    0x08009858   0x08009858   0x0000000c   Code   RO         1440    i.board_boot_count  board.o
+    0x08009864   0x08009864   0x00000020   Code   RO         1441    i.board_boot_mark_healthy  board.o
+    0x08009884   0x08009884   0x000001fc   Code   RO         1442    i.board_clock_init  board.o
+    0x08009a80   0x08009a80   0x0000000c   Code   RO         1443    i.board_cycles      board.o
+    0x08009a8c   0x08009a8c   0x00000028   Code   RO         1444    i.board_cycles_init  board.o
+    0x08009ab4   0x08009ab4   0x00000020   Code   RO         1445    i.board_cycles_to_us  board.o
+    0x08009ad4   0x08009ad4   0x00000074   Code   RO         1446    i.board_encoder_delta  board.o
+    0x08009b48   0x08009b48   0x00000084   Code   RO         1447    i.board_encoder_init  board.o
+    0x08009bcc   0x08009bcc   0x0000000c   Code   RO         1448    i.board_encoder_ready  board.o
+    0x08009bd8   0x08009bd8   0x00000024   Code   RO         1449    i.board_encoder_reset_total  board.o
+    0x08009bfc   0x08009bfc   0x00000018   Code   RO         1451    i.board_estop_healthy  board.o
+    0x08009c14   0x08009c14   0x0000000c   Code   RO         1452    i.board_fatal       board.o
+    0x08009c20   0x08009c20   0x000002ec   Code   RO         1788    i.board_imu_init    imu.o
+    0x08009f0c   0x08009f0c   0x000000cc   Code   RO         1789    i.board_imu_read    imu.o
+    0x08009fd8   0x08009fd8   0x0000000c   Code   RO         1790    i.board_imu_ready   imu.o
+    0x08009fe4   0x08009fe4   0x00000018   Code   RO         1453    i.board_iwdg_feed   board.o
+    0x08009ffc   0x08009ffc   0x00000034   Code   RO         1454    i.board_iwdg_held   board.o
+    0x0800a030   0x0800a030   0x0000000c   Code   RO         1456    i.board_iwdg_running  board.o
+    0x0800a03c   0x0800a03c   0x0000009c   Code   RO         1457    i.board_iwdg_start  board.o
+    0x0800a0d8   0x0800a0d8   0x0000000e   Code   RO         1458    i.board_iwdg_tick   board.o
+    0x0800a0e6   0x0800a0e6   0x00000002   PAD
+    0x0800a0e8   0x0800a0e8   0x00000054   Code   RO         1939    i.board_links_init  uart_link.o
+    0x0800a13c   0x0800a13c   0x00000012   Code   RO         1459    i.board_motor_direction  board.o
+    0x0800a14e   0x0800a14e   0x00000002   PAD
+    0x0800a150   0x0800a150   0x00000034   Code   RO         1460    i.board_motor_enable  board.o
+    0x0800a184   0x0800a184   0x00000060   Code   RO         1462    i.board_motor_get_state  board.o
+    0x0800a1e4   0x0800a1e4   0x0000008c   Code   RO         1463    i.board_motor_off   board.o
+    0x0800a270   0x0800a270   0x0000002a   Code   RO         1464    i.board_motor_permille_to_ccr  board.o
+    0x0800a29a   0x0800a29a   0x00000002   PAD
+    0x0800a29c   0x0800a29c   0x00000144   Code   RO         1465    i.board_motor_set   board.o
+    0x0800a3e0   0x0800a3e0   0x00000070   Code   RO         1466    i.board_panic       board.o
+    0x0800a450   0x0800a450   0x0000000c   Code   RO         1940    i.board_pc_ready    uart_link.o
+    0x0800a45c   0x0800a45c   0x00000018   Code   RO         1941    i.board_pc_transport  uart_link.o
+    0x0800a474   0x0800a474   0x0000002c   Code   RO         1467    i.board_persist     board.o
+    0x0800a4a0   0x0800a4a0   0x00000014   Code   RO         1468    i.board_power_closed  board.o
+    0x0800a4b4   0x0800a4b4   0x0000006c   Code   RO         1469    i.board_power_cut_now  board.o
+    0x0800a520   0x0800a520   0x00000014   Code   RO         1470    i.board_power_ready  board.o
+    0x0800a534   0x0800a534   0x000000b4   Code   RO         1471    i.board_power_set   board.o
+    0x0800a5e8   0x0800a5e8   0x00000194   Code   RO         1472    i.board_pwm_init    board.o
+    0x0800a77c   0x0800a77c   0x0000000c   Code   RO         1473    i.board_pwm_ready   board.o
+    0x0800a788   0x0800a788   0x00000028   Code   RO         1474    i.board_recall      board.o
+    0x0800a7b0   0x0800a7b0   0x00000018   Code   RO         1475    i.board_reenable_pressed  board.o
+    0x0800a7c8   0x0800a7c8   0x0000000c   Code   RO         1476    i.board_relay_state  board.o
+    0x0800a7d4   0x0800a7d4   0x0000000c   Code   RO         1477    i.board_reset_cause  board.o
+    0x0800a7e0   0x0800a7e0   0x000000c4   Code   RO         1478    i.board_safe_defaults  board.o
+    0x0800a8a4   0x0800a8a4   0x00000030   Code   RO         1479    i.board_servo_set   board.o
+    0x0800a8d4   0x0800a8d4   0x00000014   Code   RO          549    i.boolean           hmi.o
+    0x0800a8e8   0x0800a8e8   0x00000330   Code   RO          301    i.build_motor_diag  app.o
+    0x0800ac18   0x0800ac18   0x000000da   Code   RO          673    i.chassis_apply_wheels  chassis.o
+    0x0800acf2   0x0800acf2   0x0000004a   Code   RO          674    i.chassis_configure_stall  chassis.o
+    0x0800ad3c   0x0800ad3c   0x000000b0   Code   RO          675    i.chassis_guard_step  chassis.o
+    0x0800adec   0x0800adec   0x000000b0   Code   RO          676    i.chassis_init      chassis.o
+    0x0800ae9c   0x0800ae9c   0x0000001e   Code   RO          677    i.chassis_motor_permit  chassis.o
+    0x0800aeba   0x0800aeba   0x00000026   Code   RO          679    i.chassis_set_wheels_at  chassis.o
+    0x0800aee0   0x0800aee0   0x0000000c   Code   RO          680    i.chassis_stall_ms  chassis.o
+    0x0800aeec   0x0800aeec   0x00000016   Code   RO          681    i.chassis_stall_release  chassis.o
+    0x0800af02   0x0800af02   0x00000012   Code   RO          682    i.chassis_stall_tripped  chassis.o
+    0x0800af14   0x0800af14   0x00000016   Code   RO          685    i.chassis_wheel     chassis.o
+    0x0800af2a   0x0800af2a   0x00000016   Code   RO          799    i.clamp             pid.o
+    0x0800af40   0x0800af40   0x00000016   Code   RO         1009    i.clamp32           speed_loop.o
+    0x0800af56   0x0800af56   0x0000001a   Code   RO         1225    i.clamp_u16         snapshot.o
+    0x0800af70   0x0800af70   0x00000048   Code   RO          302    i.comm_task         app.o
+    0x0800afb8   0x0800afb8   0x00000058   Code   RO         1863    i.command           lcd.o
+    0x0800b010   0x0800b010   0x00000c74   Code   RO          303    i.control_step      app.o
+    0x0800bc84   0x0800bc84   0x000000f8   Code   RO          304    i.control_task      app.o
+    0x0800bd7c   0x0800bd7c   0x0000001c   Code   RO         1791    i.cs_high           imu.o
+    0x0800bd98   0x0800bd98   0x0000001c   Code   RO         1792    i.cs_low            imu.o
+    0x0800bdb4   0x0800bdb4   0x000000c4   Code   RO         1256    i.debug_apply       debug_service.o
+    0x0800be78   0x0800be78   0x0000002a   Code   RO         1257    i.debug_init        debug_service.o
+    0x0800bea2   0x0800bea2   0x000000cc   Code   RO         1258    i.debug_inline      debug_service.o
+    0x0800bf6e   0x0800bf6e   0x00000038   Code   RO         1259    i.debug_is_inline   debug_service.o
+    0x0800bfa6   0x0800bfa6   0x00000016   Code   RO         1260    i.debug_nak         debug_service.o
+    0x0800bfbc   0x0800bfbc   0x0000000c   Code   RO         1793    i.delay_ms          imu.o
+    0x0800bfc8   0x0800bfc8   0x000000ac   Code   RO          305    i.diag_task         app.o
+    0x0800c074   0x0800c074   0x0000001e   Code   RO          829    i.disarm_motion     safety.o
+    0x0800c092   0x0800c092   0x00000002   PAD
+    0x0800c094   0x0800c094   0x00000098   Code   RO          306    i.drain_replies     app.o
+    0x0800c12c   0x0800c12c   0x000002a4   Code   RO          550    i.draw_band         hmi.o
+    0x0800c3d0   0x0800c3d0   0x00000080   Code   RO          551    i.draw_text         hmi.o
+    0x0800c450   0x0800c450   0x00000018   Code   RO         1166    i.drop              protocol.o
+    0x0800c468   0x0800c468   0x00000030   Code   RO         1480    i.encoder_pin       board.o
+    0x0800c498   0x0800c498   0x000000b0   Code   RO         1481    i.encoder_start     board.o
+    0x0800c548   0x0800c548   0x0000005c   Code   RO          307    i.encoder_update    app.o
+    0x0800c5a4   0x0800c5a4   0x00000128   Code   RO          308    i.encoder_watch     app.o
+    0x0800c6cc   0x0800c6cc   0x0000009c   Code   RO          309    i.estop_policy      app.o
+    0x0800c768   0x0800c768   0x0000034c   Code   RO          310    i.fill_hmi          app.o
+    0x0800cab4   0x0800cab4   0x00000050   Code   RO          552    i.find_glyph        hmi.o
+    0x0800cb04   0x0800cb04   0x0000006c   Code   RO          553    i.fixed_value       hmi.o
+    0x0800cb70   0x0800cb70   0x00000054   Code   RO         1087    i.flash_erase_sector  param_store.o
+    0x0800cbc4   0x0800cbc4   0x00000024   Code   RO         1088    i.fnv1a             param_store.o
+    0x0800cbe8   0x0800cbe8   0x00000010   Code   RO          830    i.force_safe        safety.o
+    0x0800cbf8   0x0800cbf8   0x00000314   Code   RO          554    i.format_value      hmi.o
+    0x0800cf0c   0x0800cf0c   0x000000e0   Code   RO          311    i.gather_inputs     app.o
+    0x0800cfec   0x0800cfec   0x00000018   Code   RO         1089    i.get_u32           param_store.o
+    0x0800d004   0x0800d004   0x0000000e   Code   RO          555    i.glyph_advance     hmi.o
+    0x0800d012   0x0800d012   0x0000009a   Code   RO         1261    i.handle_arm        debug_service.o
+    0x0800d0ac   0x0800d0ac   0x00000040   Code   RO         1262    i.handle_faults     debug_service.o
+    0x0800d0ec   0x0800d0ec   0x00000026   Code   RO         1263    i.handle_health     debug_service.o
+    0x0800d112   0x0800d112   0x00000076   Code   RO         1264    i.handle_imu        debug_service.o
+    0x0800d188   0x0800d188   0x000000d8   Code   RO         1265    i.handle_motion     debug_service.o
+    0x0800d260   0x0800d260   0x00000092   Code   RO         1266    i.handle_param_get  debug_service.o
+    0x0800d2f2   0x0800d2f2   0x0000006c   Code   RO         1267    i.handle_param_save  debug_service.o
+    0x0800d35e   0x0800d35e   0x0000009c   Code   RO         1268    i.handle_param_set  debug_service.o
+    0x0800d3fa   0x0800d3fa   0x00000074   Code   RO         1269    i.handle_servo      debug_service.o
+    0x0800d46e   0x0800d46e   0x00000026   Code   RO         1270    i.handle_status     debug_service.o
+    0x0800d494   0x0800d494   0x00000022   Code   RO         1271    i.handle_stop       debug_service.o
+    0x0800d4b6   0x0800d4b6   0x00000052   Code   RO         1272    i.handle_version    debug_service.o
+    0x0800d508   0x0800d508   0x00000018   Code   RO          312    i.heartbeat         app.o
+    0x0800d520   0x0800d520   0x0000008c   Code   RO          556    i.hmi_handle_key    hmi.o
+    0x0800d5ac   0x0800d5ac   0x00000026   Code   RO          557    i.hmi_has_pending   hmi.o
+    0x0800d5d2   0x0800d5d2   0x0000001a   Code   RO          558    i.hmi_init          hmi.o
+    0x0800d5ec   0x0800d5ec   0x00000218   Code   RO          559    i.hmi_render        hmi.o
+    0x0800d804   0x0800d804   0x000000ec   Code   RO          313    i.hmi_task          app.o
+    0x0800d8f0   0x0800d8f0   0x00000082   Code   RO         1794    i.imu_read          imu.o
+    0x0800d972   0x0800d972   0x00000034   Code   RO         1795    i.imu_write         imu.o
+    0x0800d9a6   0x0800d9a6   0x0000004e   Code   RO         1796    i.imu_write_verify  imu.o
+    0x0800d9f4   0x0800d9f4   0x000000ec   Code   RO         1864    i.init_lcd_pins     lcd.o
+    0x0800dae0   0x0800dae0   0x00000028   Code   RO          314    i.invalidate_requests  app.o
+    0x0800db08   0x0800db08   0x00000056   Code   RO         2132    i.key_classify_raw  keys.o
+    0x0800db5e   0x0800db5e   0x00000050   Code   RO         2133    i.key_update        keys.o
+    0x0800dbae   0x0800dbae   0x00000026   Code   RO         1942    i.link_error        uart_link.o
+    0x0800dbd4   0x0800dbd4   0x0000000c   Code   RO         1943    i.link_irq          uart_link.o
+    0x0800dbe0   0x0800dbe0   0x0000007c   Code   RO         1944    i.link_read         uart_link.o
+    0x0800dc5c   0x0800dc5c   0x00000012   Code   RO          315    i.link_recent       app.o
+    0x0800dc6e   0x0800dc6e   0x00000066   Code   RO         1945    i.link_rx_complete  uart_link.o
+    0x0800dcd4   0x0800dcd4   0x0000006a   Code   RO         1946    i.link_start        uart_link.o
+    0x0800dd3e   0x0800dd3e   0x00000090   Code   RO          831    i.link_supervise    safety.o
+    0x0800ddce   0x0800ddce   0x0000008e   Code   RO         1947    i.link_write        uart_link.o
+    0x0800de5c   0x0800de5c   0x000000a0   Code   RO          316    i.local_action      app.o
+    0x0800defc   0x0800defc   0x00000010   Code   RO          686    i.magnitude         chassis.o
+    0x0800df0c   0x0800df0c   0x0000007a   Code   RO            9    i.main              main.o
+    0x0800df86   0x0800df86   0x00000016   Code   RO         1273    i.may_control       debug_service.o
+    0x0800df9c   0x0800df9c   0x00000050   Code   RO          317    i.motor_diag_begin  app.o
+    0x0800dfec   0x0800dfec   0x00000038   Code   RO          318    i.motor_diag_clear  app.o
+    0x0800e024   0x0800e024   0x00000034   Code   RO          319    i.motor_diag_output_ok  app.o
+    0x0800e058   0x0800e058   0x00000030   Code   RO          320    i.motor_diag_set    app.o
+    0x0800e088   0x0800e088   0x00000058   Code   RO          321    i.motor_fault_clear  app.o
+    0x0800e0e0   0x0800e0e0   0x00000048   Code   RO          322    i.motor_fault_set   app.o
+    0x0800e128   0x0800e128   0x00000030   Code   RO         1482    i.motor_pin_af      board.o
+    0x0800e158   0x0800e158   0x00000042   Code   RO          560    i.next_code         hmi.o
+    0x0800e19a   0x0800e19a   0x00000002   PAD
+    0x0800e19c   0x0800e19c   0x00000100   Code   RO          323    i.on_frame          app.o
+    0x0800e29c   0x0800e29c   0x0000003e   Code   RO         1483    i.output            board.o
+    0x0800e2da   0x0800e2da   0x00000024   Code   RO          324    i.panel_blit        app.o
+    0x0800e2fe   0x0800e2fe   0x00000002   PAD
+    0x0800e300   0x0800e300   0x00000070   Code   RO         1090    i.param_store_build  param_store.o
+    0x0800e370   0x0800e370   0x000000a8   Code   RO         1091    i.param_store_load  param_store.o
+    0x0800e418   0x0800e418   0x0000000c   Code   RO         1092    i.param_store_ok    param_store.o
+    0x0800e424   0x0800e424   0x000000a0   Code   RO         1093    i.param_store_parse  param_store.o
+    0x0800e4c4   0x0800e4c4   0x000000d4   Code   RO         1094    i.param_store_save  param_store.o
+    0x0800e598   0x0800e598   0x00000024   Code   RO         1364    i.params_block_crc  params.o
+    0x0800e5bc   0x0800e5bc   0x00000034   Code   RO         1365    i.params_defaults   params.o
+    0x0800e5f0   0x0800e5f0   0x00000016   Code   RO         1366    i.params_get        params.o
+    0x0800e606   0x0800e606   0x00000002   PAD
+    0x0800e608   0x0800e608   0x0000001c   Code   RO         1368    i.params_info       params.o
+    0x0800e624   0x0800e624   0x00000034   Code   RO         1369    i.params_range_ok   params.o
+    0x0800e658   0x0800e658   0x00000052   Code   RO         1371    i.params_self_check  params.o
+    0x0800e6aa   0x0800e6aa   0x00000002   PAD
+    0x0800e6ac   0x0800e6ac   0x000000ac   Code   RO         1372    i.params_set        params.o
+    0x0800e758   0x0800e758   0x00000074   Code   RO         1948    i.pc_pins           uart_link.o
+    0x0800e7cc   0x0800e7cc   0x00000020   Code   RO         1949    i.pc_read           uart_link.o
+    0x0800e7ec   0x0800e7ec   0x00000018   Code   RO         1950    i.pc_write          uart_link.o
+    0x0800e804   0x0800e804   0x00000038   Code   RO          800    i.pid_configure     pid.o
+    0x0800e83c   0x0800e83c   0x00000010   Code   RO          801    i.pid_reset         pid.o
+    0x0800e84c   0x0800e84c   0x000000a2   Code   RO          802    i.pid_update        pid.o
+    0x0800e8ee   0x0800e8ee   0x00000034   Code   RO          561    i.pixel             hmi.o
+    0x0800e922   0x0800e922   0x00000002   PAD
+    0x0800e924   0x0800e924   0x00000054   Code   RO          325    i.pop_request       app.o
+    0x0800e978   0x0800e978   0x0000003c   Code   RO         1484    i.port              board.o
+    0x0800e9b4   0x0800e9b4   0x0000003c   Code   RO         1167    i.protocol_crc      protocol.o
+    0x0800e9f0   0x0800e9f0   0x0000005e   Code   RO         1168    i.protocol_encode   protocol.o
+    0x0800ea4e   0x0800ea4e   0x0000011a   Code   RO         1169    i.protocol_feed     protocol.o
+    0x0800eb68   0x0800eb68   0x00000008   Code   RO         1170    i.protocol_parser_reset  protocol.o
+    0x0800eb70   0x0800eb70   0x00000008   Code   RO         1171    i.protocol_put_u16  protocol.o
+    0x0800eb78   0x0800eb78   0x00000018   Code   RO         1172    i.protocol_put_u32  protocol.o
+    0x0800eb90   0x0800eb90   0x0000000c   Code   RO         1173    i.protocol_u16      protocol.o
+    0x0800eb9c   0x0800eb9c   0x00000018   Code   RO         1174    i.protocol_u32      protocol.o
+    0x0800ebb4   0x0800ebb4   0x00000080   Code   RO         6490    i.prvAddCurrentTaskToDelayedList  tasks.o
+    0x0800ec34   0x0800ec34   0x000000b4   Code   RO         6491    i.prvAddNewTaskToReadyList  tasks.o
+    0x0800ece8   0x0800ece8   0x00000002   Code   RO         6492    i.prvCheckTasksWaitingTermination  tasks.o
+    0x0800ecea   0x0800ecea   0x00000002   PAD
+    0x0800ecec   0x0800ecec   0x00000028   Code   RO         6493    i.prvIdleTask       tasks.o
+    0x0800ed14   0x0800ed14   0x000000a6   Code   RO         6494    i.prvInitialiseNewTask  tasks.o
+    0x0800edba   0x0800edba   0x00000002   PAD
+    0x0800edbc   0x0800edbc   0x00000054   Code   RO         6495    i.prvInitialiseTaskLists  tasks.o
+    0x0800ee10   0x0800ee10   0x00000034   Code   RO         6496    i.prvResetNextTaskUnblockTime  tasks.o
+    0x0800ee44   0x0800ee44   0x00000016   Code   RO         6497    i.prvTaskCheckFreeStackSpace  tasks.o
+    0x0800ee5a   0x0800ee5a   0x00000002   PAD
+    0x0800ee5c   0x0800ee5c   0x0000002c   Code   RO         6941    i.prvTaskExitError  port.o
+    0x0800ee88   0x0800ee88   0x0000001c   Code   RO          326    i.publish           app.o
+    0x0800eea4   0x0800eea4   0x00000078   Code   RO          327    i.pump              app.o
+    0x0800ef1c   0x0800ef1c   0x0000007c   Code   RO          328    i.push_reply        app.o
+    0x0800ef98   0x0800ef98   0x00000090   Code   RO          329    i.push_request      app.o
+    0x0800f028   0x0800f028   0x00000010   Code   RO         1096    i.put_u32           param_store.o
+    0x0800f038   0x0800f038   0x0000002c   Code   RO         6942    i.pxPortInitialiseStack  port.o
+    0x0800f064   0x0800f064   0x00000022   Code   RO          687    i.ramp_valid        chassis.o
+    0x0800f086   0x0800f086   0x00000002   PAD
+    0x0800f088   0x0800f088   0x00000030   Code   RO         2156    i.real_current      real_devices.o
+    0x0800f0b8   0x0800f0b8   0x00000070   Code   RO         2157    i.real_devices      real_devices.o
+    0x0800f128   0x0800f128   0x00000006   Code   RO         2158    i.real_display      real_devices.o
+    0x0800f12e   0x0800f12e   0x0000002a   Code   RO         2159    i.real_keys         real_devices.o
+    0x0800f158   0x0800f158   0x00000036   Code   RO         2160    i.real_motor        real_devices.o
+    0x0800f18e   0x0800f18e   0x00000002   PAD
+    0x0800f190   0x0800f190   0x00000030   Code   RO         2161    i.real_position     real_devices.o
+    0x0800f1c0   0x0800f1c0   0x00000012   Code   RO         2162    i.real_power        real_devices.o
+    0x0800f1d2   0x0800f1d2   0x0000001c   Code   RO         2163    i.real_relay        real_devices.o
+    0x0800f1ee   0x0800f1ee   0x00000022   Code   RO         2164    i.real_servo        real_devices.o
+    0x0800f210   0x0800f210   0x00000104   Code   RO         2165    i.real_speed        real_devices.o
+    0x0800f314   0x0800f314   0x00000058   Code   RO         2166    i.real_voltage      real_devices.o
+    0x0800f36c   0x0800f36c   0x00000034   Code   RO         1097    i.record_valid_at   param_store.o
+    0x0800f3a0   0x0800f3a0   0x00000072   Code   RO          562    i.rect              hmi.o
+    0x0800f412   0x0800f412   0x00000002   PAD
+    0x0800f414   0x0800f414   0x00000064   Code   RO          330    i.reenable_press    app.o
+    0x0800f478   0x0800f478   0x00000030   Code   RO          563    i.right_text        hmi.o
+    0x0800f4a8   0x0800f4a8   0x0000001a   Code   RO          564    i.row_at            hmi.o
+    0x0800f4c2   0x0800f4c2   0x00000020   Code   RO          565    i.row_has_value     hmi.o
+    0x0800f4e2   0x0800f4e2   0x00000016   Code   RO          833    i.safety_active     safety.o
+    0x0800f4f8   0x0800f4f8   0x000000fc   Code   RO          834    i.safety_arm        safety.o
+    0x0800f5f4   0x0800f5f4   0x00000024   Code   RO          835    i.safety_begin      safety.o
+    0x0800f618   0x0800f618   0x00000028   Code   RO         1485    i.safety_inputs_init  board.o
+    0x0800f640   0x0800f640   0x00000008   Code   RO          838    i.safety_link_stage  safety.o
+    0x0800f648   0x0800f648   0x000000ac   Code   RO          839    i.safety_motion     safety.o
+    0x0800f6f4   0x0800f6f4   0x00000018   Code   RO          840    i.safety_note_boot_faults  safety.o
+    0x0800f70c   0x0800f70c   0x00000064   Code   RO          841    i.safety_reenable   safety.o
+    0x0800f770   0x0800f770   0x00000022   Code   RO          842    i.safety_self_test  safety.o
+    0x0800f792   0x0800f792   0x00000050   Code   RO          843    i.safety_servo      safety.o
+    0x0800f7e2   0x0800f7e2   0x00000032   Code   RO          844    i.safety_soft_fault  safety.o
+    0x0800f814   0x0800f814   0x000000b6   Code   RO          846    i.safety_step       safety.o
+    0x0800f8ca   0x0800f8ca   0x0000002a   Code   RO          847    i.safety_stop       safety.o
+    0x0800f8f4   0x0800f8f4   0x0000003e   Code   RO          848    i.safety_trip       safety.o
+    0x0800f932   0x0800f932   0x00000008   Code   RO          849    i.safety_want_power  safety.o
+    0x0800f93a   0x0800f93a   0x00000026   Code   RO          566    i.same_value        hmi.o
+    0x0800f960   0x0800f960   0x00000064   Code   RO          963    i.servo_cal_valid   servo_ctrl.o
+    0x0800f9c4   0x0800f9c4   0x00000012   Code   RO          964    i.servo_command_mdeg  servo_ctrl.o
+    0x0800f9d6   0x0800f9d6   0x0000004a   Code   RO          965    i.servo_init        servo_ctrl.o
+    0x0800fa20   0x0800fa20   0x00000012   Code   RO          966    i.servo_output_us   servo_ctrl.o
+    0x0800fa32   0x0800fa32   0x00000044   Code   RO          967    i.servo_step        servo_ctrl.o
+    0x0800fa76   0x0800fa76   0x00000032   Code   RO          968    i.servo_target      servo_ctrl.o
+    0x0800faa8   0x0800faa8   0x00000012   Code   RO          688    i.sign_of           chassis.o
+    0x0800faba   0x0800faba   0x00000002   PAD
+    0x0800fabc   0x0800fabc   0x000000d8   Code   RO         1865    i.smoke_panel_blit565  lcd.o
+    0x0800fb94   0x0800fb94   0x000000f4   Code   RO         1867    i.smoke_panel_init  lcd.o
+    0x0800fc88   0x0800fc88   0x00000018   Code   RO         1868    i.smoke_panel_set_backlight  lcd.o
+    0x0800fca0   0x0800fca0   0x000000b8   Code   RO         1226    i.snapshot_clear    snapshot.o
+    0x0800fd58   0x0800fd58   0x0000006e   Code   RO         1227    i.snapshot_encode_health  snapshot.o
+    0x0800fdc6   0x0800fdc6   0x00000250   Code   RO         1228    i.snapshot_encode_status  snapshot.o
+    0x08010016   0x08010016   0x0000001c   Code   RO         1010    i.speed_loop_abort  speed_loop.o
+    0x08010032   0x08010032   0x00000058   Code   RO         1013    i.speed_loop_init   speed_loop.o
+    0x0801008a   0x0801008a   0x00000012   Code   RO         1014    i.speed_loop_invalid  speed_loop.o
+    0x0801009c   0x0801009c   0x00000090   Code   RO         1015    i.speed_loop_step   speed_loop.o
+    0x0801012c   0x0801012c   0x00000028   Code   RO         1797    i.spi_transfer      imu.o
+    0x08010154   0x08010154   0x00000020   Code   RO         1869    i.spi_write         lcd.o
+    0x08010174   0x08010174   0x0000009c   Code   RO          331    i.telemetry_task    app.o
+    0x08010210   0x08010210   0x00000020   Code   RO          567    i.text_width        hmi.o
+    0x08010230   0x08010230   0x0000008a   Code   RO         1951    i.tx_kick           uart_link.o
+    0x080102ba   0x080102ba   0x00000028   Code   RO         6900    i.uxListRemove      list.o
+    0x080102e2   0x080102e2   0x00000002   PAD
+    0x080102e4   0x080102e4   0x00000028   Code   RO         6501    i.uxTaskGetStackHighWaterMark  tasks.o
+    0x0801030c   0x0801030c   0x00000018   Code   RO           10    i.vApplicationGetIdleTaskMemory  main.o
+    0x08010324   0x08010324   0x00000006   Code   RO           11    i.vApplicationStackOverflowHook  main.o
+    0x0801032a   0x0801032a   0x0000001a   Code   RO         6901    i.vListInitialise   list.o
+    0x08010344   0x08010344   0x00000006   Code   RO         6902    i.vListInitialiseItem  list.o
+    0x0801034a   0x0801034a   0x00000034   Code   RO         6903    i.vListInsert       list.o
+    0x0801037e   0x0801037e   0x00000018   Code   RO         6904    i.vListInsertEnd    list.o
+    0x08010396   0x08010396   0x00000002   PAD
+    0x08010398   0x08010398   0x00000040   Code   RO         6944    i.vPortEnterCritical  port.o
+    0x080103d8   0x080103d8   0x00000030   Code   RO         6945    i.vPortExitCritical  port.o
+    0x08010408   0x08010408   0x00000028   Code   RO         6946    i.vPortSetupTimerInterrupt  port.o
+    0x08010430   0x08010430   0x0000009c   Code   RO         6503    i.vTaskDelayUntil   tasks.o
+    0x080104cc   0x080104cc   0x00000098   Code   RO         6512    i.vTaskStartScheduler  tasks.o
+    0x08010564   0x08010564   0x00000010   Code   RO         6513    i.vTaskSuspendAll   tasks.o
+    0x08010574   0x08010574   0x000000ac   Code   RO         6514    i.vTaskSwitchContext  tasks.o
+    0x08010620   0x08010620   0x00000012   Code   RO          332    i.value_of          app.o
+    0x08010632   0x08010632   0x00000002   PAD
+    0x08010634   0x08010634   0x00000030   Code   RO          689    i.wheel_stop        chassis.o
+    0x08010664   0x08010664   0x00000086   Code   RO          690    i.wheel_update      chassis.o
+    0x080106ea   0x080106ea   0x000000a8   Code   RO          691    i.wheel_update_timed  chassis.o
+    0x08010792   0x08010792   0x00000002   PAD
+    0x08010794   0x08010794   0x00000100   Code   RO         6948    i.xPortStartScheduler  port.o
+    0x08010894   0x08010894   0x00000070   Code   RO         6517    i.xTaskCreateStatic  tasks.o
+    0x08010904   0x08010904   0x0000000c   Code   RO         6520    i.xTaskGetTickCount  tasks.o
+    0x08010910   0x08010910   0x00000138   Code   RO         6522    i.xTaskIncrementTick  tasks.o
+    0x08010a48   0x08010a48   0x000000f8   Code   RO         6526    i.xTaskResumeAll    tasks.o
+    0x08010b40   0x08010b40   0x0000000a   Code   RO         7220    x$fpl$fpinit        fz_wv.l(fpinit.o)
+    0x08010b4a   0x08010b4a   0x00000002   PAD
+    0x08010b4c   0x08010b4c   0x00000058   Data   RO          334    .constdata          app.o
+    0x08010ba4   0x08010ba4   0x00001e58   Data   RO          568    .constdata          hmi.o
+    0x080129fc   0x080129fc   0x00000040   Data   RO          692    .constdata          chassis.o
+    0x08012a3c   0x08012a3c   0x00000054   Data   RO         1229    .constdata          snapshot.o
+    0x08012a90   0x08012a90   0x00000210   Data   RO         1373    .constdata          params.o
+    0x08012ca0   0x08012ca0   0x00000024   Data   RO         1487    .constdata          board.o
+    0x08012cc4   0x08012cc4   0x000000e0   Data   RO         1871    .constdata          lcd.o
+    0x08012da4   0x08012da4   0x00000018   Data   RO         1953    .constdata          uart_link.o
+    0x08012dbc   0x08012dbc   0x00000030   Data   RO         2168    .constdata          real_devices.o
+    0x08012dec   0x08012dec   0x00000010   Data   RO         2309    .constdata          system_stm32h7xx.o
+    0x08012dfc   0x08012dfc   0x00000018   Data   RO         4957    .constdata          stm32h7xx_hal_uart.o
+    0x08012e14   0x08012e14   0x00000028   Data   RO         7038    .constdata          c_w.l(_printf_hex_int.o)
+    0x08012e3c   0x08012e3c   0x00000011   Data   RO         7073    .constdata          c_w.l(__printf_flags_ss_wp.o)
+    0x08012e4d   0x08012e4d   0x00000003   PAD
+    0x08012e50   0x08012e50   0x00000331   Data   RO          569    .conststring        hmi.o
+    0x08013181   0x08013181   0x00000003   PAD
+    0x08013184   0x08013184   0x00000188   Data   RO         1374    .conststring        params.o
+    0x0801330c   0x0801330c   0x00000020   Data   RO         7276    Region$$Table       anon$$obj.o
 
 
-    Execution Region RW_DTCM (Exec base: 0x20000000, Load base: 0x08013304, Size: 0x000063d8, Max: 0x00020000, ABSOLUTE)
+    Execution Region RW_DTCM (Exec base: 0x20000000, Load base: 0x0801332c, Size: 0x000063d8, Max: 0x00020000, ABSOLUTE)
 
     Exec Addr    Load Addr    Size         Type   Attr      Idx    E Section Name        Object
 
-    0x20000000   0x08013304   0x0000000c   Data   RW         1099    .data               param_store.o
-    0x2000000c   0x08013310   0x0000004c   Data   RW         1488    .data               board.o
-    0x20000058   0x0801335c   0x00000001   Data   RW         1799    .data               imu.o
-    0x20000059   0x0801335d   0x00000003   PAD
-    0x2000005c   0x08013360   0x00000008   Data   RW         2310    .data               system_stm32h7xx.o
-    0x20000064   0x08013368   0x00000009   Data   RW         2403    .data               stm32h7xx_hal.o
-    0x2000006d   0x08013371   0x00000003   PAD
-    0x20000070   0x08013374   0x00000038   Data   RW         6528    .data               tasks.o
-    0x200000a8   0x080133ac   0x0000000c   Data   RW         6949    .data               port.o
+    0x20000000   0x0801332c   0x0000000c   Data   RW         1099    .data               param_store.o
+    0x2000000c   0x08013338   0x0000004c   Data   RW         1488    .data               board.o
+    0x20000058   0x08013384   0x00000001   Data   RW         1799    .data               imu.o
+    0x20000059   0x08013385   0x00000003   PAD
+    0x2000005c   0x08013388   0x00000008   Data   RW         2310    .data               system_stm32h7xx.o
+    0x20000064   0x08013390   0x00000009   Data   RW         2403    .data               stm32h7xx_hal.o
+    0x2000006d   0x08013399   0x00000003   PAD
+    0x20000070   0x0801339c   0x00000038   Data   RW         6528    .data               tasks.o
+    0x200000a8   0x080133d4   0x0000000c   Data   RW         6949    .data               port.o
     0x200000b4        -       0x0000024c   Zero   RW           12    .bss                main.o
-    0x20000300        -       0x00004e98   Zero   RW          333    .bss                app.o
-    0x20005198   0x080133b8   0x00000008   PAD
+    0x20000300        -       0x00004e9c   Zero   RW          333    .bss                app.o
+    0x2000519c   0x080133e0   0x00000004   PAD
     0x200051a0        -       0x00000080   Zero   RW         1098    .bss                param_store.o
     0x20005220        -       0x000001ac   Zero   RW         1486    .bss                board.o
     0x200053cc        -       0x00000088   Zero   RW         1798    .bss                imu.o
@@ -4827,7 +4827,7 @@ Image component sizes
 
       Code (inc. data)   RO Data    RW Data    ZI Data      Debug   Object Name
 
-      9092        426         88          0      20120      42777   app.o
+      9132        436         88          0      20124      43253   app.o
       4494        596         36         76        428      77341   board.o
       1258         20         64          0          0      13840   chassis.o
       1862         10          0          0          0      15948   debug_service.o
@@ -4871,9 +4871,9 @@ Image component sizes
       1438        118         24          0       1368      17228   uart_link.o
 
     ----------------------------------------------------------------------
-     65258       3754      10864        180      25284    1951279   Object Totals
+     65298       3764      10864        180      25284    1951755   Object Totals
          0          0         32          0          0          0   (incl. Generated)
-        76          0          3          6          8          0   (incl. Padding)
+        76          0          3          6          4          0   (incl. Padding)
 
     ----------------------------------------------------------------------
 
@@ -4949,15 +4949,15 @@ Image component sizes
 
       Code (inc. data)   RO Data    RW Data    ZI Data      Debug   
 
-     67672       3806      10924        180      25380    1910063   Grand Totals
-     67672       3806      10924        180      25380    1910063   ELF Image Totals
-     67672       3806      10924        180          0          0   ROM Totals
+     67712       3816      10924        180      25380    1910539   Grand Totals
+     67712       3816      10924        180      25380    1910539   ELF Image Totals
+     67712       3816      10924        180          0          0   ROM Totals
 
 ==============================================================================
 
-    Total RO  Size (Code + RO Data)                78596 (  76.75kB)
+    Total RO  Size (Code + RO Data)                78636 (  76.79kB)
     Total RW  Size (RW Data + ZI Data)             25560 (  24.96kB)
-    Total ROM Size (Code + RO Data + RW Data)      78776 (  76.93kB)
+    Total ROM Size (Code + RO Data + RW Data)      78816 (  76.97kB)
 
 ==============================================================================
 

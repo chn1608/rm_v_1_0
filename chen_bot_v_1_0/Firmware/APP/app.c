@@ -143,6 +143,9 @@ static struct {
     int16_t diag_left_req;
     int16_t diag_right_req;
     uint32_t diag_ms;
+    bool diag_req_pending;
+    uint8_t diag_req_source;
+    uint16_t diag_req_seq;
 
     /* Physical re-enable edge detection. */
     bool reen_level;
@@ -741,9 +744,11 @@ static void control_step(uint32_t now)
     while (processed < 8u && pop_request(&req)) {
         ++processed;
         if (req.type == MSG_MOTOR_DIAG) {
-            Frame reply;
-            build_motor_diag(&reply, req.sequence, &snap, &in, now);
-            push_reply(req.source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &reply);
+            /* Answer from the completed control tick so inputs, gates and the
+             * delivered outputs/CCR belong to the same sample. */
+            app.diag_req_source = req.source;
+            app.diag_req_seq = req.sequence;
+            app.diag_req_pending = true;
             continue;
         }
         if (req.epoch != app.epoch ||
@@ -999,6 +1004,12 @@ static void control_step(uint32_t now)
     snap.reset_cause = (uint8_t)board_reset_cause();
     snap.boot_count = (uint16_t)board_boot_count();
     publish(&snap);
+    if (app.diag_req_pending) {
+        Frame reply;
+        build_motor_diag(&reply, app.diag_req_seq, &snap, &in, now);
+        push_reply(app.diag_req_source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &reply);
+        app.diag_req_pending = false;
+    }
 }
 
 #ifdef CHEN_HOST_TEST
