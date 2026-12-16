@@ -1,0 +1,45 @@
+V1.5.4.4 incident recovery evidence (2026-12-16, Asia/Shanghai)
+================================================================
+Target: STM32H723VGT6 / DM-MC-Board02
+ST-Link: STM32 STLink, UID 37FF71064E57343673D71143, firmware V2J27M6
+Serial: COM10 (USB serial, VID:PID=2E88:4603), UART1 (PA9/PA10)
+Known-good firmware: V1.5.3; HEX SHA-256:
+A9B82E41437A0A0D1154C58D5E890756E305C2C558C3FFA5FC9AB9D6AD6E3A08
+
+1) Before BOOT0 short (user firmware stuck, high-voltage supply):
+- ST-Link target voltage read via pyocd STLink API: 3.2366083445491247 V
+- pyocd commander -t stm32h723xx -f 100k -M halt:
+  IDC.DEV_ID 0x000 did not match expected 0x483
+- IDCODE 0x000 also at 200k/500k/1M/4M.
+- UART1 115200 8N1: VERSION/STATUS read-only requests -> 0 bytes.
+- UART1 115200/9600/57600/230400, 8E1/8N1: ST UART bootloader sync 0x7F -> 0 bytes (target not in bootloader).
+
+2) After user shorted BOOT0/P14 and powered:
+- UART1 115200 8E1, 0x7F -> 791f
+  (0x79 = ACK; following 1f = NACK for repeated sync/invalid command)
+- pyocd commander -t stm32h723xx -f 100k -M halt:
+  Core 0 (None): Halted
+  (AP discovery warnings on H7 bootloader state were non-fatal)
+
+3) Recovery flash (user authorized AI to operate; physical BOOT0/power by user):
+- Command:
+  pyocd flash -t stm32h723xx -u 37FF71064E57343673D71143 -f 100k -e chip
+    C:\Users\33515\Desktop\rm_v_1_0_archives\V1.5.4.3_RESTORE_KIT_20261215\success\chen_bot_v1.5.3.hex
+- Output:
+  Erasing...
+  Programming...
+  Erased chip, programmed 74752 bytes (73 pages), identical 0 bytes (0 pages) at 2.53 kB/s
+- Second pass (no chip erase):
+  Erased 0 bytes (0 sectors), programmed 0 bytes (0 pages), identical 74752 bytes (73 pages) at 7.31 kB/s
+
+4) User removed BOOT0 short, power-cycled, confirmed V1.5.3 field recovery:
+- All functions restored, especially relay control and servo control.
+- Reported by owner at 2026-12-16 15:08 (Asia/Shanghai).
+
+5) Version disposition:
+- V1.5.4.4 permanently withdrawn; archives moved to
+  C:\Users\33515\Desktop\rm_v_1_0_archives\_WITHDRAWN_V1.5.4.4_20261216\
+- V1.5.4.4 build artifacts moved to
+  C:\Users\33515\Desktop\电机开发版本\build\WITHDRAWN_V1.5.4.4_20261216\
+- Incident report:
+  C:\Users\33515\Desktop\电机开发版本\docs\V1.5.4.4_INCIDENT_REPORT.md

@@ -1,7 +1,7 @@
 # 现行工程状态 · V1.5.4.5 最小电机更新（基于 V1.5.3 成功基线）
 
 更新：2026-12-16 23:00（Asia/Shanghai）　｜　**唯一现行状态文档**；与其他文档冲突时以本文为准。  
-工作树/分支：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean` / `motor/v1.5.4.5`（从成功基线 `0949ca7` 新起；未新建 worktree/平行工程）  
+工作树/分支：`C:\Users\33515\Desktop\电机开发版本` / `motor/v1.5.4.5`（从成功基线 `0949ca7` 新起；未新建 worktree/平行工程）  
 基线：**`0949ca7` / tag `servo-release-20261215`**（V1.5.3 成功冻结源码；HEX SHA-256 `A9B82E41...6E3A08`）  
 上一事故版本：**V1.5.4.4 永久废除、永不复用**；事故/恢复记录见 [`V1.5.4.4_INCIDENT_REPORT.md`](V1.5.4.4_INCIDENT_REPORT.md)、[`V1.5.3_RECOVERY_CARD.md`](V1.5.3_RECOVERY_CARD.md)。
 
