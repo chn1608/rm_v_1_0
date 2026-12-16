@@ -74,7 +74,7 @@ typedef enum {
 /* A missing, stale or unavailable reading is valid=false.
  * Integer units follow the field suffix. Command/PWM fields use permille,
  * directions use -1/0/+1, and firmware version uses the packed four-part
- * CHEN_FW_VERSION_CODE (V1.5.4.3).
+ * CHEN_FW_VERSION_CODE (V1.5.4.4).
  * Booleans are 0/1; system state and authority follow Control/safety.h.
  */
 typedef struct {

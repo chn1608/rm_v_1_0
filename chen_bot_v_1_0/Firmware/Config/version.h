@@ -1,7 +1,7 @@
 #ifndef CHEN_VERSION_H
 #define CHEN_VERSION_H
 
-/* Single source of truth for the firmware version (V1.5.4.3).
+/* Single source of truth for the firmware version (V1.5.4.4).
  *
  * Scheme: MAJOR . MINOR . PATCH
  *   MAJOR  architecture-level change (link layer, task model)
@@ -25,20 +25,20 @@
 #define CHEN_FW_VERSION_PATCH 4
 #endif
 #ifndef CHEN_FW_VERSION_STR
-#define CHEN_FW_VERSION_STR "1.5.4.3"
+#define CHEN_FW_VERSION_STR "1.5.4.4"
 #endif
 
 /* The three-byte VERSION reply stays 1/5/4 for all existing hosts. The full
- * 1.5.4.3 identity is carried by the build manifest/HEX name and LCD. */
+ * 1.5.4.4 identity is carried by the build manifest/HEX name and LCD. */
 #ifndef CHEN_FW_VERSION_ITERATION
-#define CHEN_FW_VERSION_ITERATION 3
+#define CHEN_FW_VERSION_ITERATION 4
 #endif
 #ifndef CHEN_FW_FULL_VERSION_STR
-#define CHEN_FW_FULL_VERSION_STR "1.5.4.3"
+#define CHEN_FW_FULL_VERSION_STR "1.5.4.4"
 #endif
 
 /* Packed form used by the HMI: major*1000000 + minor*10000 + patch*100 +
- * iteration. 1.5.4.3 -> 1050403, so the LCD can show V1.5.4.3 without
+ * iteration. 1.5.4.4 -> 1050404, so the LCD can show V1.5.4.4 without
  * changing the three-byte VERSION reply or the wire protocol. */
 #define CHEN_FW_VERSION_CODE \
     (CHEN_FW_VERSION_MAJOR * 1000000 + CHEN_FW_VERSION_MINOR * 10000 + \

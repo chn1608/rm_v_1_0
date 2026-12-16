@@ -93,6 +93,7 @@ static void test_params(void)
 
     /* Runtime values may change while moving, safety values may not. */
     assert(params_set(&p, PARAM_TELEMETRY_MS, 100, false));
+    assert(!params_set(&p, PARAM_TELEMETRY_MS, 251, false));
     assert(!params_set(&p, PARAM_MOTOR_LIMIT, 500, false));
     assert(params_set(&p, PARAM_MOTOR_LIMIT, 500, true));
     assert(!params_set(&p, PARAM_MOTOR_LIMIT, 5000, true));
@@ -236,6 +237,10 @@ static void test_safety_arm(void)
     assert(!safety_motion(&s, in, OWNER_BLE, session, 2u, 2000, 0, 160u));
     /* A wrong session cannot steer the robot. */
     assert(!safety_motion(&s, in, OWNER_BLE, session + 1u, 3u, 100, 100, 170u));
+    /* R01: PE3 is not a second stop button; it cannot tear down an active
+     * session or let a new owner inherit the old target. */
+    assert(!safety_reenable(&s, true, true, 175u));
+    assert(safety_active(&s) && s.owner == OWNER_BLE && s.left == 300);
 
     /* Command expiry is a soft fault: motion stops, power is kept, and the next
      * arm does not need the physical button again. */
@@ -287,6 +292,15 @@ static void test_safety_idle_arm(void)
     safety_step(&z, zin, 120u + CHEN_MOTION_TIMEOUT_MS + 1u);
     assert(safety_active(&z));
     assert((z.faults & FAULT_TIMEOUT) == 0u);
+
+    /* R21: every real-output profile requires a valid bus sample to arm;
+     * this host build (BENCH) still satisfies the same safety baseline. */
+    Safety v;
+    safety_begin(&v);
+    safety_self_test(&v, true);
+    SafetyInputs no_bus = healthy();
+    no_bus.voltage_valid = false;
+    assert(!safety_arm(&v, no_bus, OWNER_PC, false, 100u));
 }
 
 static void test_safety_link(void)
@@ -408,6 +422,35 @@ static void test_chassis(void)
     assert(chassis_wheel(&c, 0) == 0);          /* holding at zero */
     for (unsigned i = 0; i < 10u; ++i) chassis_update(&c, -600, 0, true);
     assert(chassis_wheel(&c, 0) < 0);
+
+    /* Timestamped path used by the control task: reverse only after a real
+     * 100 ms at zero (99 ms must still be blocked). */
+    chassis_init(&c, 1000, 200, 20u);
+    uint32_t t = 0u;
+    for (unsigned i = 0; i < 10u; ++i) {
+        t += 5u;
+        (void)chassis_set_wheels_at(&c, 600, 0, true, t);
+    }
+    assert(chassis_wheel(&c, 0) == 600);
+    (void)chassis_set_wheels_at(&c, -600, 0, true, t + 5u);
+    t += 5u;
+    while (chassis_wheel(&c, 0) > 0) {
+        t += 5u;
+        (void)chassis_set_wheels_at(&c, -600, 0, true, t);
+    }
+    assert(chassis_wheel(&c, 0) == 0);
+    const uint32_t zero_at = t;
+    for (unsigned i = 0; i < 19u; ++i) {
+        t += 5u;
+        (void)chassis_set_wheels_at(&c, -600, 0, true, t);
+        assert(chassis_wheel(&c, 0) == 0);          /* 95 ms */
+    }
+    t = zero_at + 99u;
+    (void)chassis_set_wheels_at(&c, -600, 0, true, t);
+    assert(chassis_wheel(&c, 0) == 0);              /* 99 ms still blocked */
+    t = zero_at + 100u;
+    (void)chassis_set_wheels_at(&c, -600, 0, true, t);
+    assert(chassis_wheel(&c, 0) < 0);               /* 100 ms allowed */
 
     /* Without permission the wheels are forced to zero. */
     assert(chassis_update(&c, 500, 0, false));
@@ -623,6 +666,12 @@ static void test_motor_contract(void)
     s.motion_permitted = false;
     assert(safety_active(&s));
     assert(!safety_motion(&s, in, OWNER_BLE, s.session, 1u, 300, 300, 30u));
+    /* A zero target/heartbeat is accepted while the local latch remains set,
+     * so clients can stop cleanly without a NAK/retry loop. */
+    assert(safety_motion(&s, in, OWNER_BLE, s.session, 2u, 0, 0, 31u));
+    assert(s.left == 0 && s.right == 0);
+    assert((s.faults & FAULT_STALL) != 0u);
+    assert(!safety_motion(&s, in, OWNER_BLE, s.session, 3u, 1, 1, 32u));
     assert(safety_servo(&s, in, OWNER_BLE, s.session, 1600u, 40u));
     assert(s.servo_us == 1600u);
     safety_stop(&s);
@@ -773,8 +822,8 @@ static void test_debug(void)
     assert(reply.type == MSG_VERSION_REPLY && reply.length == 12u);
     assert(reply.payload[0] == 1u && reply.payload[1] == 5u &&
            reply.payload[2] == 4u);
-    assert(CHEN_FW_VERSION_CODE == 1050403);
-    assert(strcmp(CHEN_FW_FULL_VERSION_STR, "1.5.4.3") == 0);
+    assert(CHEN_FW_VERSION_CODE == 1050404);
+    assert(strcmp(CHEN_FW_FULL_VERSION_STR, "1.5.4.4") == 0);
     assert(reply.payload[4] == PROTOCOL_VERSION);
     assert(reply.payload[3] == (uint8_t)CHEN_PROFILE);
     const uint32_t features = (uint32_t)reply.payload[9] |
@@ -789,6 +838,7 @@ static void test_debug(void)
     assert((features & CHEN_FEATURE_BIT_IMU) != 0u);
     assert((features & CHEN_FEATURE_BIT_CURRENT) == 0u);      /* not fitted */
     assert((features & CHEN_FEATURE_BIT_SERVO_FB) == 0u);     /* not fitted */
+    assert((features & CHEN_FEATURE_BIT_MOTOR_DIAG) != 0u);
 
     /* Parameter read works for the PC; runtime writes need no maintenance,
      * safety writes do. */
@@ -828,15 +878,21 @@ static void test_debug(void)
     assert(reply.type == MSG_ACK);
     assert(safety.state == REMOTE_ACTIVE);
 
-    /* Motion is accepted from the owner and the reply echoes the applied value. */
+    /* V1.5.4.4: BLE non-zero motor control is isolated for the first wired
+     * bench round; a zero heartbeat is still accepted and can stop cleanly. */
     request.type = MSG_MOTION;
     request.length = 4u;
     request.sequence = 10u;
     protocol_put_u16(request.payload, 100u);
     protocol_put_u16(request.payload + 2, 100u);
     debug_apply(&svc, OWNER_BLE, &request, &in, 1010u, &reply);
+    assert(reply.type == MSG_NAK && reply.payload[0] == ACK_DENIED);
+    request.sequence = 10u;
+    protocol_put_u16(request.payload, 0u);
+    protocol_put_u16(request.payload + 2, 0u);
+    debug_apply(&svc, OWNER_BLE, &request, &in, 1011u, &reply);
     assert(reply.type == MSG_MOTION_REPLY && reply.length == 4u);
-    assert(protocol_u16(reply.payload) == 100u);
+    assert(safety.left == 0 && safety.right == 0);
 
     /* Stop is accepted from the owner and drops authority and power. */
     request.type = MSG_STOP;
@@ -908,7 +964,7 @@ int main(void)
     test_keys();
     test_snapshot();
     test_debug();
-    puts("chen_bot_v_1_0 V1.5.4.3: protocol, params, store, safety, chassis, stall, servo,"
+    puts("chen_bot_v_1_0 V1.5.4.4: protocol, params, store, safety, chassis, stall, servo,"
          " pid, speed loop, motor contract, keys, snapshot, debug passed");
     return 0;
 }

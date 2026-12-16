@@ -1,4 +1,4 @@
-/* Host motor-contract harness for V1.5.4.3. Unlike the V1.5.4.2 fake BSP it
+/* Host motor-contract harness for V1.5.4.4. Unlike the V1.5.4.2 fake BSP it
  * tests only the successful V1.5.3 app path, local motor latches and output
  * ordering. It is not a measurement of the real relay/PWM/encoder hardware. */
 #include <assert.h>
@@ -111,6 +111,16 @@ static Snapshot snapshot(void)
     return s;
 }
 
+static Frame read_diag(void)
+{
+    Frame f;
+    memset(&f, 0, sizeof(f));
+    app_test_motor_diag(&f);
+    assert(f.type == MSG_MOTOR_DIAG_REPLY && f.length == MOTOR_DIAG_BYTES);
+    assert(f.payload[0] == MOTOR_DIAG_VERSION);
+    return f;
+}
+
 static void deliver(Owner owner, uint8_t type, uint16_t sequence,
                     const void *payload, uint8_t length)
 {
@@ -157,9 +167,10 @@ static void wait_power(void)
     assert(fake.power_stage == 2u);
 }
 
-static void init_rig(void)
+static void init_rig_with_estop(bool estop_healthy)
 {
     fake_motor_init();
+    fake.estop_healthy = estop_healthy;
     motor_fail = false;
     power_stamp = 0u;
     memset(&devices, 0, sizeof(devices));
@@ -174,6 +185,8 @@ static void init_rig(void)
     assert(app_init(&devices, true, false));
     advance(10u);                     /* publish one valid battery sample */
 }
+
+static void init_rig(void) { init_rig_with_estop(true); }
 
 static void arm_pc(void)
 {
@@ -209,11 +222,17 @@ static void test_normal_and_stop_order(void)
     assert(fake.power_stage == 1u);   /* K1 opens first; K2 follows after 100 ms */
     advance(120u);
     assert(fake.power_stage == 0u);
-    /* STBY must go low before the zero command is written. */
-    assert(fake.event_count >= 2u && fake.events[0] == 1u && fake.events[1] == 2u);
+    /* STBY must go low before any zero command is written. The early STOP
+     * path may write STBY low before the regular end-of-tick sequence, so the
+     * first zero event must still be preceded only by STBY-low events. */
+    unsigned first_zero = 0u;
+    while (first_zero < fake.event_count && fake.events[first_zero] == 1u) {
+        ++first_zero;
+    }
+    assert(first_zero < fake.event_count && fake.events[first_zero] == 2u);
 }
 
-static void test_supply_and_estop_latch_motor_only(void)
+static void test_supply_invalid_no_latch(void)
 {
     init_rig();
     arm_pc();
@@ -222,55 +241,105 @@ static void test_supply_and_estop_latch_motor_only(void)
     advance(60u);
     assert(fake.motor_enabled);
 
-    /* A missing bus sample stops and latches only the motors; the steering
-     * session and servo device remain alive. */
+    /* A missing bus sample stops output this tick but is not a motor stall.
+     * The safety session and servo path remain alive. */
     fake.adc_valid = false;
-    advance(15u);
+    advance(10u);
     Snapshot s = snapshot();
     assert(s.state == REMOTE_ACTIVE);
-    assert((s.faults & FAULT_STALL) != 0u);
+    assert((s.faults & (FAULT_STALL | FAULT_ENCODER)) == 0u);
     assert(!s.motion_permitted);
     assert(!fake.motor_enabled);
     assert(s.left_out == 0 && s.right_out == 0);
+    assert(app_safety()->left == 0 && app_safety()->right == 0);
     const uint16_t servo_before = fake.servo_us;
 
+    /* Returning voltage must not resurrect the old target; a fresh non-zero
+     * MOTION is required and is accepted. */
     fake.adc_valid = true;
     advance(30u);
-    s = snapshot();
-    assert(s.state == REMOTE_ACTIVE);         /* local latch, not global disarm */
-    assert(!fake.motor_enabled);              /* no automatic old-command resume */
-    assert(s.left_out == 0 && s.right_out == 0);
-    assert(fake.servo_us > 0u && servo_before > 0u); /* servo path not zeroed */
-
-    /* Send a fresh SERVO while the motor latch is active; it must be accepted. */
-    send_servo(OWNER_PC, 4u, 1600u);
-    advance(60u);
-    assert(snapshot().state == REMOTE_ACTIVE);
-    assert(fake.servo_us > 0u);
-    /* A motion command is rejected by safety while the local latch is set. */
-    send_motion(OWNER_PC, 5u, 300, 300);
-    assert(!snapshot().motion_permitted);
-    assert(!fake.motor_enabled);
-    send_and_tick(OWNER_PC, MSG_STOP, 6u, NULL, 0u);
-    assert(snapshot().state == STANDBY);
-    assert((snapshot().faults & FAULT_STALL) == 0u);
-
-    /* The same e-stop condition is latched for the motors, not the servo. */
-    fake.adc_valid = true;
-    arm_pc();
-    send_motion(OWNER_PC, 7u, 400, 400);
-    advance(40u);
-    fake.estop_healthy = false;
-    advance(10u);
     s = snapshot();
     assert(s.state == REMOTE_ACTIVE);
-    assert((s.faults & FAULT_STALL) != 0u);
+    assert((s.faults & (FAULT_STALL | FAULT_ENCODER)) == 0u);
+    assert(s.left_out == 0 && s.right_out == 0);
+    assert(fake.servo_us > 0u && servo_before > 0u);
+    send_motion(OWNER_PC, 4u, 300, 300);
+    advance(60u);
+    s = snapshot();
+    assert(s.state == REMOTE_ACTIVE);
+    assert(fake.motor_enabled);
+    assert(s.left_out > 0);
+    send_and_tick(OWNER_PC, MSG_STOP, 5u, NULL, 0u);
+    assert(snapshot().state == STANDBY);
+}
+
+static void test_estop_policy(void)
+{
+    /* NC2 configured and healthy: PE2 opens -> global ESTOP, no auto power. */
+    init_rig();
+    arm_pc();
+    send_motion(OWNER_PC, 2u, 500, 500);
+    advance(60u);
+    assert(fake.motor_enabled);
+    fake.estop_healthy = false;
+    advance(10u);
+    Snapshot s = snapshot();
+    assert(s.state == ESTOP);
+    assert((s.faults & FAULT_ESTOP) != 0u);
+    assert(!safety_active(app_safety()));
     assert(!fake.motor_enabled);
     fake.estop_healthy = true;
-    advance(30u);
-    assert(snapshot().state == REMOTE_ACTIVE);
+    advance(20u);
+    assert(snapshot().state == ESTOP);
+    assert(!safety_active(app_safety()));
     assert(!fake.motor_enabled);
-    assert(!snapshot().motion_permitted);
+    advance(120u);
+    assert(fake.power_stage == 0u);
+
+    /* NC2 open at boot (unwired/pressed) is not silently treated as a healthy
+     * interlock. The first release requires a new ARM; after configuration it
+     * becomes a real global e-stop. */
+    init_rig_with_estop(false);
+    arm_pc();
+    send_motion(OWNER_PC, 3u, 300, 300);
+    advance(60u);
+    assert(fake.motor_enabled);
+    fake.estop_healthy = true;
+    advance(5u);
+    assert(snapshot().state == STANDBY);
+    assert(!safety_active(app_safety()));
+    assert(!fake.motor_enabled);
+    arm_pc();
+    send_motion(OWNER_PC, 4u, 300, 300);
+    advance(60u);
+    assert(fake.motor_enabled);
+    fake.estop_healthy = false;
+    advance(5u);
+    assert(snapshot().state == ESTOP);
+    assert(!safety_active(app_safety()));
+    assert(!fake.motor_enabled);
+}
+
+static void test_pe3_active_rejected_and_stop_out_of_band(void)
+{
+    init_rig();
+    arm_pc();
+    send_motion(OWNER_PC, 2u, 500, 500);
+    advance(60u);
+    assert(fake.motor_enabled);
+    /* PE3 is a hard-fault clear; it must not tear down an active session. */
+    fake.reenable_pressed = true;
+    advance(50u);
+    fake.reenable_pressed = false;
+    assert(snapshot().state == REMOTE_ACTIVE);
+    assert(fake.motor_enabled);
+    /* Out-of-band local STOP (same latch as PC/BLE STOP) has priority. */
+    app_request_stop();
+    advance(5u);
+    Snapshot s = snapshot();
+    assert(s.state == STANDBY);
+    assert(!fake.motor_enabled);
+    assert(s.left_out == 0 && s.right_out == 0);
 }
 
 static void test_driver_failure_and_stale_requests(void)
@@ -324,19 +393,20 @@ static void test_driver_failure_and_stale_requests(void)
     assert(!safety_active(app_safety()));
 }
 
-static void test_encoder_watch_per_wheel(void)
+static void test_open_loop_without_encoder(void)
 {
     init_rig();
     arm_pc();
 
-    /* Only the left wheel is driven; the uncommanded right wheel reports zero.
-     * The old shared signed-max logic could watch/flag the wrong wheel. */
-    fake.rpm[0] = 800;
+    /* F16: first bench has no encoder wires. Open-loop must not be blocked by
+     * the unconnected counter reporting zero; feedback supervision belongs to
+     * closed-loop. The high-duty budget still applies at >=700‰. */
+    fake.rpm[0] = 0;
     fake.rpm[1] = 0;
     fake.rpm_valid[0] = true;
     fake.rpm_valid[1] = true;
     for (unsigned i = 0u; i < 12u; ++i) {
-        send_motion(OWNER_PC, (uint16_t)(20u + i), 500, 0);
+        send_motion(OWNER_PC, (uint16_t)(20u + i), 600, 0);
         advance(100u);
     }
     Snapshot s = snapshot();
@@ -344,27 +414,68 @@ static void test_encoder_watch_per_wheel(void)
     assert((s.faults & FAULT_ENCODER) == 0u);
     assert(fake.motor_enabled);
     assert(fake.motor_left > 0 && fake.motor_right == 0);
+}
 
-    /* The driven wheel now has a valid zero/frozen speed for >1 s. */
-    fake.rpm[0] = 0;
-    fake.rpm_valid[0] = true;
-    for (unsigned i = 0u; i < 12u; ++i) {
-        send_motion(OWNER_PC, (uint16_t)(40u + i), 500, 0);
-        advance(100u);
+static void test_diagnostic_and_isolation(void)
+{
+    /* First-cause query: a fresh non-zero request while the bus sample is
+     * invalid must report voltage-invalid, not a fabricated stall. */
+    init_rig();
+    arm_pc();
+    fake.adc_valid = false;
+    advance(5u);
+    send_motion(OWNER_PC, 2u, 300, 300);
+    Frame d = read_diag();
+    assert(d.payload[8] == MOTOR_CAUSE_VOLTAGE_INVALID);
+    assert((d.payload[50] & 0x08u) != 0u);       /* first cause valid */
+    assert((d.payload[44] & 0x02u) == 0u);       /* motor not enabled */
+    assert((d.payload[38]) == 0u);               /* current voltage invalid */
+    assert(app_safety()->left == 0 && app_safety()->right == 0);
+    send_and_tick(OWNER_PC, MSG_STOP, 3u, NULL, 0u);
+    d = read_diag();                             /* first cause survives STOP */
+    assert(d.payload[8] == MOTOR_CAUSE_VOLTAGE_INVALID);
+    assert(snapshot().state == STANDBY);
+
+    /* BLE non-zero motion is isolated; the same BLE session can still STOP. */
+    init_rig();
+    deliver(OWNER_BLE, MSG_ARM, 1u, NULL, 0u);
+    advance(5u);
+    assert(snapshot().state == REMOTE_ACTIVE);
+    wait_power();
+    {
+        uint8_t p[4];
+        protocol_put_u16(p, 500u);
+        protocol_put_u16(p + 2, 500u);
+        deliver(OWNER_BLE, MSG_MOTION, 2u, p, 4u);
+        advance(60u);
     }
-    s = snapshot();
-    assert(s.state == REMOTE_ACTIVE);
-    assert((s.faults & FAULT_ENCODER) != 0u);
-    assert(!fake.motor_enabled);
-    assert(s.left_out == 0 && s.right_out == 0);
+    assert(app_safety()->left == 0 && app_safety()->right == 0);
+    assert(snapshot().left_out == 0 && snapshot().right_out == 0);
+    send_and_tick(OWNER_BLE, MSG_STOP, 3u, NULL, 0u);
+    assert(snapshot().state == STANDBY);
+
+    /* A rejected SAVE while active must not cut/re-request power or stop the
+     * motor. Source PC/has no local maintenance authority, so it is NAK. */
+    init_rig();
+    arm_pc();
+    send_motion(OWNER_PC, 2u, 300, 300);
+    advance(60u);
+    assert(fake.motor_enabled);
+    send_and_tick(OWNER_PC, MSG_PARAM_SAVE, 3u, NULL, 0u);
+    assert(snapshot().state == REMOTE_ACTIVE);
+    assert(fake.motor_enabled);
+    assert(fake.power_stage == 2u);
 }
 
 int main(void)
 {
     test_normal_and_stop_order();
-    test_supply_and_estop_latch_motor_only();
+    test_supply_invalid_no_latch();
+    test_estop_policy();
+    test_pe3_active_rejected_and_stop_out_of_band();
     test_driver_failure_and_stale_requests();
-    test_encoder_watch_per_wheel();
-    puts("fake-BSP motor contract: V1.5.4.3 local latch/output ordering/stale session ok");
+    test_open_loop_without_encoder();
+    test_diagnostic_and_isolation();
+    puts("fake-BSP motor contract: V1.5.4.4 open-loop/estop/output ordering/stale session ok");
     return 0;
 }

@@ -168,6 +168,9 @@
  * 16.8 V today would cut power on a full battery, so the default is 17.5 V and
  * docs/HARDWARE_TODO.md records that it must be tightened after calibration. */
 #define BOARD_VBAT_OVERVOLT_MV 17500
+/* A control-tick bus sample older than this is not a fresh input. The ADC is
+ * sampled every 5 ms control tick; the margin only covers scheduling jitter. */
+#define CHEN_BUS_SAMPLE_MAX_AGE_MS 50u
 
 /* ---- Local (LCD) jog --------------------------------------------------- */
 /* One key press produces one short command; the 200 ms motion window stops it

@@ -1,5 +1,6 @@
 #include "chassis.h"
 #include "board_config.h"
+#include "profile.h"
 #include <stddef.h>
 
 static int sign_of(int32_t value)
@@ -39,6 +40,7 @@ void chassis_init(Chassis *c, int16_t limit, uint16_t ramp_step, uint16_t revers
     c->limit = limit;
     c->ramp_step = ramp_step;
     c->reversal_ticks = reversal_ticks;
+    c->reversal_ms = (uint16_t)((uint32_t)reversal_ticks * CHEN_CONTROL_PERIOD_MS);
     c->guard = (StallGuard){0};
     chassis_configure_stall(c, 0u, 0u, 0u, 0u);
     c->last_ms = 0u;
@@ -80,6 +82,44 @@ static void wheel_update(WheelRamp *w, int16_t target, uint16_t step, uint16_t r
     }
 }
 
+/* Real-time variant used by the timestamped API. The old tick-count entry
+ * points stay for pure legacy tests, but the control task now measures the
+ * zero-output interval with HAL_GetTick so jitter cannot shorten a reversal. */
+static void wheel_update_timed(WheelRamp *w, int16_t target, uint16_t step,
+                               uint16_t reversal_ms, uint32_t now_ms)
+{
+    const int direction = sign_of(target);
+    const bool reversing = direction != 0 && w->last_direction != 0 &&
+                           direction != w->last_direction;
+    if (reversing) {
+        if (w->value != 0) {
+            target = 0;
+        } else {
+            if (!w->zero_since_valid) {
+                w->zero_since_ms = now_ms;
+                w->zero_since_valid = true;
+            }
+            if ((uint32_t)(now_ms - w->zero_since_ms) < (uint32_t)reversal_ms) {
+                target = 0;
+            }
+        }
+    }
+
+    const bool was_zero = w->value == 0;
+    w->value = approach(w->value, target, step);
+    if (w->value != 0) {
+        w->last_direction = (int8_t)sign_of(w->value);
+        w->zero_ticks = 0u;
+        w->zero_since_valid = false;
+    } else {
+        if (!w->zero_since_valid) {
+            w->zero_since_ms = now_ms;
+            w->zero_since_valid = true;
+        }
+        if (was_zero && w->zero_ticks < UINT16_MAX) ++w->zero_ticks;
+    }
+}
+
 bool chassis_guard_step(Chassis *c, int16_t left, int16_t right, uint32_t now_ms)
 {
     if (c == NULL) return false;
@@ -111,12 +151,8 @@ bool chassis_guard_step(Chassis *c, int16_t left, int16_t right, uint32_t now_ms
     return !g->tripped;
 }
 
-bool chassis_update(Chassis *c, int16_t throttle, int16_t steer, bool permit)
-{
-    return chassis_update_at(c, throttle, steer, permit, 0u);
-}
-
-bool chassis_update_at(Chassis *c, int16_t throttle, int16_t steer, bool permit, uint32_t now_ms)
+static bool chassis_apply_update(Chassis *c, int16_t throttle, int16_t steer,
+                                  bool permit, uint32_t now_ms, bool timed)
 {
     if (c == NULL) return false;
     const bool valid = ramp_valid(c->limit, c->ramp_step, c->reversal_ticks);
@@ -146,8 +182,15 @@ bool chassis_update_at(Chassis *c, int16_t throttle, int16_t steer, bool permit,
         right = right * (int32_t)c->limit / peak;
     }
 
-    wheel_update(&c->wheel[0], (int16_t)left, c->ramp_step, c->reversal_ticks);
-    wheel_update(&c->wheel[1], (int16_t)right, c->ramp_step, c->reversal_ticks);
+    if (timed) {
+        wheel_update_timed(&c->wheel[0], (int16_t)left, c->ramp_step,
+                           c->reversal_ms, now_ms);
+        wheel_update_timed(&c->wheel[1], (int16_t)right, c->ramp_step,
+                           c->reversal_ms, now_ms);
+    } else {
+        wheel_update(&c->wheel[0], (int16_t)left, c->ramp_step, c->reversal_ticks);
+        wheel_update(&c->wheel[1], (int16_t)right, c->ramp_step, c->reversal_ticks);
+    }
     if (!chassis_guard_step(c, c->wheel[0].value, c->wheel[1].value, now_ms)) {
         wheel_stop(&c->wheel[0]);
         wheel_stop(&c->wheel[1]);
@@ -180,12 +223,18 @@ void chassis_stall_release(Chassis *c, uint32_t now_ms)
     c->last_ms = now_ms;
 }
 
-bool chassis_set_wheels(Chassis *c, int16_t left, int16_t right, bool permit)
+bool chassis_update(Chassis *c, int16_t throttle, int16_t steer, bool permit)
 {
-    return chassis_set_wheels_at(c, left, right, permit, 0u);
+    return chassis_apply_update(c, throttle, steer, permit, 0u, false);
 }
 
-bool chassis_set_wheels_at(Chassis *c, int16_t left, int16_t right, bool permit, uint32_t now_ms)
+bool chassis_update_at(Chassis *c, int16_t throttle, int16_t steer, bool permit, uint32_t now_ms)
+{
+    return chassis_apply_update(c, throttle, steer, permit, now_ms, true);
+}
+
+static bool chassis_apply_wheels(Chassis *c, int16_t left, int16_t right,
+                                  bool permit, uint32_t now_ms, bool timed)
 {
     if (c == NULL) return false;
     const bool valid = ramp_valid(c->limit, c->ramp_step, c->reversal_ticks);
@@ -202,13 +251,30 @@ bool chassis_set_wheels_at(Chassis *c, int16_t left, int16_t right, bool permit,
     if (l < -limit) l = -limit;
     if (r > limit) r = limit;
     if (r < -limit) r = -limit;
-    wheel_update(&c->wheel[0], (int16_t)l, c->ramp_step, c->reversal_ticks);
-    wheel_update(&c->wheel[1], (int16_t)r, c->ramp_step, c->reversal_ticks);
+    if (timed) {
+        wheel_update_timed(&c->wheel[0], (int16_t)l, c->ramp_step,
+                           c->reversal_ms, now_ms);
+        wheel_update_timed(&c->wheel[1], (int16_t)r, c->ramp_step,
+                           c->reversal_ms, now_ms);
+    } else {
+        wheel_update(&c->wheel[0], (int16_t)l, c->ramp_step, c->reversal_ticks);
+        wheel_update(&c->wheel[1], (int16_t)r, c->ramp_step, c->reversal_ticks);
+    }
     if (!chassis_guard_step(c, c->wheel[0].value, c->wheel[1].value, now_ms)) {
         wheel_stop(&c->wheel[0]);
         wheel_stop(&c->wheel[1]);
     }
     return true;
+}
+
+bool chassis_set_wheels(Chassis *c, int16_t left, int16_t right, bool permit)
+{
+    return chassis_apply_wheels(c, left, right, permit, 0u, false);
+}
+
+bool chassis_set_wheels_at(Chassis *c, int16_t left, int16_t right, bool permit, uint32_t now_ms)
+{
+    return chassis_apply_wheels(c, left, right, permit, now_ms, true);
 }
 
 bool chassis_motor_permit(bool armed, bool power_ready, bool voltage_valid,

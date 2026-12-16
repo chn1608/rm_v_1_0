@@ -86,6 +86,12 @@
 #ifndef CHEN_FEATURE_IWDG
 #define CHEN_FEATURE_IWDG 1
 #endif
+/* Minimal read-only first-cause/motor diagnostic query (PROTOCOL 0x0F/0x8F).
+ * Additive; old clients do not send it and the existing 48-byte STATUS stays
+ * unchanged. */
+#ifndef CHEN_FEATURE_MOTOR_DIAG
+#define CHEN_FEATURE_MOTOR_DIAG 1
+#endif
 
 /* Feature bitmap reported in the VERSION reply so a host can see what the
  * running image actually contains instead of trusting a document. */
@@ -102,6 +108,7 @@
 #define CHEN_FEATURE_BIT_LCD 0x000400u
 #define CHEN_FEATURE_BIT_KEY 0x000800u
 #define CHEN_FEATURE_BIT_IMU 0x001000u
+#define CHEN_FEATURE_BIT_MOTOR_DIAG 0x002000u
 
 #define CHEN_FEATURE_BITS \
     ((CHEN_FEATURE_ACTUATION ? CHEN_FEATURE_BIT_ACTUATION : 0u) | \
@@ -116,7 +123,8 @@
      (CHEN_FEATURE_PC_UART ? CHEN_FEATURE_BIT_PC_UART : 0u) | \
      (CHEN_FEATURE_LCD ? CHEN_FEATURE_BIT_LCD : 0u) | \
      (CHEN_FEATURE_LCD_KEY ? CHEN_FEATURE_BIT_KEY : 0u) | \
-     (CHEN_FEATURE_IMU ? CHEN_FEATURE_BIT_IMU : 0u))
+     (CHEN_FEATURE_IMU ? CHEN_FEATURE_BIT_IMU : 0u) | \
+     (CHEN_FEATURE_MOTOR_DIAG ? CHEN_FEATURE_BIT_MOTOR_DIAG : 0u))
 
 /* Real actuation is compiled in only when the output stage is present and the
  * build is not the simulated one. SIM must never drive a pin. */

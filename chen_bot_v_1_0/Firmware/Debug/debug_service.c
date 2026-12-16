@@ -197,17 +197,26 @@ static void handle_param_set(DebugService *svc, Owner source, const Frame *req, 
     ack(reply, req->sequence, ACK_OK, svc->params->revision);
 }
 
-static void handle_param_save(DebugService *svc, const Frame *req, Frame *reply)
+static void handle_param_save(DebugService *svc, Owner source, const Frame *req,
+                              Frame *reply)
 {
-    if (!safety_active(svc->safety)) {
-        if (param_store_save(svc->params)) {
-            ack(reply, req->sequence, ACK_OK, svc->params->revision);
-        } else {
-            debug_nak(reply, req->sequence, ACK_STATE);
-        }
+    /* First-round safety: validate without touching power, and keep the local
+     * maintenance gate. A rejected save must never cut/re-request the relays.
+     * If no maintenance session exists, saving is intentionally unavailable. */
+    if (req->length != 0u) { debug_nak(reply, req->sequence, ACK_LENGTH); return; }
+    if (source != OWNER_LOCAL || !svc->maintenance) {
+        debug_nak(reply, req->sequence, ACK_DENIED);
         return;
     }
-    debug_nak(reply, req->sequence, ACK_STATE);
+    if (safety_active(svc->safety)) {
+        debug_nak(reply, req->sequence, ACK_STATE);
+        return;
+    }
+    if (!param_store_save(svc->params)) {
+        debug_nak(reply, req->sequence, ACK_STATE);
+        return;
+    }
+    ack(reply, req->sequence, ACK_OK, svc->params->revision);
 }
 
 static void handle_motion(DebugService *svc, Owner source, const Frame *req,
@@ -219,6 +228,13 @@ static void handle_motion(DebugService *svc, Owner source, const Frame *req,
 
     const int16_t left = (int16_t)protocol_u16(req->payload);
     const int16_t right = (int16_t)protocol_u16(req->payload + 2);
+    /* R05/R10 first-round isolation: BLE may still arm, steer, and STOP, but
+     * non-zero motor control is wired-PC/local-debug only until the Android
+     * stop/queue/generation review is fixed. */
+    if (source == OWNER_BLE && (left != 0 || right != 0)) {
+        debug_nak(reply, req->sequence, ACK_DENIED);
+        return;
+    }
     if (!safety_motion(svc->safety, *in, source, svc->safety->session,
                        req->sequence, left, right, now)) {
         debug_nak(reply, req->sequence, ACK_STATE);
@@ -291,7 +307,7 @@ void debug_apply(DebugService *svc, Owner source, const Frame *req,
 
     switch (req->type) {
     case MSG_PARAM_SET: handle_param_set(svc, source, req, reply); break;
-    case MSG_PARAM_SAVE: handle_param_save(svc, req, reply); break;
+    case MSG_PARAM_SAVE: handle_param_save(svc, source, req, reply); break;
     case MSG_MOTION: handle_motion(svc, source, req, inputs, now, reply); break;
     case MSG_SERVO: handle_servo(svc, source, req, inputs, now, reply); break;
     case MSG_ARM: handle_arm(svc, source, req, inputs, now, reply); break;

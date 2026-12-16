@@ -697,6 +697,7 @@ bool board_analog_init(void)
  * conversion set per control tick. */
 static uint16_t analog_cache[BOARD_ADC_RANKS];
 static bool analog_cache_ok;
+static uint32_t analog_sample_ms;
 
 void board_analog_refresh(void)
 {
@@ -716,6 +717,7 @@ void board_analog_refresh(void)
     }
     (void)HAL_ADC_Stop(&analog_adc);
     analog_cache_ok = ok;
+    if (ok) analog_sample_ms = HAL_GetTick();
 }
 
 bool board_analog_key(uint16_t *raw_counts)
@@ -749,7 +751,7 @@ static bool analog_reading(unsigned rank, Reading *out)
     const int32_t mv =
         (int32_t)(((int32_t)analog_cache[rank] * analog_cal[rank].gain_milli) / 1000) +
         analog_cal[rank].offset_mv;
-    *out = (Reading){mv, HAL_GetTick(),
+    *out = (Reading){mv, analog_sample_ms,
                      analog_cal[rank].calibrated ? DATA_MEASURED : DATA_UNCALIBRATED,
                      true};
     return true;
@@ -813,8 +815,14 @@ void board_iwdg_start(uint32_t timeout_ms)
     IWDG1->PR = 3u;              /* /32 */
     IWDG1->RLR = timeout_ms;
     guard = 100000u;
+    bool updated = true;
     while ((IWDG1->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) {
-        if (--guard == 0u) break;    /* the counter still starts below */
+        if (--guard == 0u) { updated = false; break; }
+    }
+    if (!updated) {
+        /* Do not claim a watchdog is running with an unapplied timeout. */
+        iwdg_running = false;
+        return;
     }
     IWDG1->KR = 0xAAAAu;         /* load the counter */
     IWDG1->KR = 0xCCCCu;         /* start; cannot be stopped from software */

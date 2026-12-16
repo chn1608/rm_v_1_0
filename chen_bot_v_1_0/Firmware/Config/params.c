@@ -12,7 +12,9 @@
  * they bound what the software will accept; the final value still has to come
  * from the two point calibration described in docs/DEBUG_GUIDE.md. */
 static const ParamInfo table[PARAM_COUNT] = {
-    [PARAM_TELEMETRY_MS] = {"telemetry_ms", 20, 1000, (int32_t)CHEN_TELEMETRY_PERIOD_MS, PARAM_RUNTIME, "ms"},
+/* Must stay inside the telemetry health window (300 ms) with scheduling
+ * margin; 1000 ms could starve the 500 ms independent watchdog. */
+[PARAM_TELEMETRY_MS] = {"telemetry_ms", 20, 250, (int32_t)CHEN_TELEMETRY_PERIOD_MS, PARAM_RUNTIME, "ms"},
     [PARAM_MOTOR_LIMIT] = {"motor_limit", 100, BOARD_MOTOR_LIMIT_PERMILLE, BOARD_MOTOR_LIMIT_PERMILLE, PARAM_SAFETY, "permille"},
     [PARAM_MOTOR_RAMP] = {"motor_ramp", 1, 200, BOARD_MOTOR_RAMP_STEP, PARAM_RUNTIME, "permille/tick"},
     [PARAM_REVERSAL_TICKS] = {"reversal_ticks", 0, 200, (int32_t)BOARD_MOTOR_REVERSAL_TICKS, PARAM_SAFETY, "ticks"},

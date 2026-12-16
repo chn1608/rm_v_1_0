@@ -17,6 +17,8 @@ typedef struct {
     int16_t value;
     int8_t last_direction;
     uint16_t zero_ticks;
+    uint32_t zero_since_ms;
+    bool zero_since_valid;
 } WheelRamp;
 
 typedef struct {
@@ -32,6 +34,7 @@ typedef struct {
     int16_t limit;            /* symmetric magnitude limit, 100..1000 */
     uint16_t ramp_step;       /* permille per control tick */
     uint16_t reversal_ticks;  /* ticks held at zero before a direction change */
+    uint16_t reversal_ms;     /* real-time hold at zero before a direction change */
 
     StallGuard guard;
     uint16_t stall_threshold; /* permille at which the timer runs */

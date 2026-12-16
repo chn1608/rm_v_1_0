@@ -110,6 +110,7 @@ static struct {
 
     /* Task heartbeats, milliseconds. */
     volatile uint32_t beat[5];
+    volatile bool beat_seen[5];
     volatile uint8_t health_mask;
     volatile uint16_t stack_min_free;
 
@@ -128,6 +129,20 @@ static struct {
     uint32_t enc_still_ms[2];
     bool speed_loop_on;
     uint32_t motor_faults;   /* local motor-only latch (stall/encoder/driver) */
+    bool estop_configured;   /* RUN: NC2/PE2 has been observed healthy */
+    bool estop_startup_open; /* PE2 was open before it was ever healthy */
+    /* First-cause diagnostic for the most recent non-zero motion event. It is
+     * preserved across STOP and cleared only by a new ARM/session. */
+    bool diag_valid;
+    bool diag_pending;
+    uint8_t diag_cause;
+    uint8_t diag_detail;
+    uint8_t diag_wheel;
+    uint8_t diag_owner;
+    uint16_t diag_seq;
+    int16_t diag_left_req;
+    int16_t diag_right_req;
+    uint32_t diag_ms;
 
     /* Physical re-enable edge detection. */
     bool reen_level;
@@ -162,6 +177,13 @@ void app_snapshot(Snapshot *out)
 Safety *app_safety(void) { return &app.safety; }
 Params *app_params(void) { return &app.params; }
 
+void app_request_stop(void)
+{
+    taskENTER_CRITICAL();
+    app.stop_latch = true;
+    taskEXIT_CRITICAL();
+}
+
 static void publish(const Snapshot *s)
 {
     taskENTER_CRITICAL();
@@ -172,6 +194,7 @@ static void publish(const Snapshot *s)
 static void heartbeat(unsigned index, uint32_t now)
 {
     app.beat[index] = now;
+    app.beat_seen[index] = true;
 }
 
 /* A link is considered healthy when a frame arrived inside the configured
@@ -256,6 +279,54 @@ static void motor_fault_clear(uint32_t now)
     speed_loop_abort(&app.speed[1]);
 }
 
+static void motor_diag_clear(void)
+{
+    app.diag_valid = false;
+    app.diag_pending = false;
+    app.diag_cause = MOTOR_CAUSE_NONE;
+    app.diag_detail = 0u;
+    app.diag_wheel = 0xFFu;
+    app.diag_owner = (uint8_t)OWNER_NONE;
+    app.diag_seq = 0u;
+    app.diag_left_req = 0;
+    app.diag_right_req = 0;
+    app.diag_ms = 0u;
+}
+
+static void motor_diag_begin(int16_t left, int16_t right, uint16_t sequence,
+                             Owner owner, uint32_t now)
+{
+    if (app.diag_valid || app.diag_pending) return;
+    app.diag_pending = true;
+    app.diag_wheel = (uint8_t)((left != 0 && right != 0) ? 2u : (right != 0 ? 1u : 0u));
+    app.diag_owner = (uint8_t)owner;
+    app.diag_seq = sequence;
+    app.diag_left_req = left;
+    app.diag_right_req = right;
+    app.diag_ms = now;
+}
+
+static void motor_diag_set(uint8_t cause, uint8_t detail, uint32_t now)
+{
+    if (app.diag_valid) return;
+    app.diag_valid = true;
+    app.diag_pending = false;
+    app.diag_cause = cause;
+    app.diag_detail = detail;
+    app.diag_ms = now;
+}
+
+static void motor_diag_output_ok(uint32_t now)
+{
+    if (!app.diag_valid) {
+        motor_diag_set(MOTOR_CAUSE_OK, 0u, now);
+    } else if (app.diag_cause == MOTOR_CAUSE_POWER_WAIT) {
+        /* Normal K2->K1 wait is not a failure once a non-zero output appears. */
+        app.diag_cause = MOTOR_CAUSE_OK;
+        app.diag_ms = now;
+    }
+}
+
 static void push_reply(uint8_t target, const Frame *reply)
 {
     uint8_t wire[PROTOCOL_FRAME_MAX];
@@ -319,7 +390,7 @@ static void on_frame(void *context, const Frame *request)
      * other port holds authority. The control task applies the latch in its
      * next 5 ms tick. */
     if (request->type == MSG_STOP || request->type == MSG_DISARM) {
-        app.stop_latch = true;
+        app_request_stop();
         Frame ack;
         memset(&ack, 0, sizeof(ack));
         ack.type = MSG_ACK;
@@ -395,7 +466,7 @@ static bool reenable_press(uint32_t now)
     return false;
 }
 
-static SafetyInputs gather_inputs(uint32_t now)
+static SafetyInputs gather_inputs(uint32_t now, const Reading *battery)
 {
     SafetyInputs in = {0};
     in.interlocks_valid = true;
@@ -412,25 +483,74 @@ static SafetyInputs gather_inputs(uint32_t now)
      * same 500 ms / 10 s supervision as BLE. */
     in.pc_link = app.pc_ready && link_recent(app.last_pc_rx_ms, now, link_window);
 
-    in.voltage_valid = app.snapshot.battery_mv.valid;
+    /* Use the reading acquired in this control tick, not the previous
+     * published snapshot. The ADC path itself remains the successful frozen
+     * implementation; only the safety/consumer sample age is corrected. */
+    in.voltage_valid = battery != NULL && battery->valid &&
+                       (uint32_t)(now - battery->time_ms) <= CHEN_BUS_SAMPLE_MAX_AGE_MS;
     in.power_ok = true;
     if (in.voltage_valid) {
-        const int32_t mv = app.snapshot.battery_mv.value;
+        const int32_t mv = battery->value;
         in.power_ok = mv >= app.params.value[PARAM_VBAT_MIN_MV] &&
                       mv <= BOARD_VBAT_OVERVOLT_MV &&
                       mv <= app.params.value[PARAM_VBAT_MAX_MV];
     }
 
 #if CHEN_FEATURE_ESTOP_INPUT
-    /* RUN reads the LA38 NC2 contact for the LCD/PC diagnostic. V1.5.2 does
-     * not treat it as an interlock: an open contact no longer latches ESTOP or
-     * blocks arming. BENCH/SIM report "not monitored" instead of guessing. */
-    if (CHEN_PROFILE == CHEN_RUN) {
+    /* Every real-output profile reads the LA38 NC2 contact on PE2. SIM reports
+     * "not monitored" instead of guessing. Arming remains gated by the app's
+     * NC2 policy (configured contact => global e-stop; unconfigured => fallback
+     * with hardware NC1) so a bench cannot silently bypass a wired e-stop. */
+    if (CHEN_REAL_OUTPUTS) {
         in.estop_monitored = true;
         in.estop = !board_estop_healthy();
     }
 #endif
     return in;
+}
+
+/* RUN e-stop policy with a defined not-fitted fallback.
+ *
+ * V1.5.4.3 put PE2 only in the motor path, so an open/unwired NC2 could block
+ * the motors while leaving the servo alive and could also let the relay request
+ * reappear after an e-stop. V1.5.4.4 observes the NC2 contact first:
+ *   - once healthy, it is a real e-stop (global fault + power off);
+ *   - if it has never been healthy, it is reported but not used as a hidden
+ *     arming interlock (hardware NC1 remains the primary cut);
+ *   - if it was open at boot and later closes, treat that as a release and
+ *     require a fresh ARM (no auto power/motion).
+ * A missing NC2 cannot be software-invented; the diagnostic exposes the flag. */
+static void estop_policy(SafetyInputs *in, uint32_t now)
+{
+#if CHEN_FEATURE_ESTOP_INPUT
+    if (!in->estop_monitored) return;
+    if (!in->estop) {
+        if (!app.estop_configured) {
+            app.estop_configured = true;
+            if (app.estop_startup_open) {
+                app.estop_startup_open = false;
+                if (app.diag_pending) motor_diag_set(MOTOR_CAUSE_ESTOP, 0u, now);
+                safety_stop(&app.safety);
+                invalidate_requests();
+                motor_fault_clear(now);
+            }
+        }
+        return;
+    }
+    if (!app.estop_configured) {
+        app.estop_startup_open = true;
+        return;
+    }
+    if (app.safety.state != ESTOP) {
+        if (app.diag_pending) motor_diag_set(MOTOR_CAUSE_ESTOP, 0u, now);
+        safety_trip(&app.safety, FAULT_ESTOP);
+        invalidate_requests();
+        motor_fault_clear(now);
+    }
+#else
+    (void)in;
+    (void)now;
+#endif
 }
 
 static void encoder_update(uint32_t now)
@@ -456,6 +576,15 @@ static void encoder_update(uint32_t now)
  * The motor latch leaves the steering session and servo authority alive. */
 static void encoder_watch(uint32_t now)
 {
+    /* First-round open-loop bench has no encoder wires (F16). Feedback
+     * supervision is a closed-loop feature; open-loop must not be blocked by
+     * an unconnected counter simply reporting zero. Closed-loop still stops
+     * the motor on invalid/missing feedback via speed_loop_step. */
+    if (!app.speed_loop_on) {
+        app.enc_still_ms[0] = 0u;
+        app.enc_still_ms[1] = 0u;
+        return;
+    }
     if (!board_encoder_ready()) {
         app.enc_still_ms[0] = 0u;
         app.enc_still_ms[1] = 0u;
@@ -479,15 +608,34 @@ static void encoder_watch(uint32_t now)
     }
     for (unsigned wheel = 0; wheel < 2u; ++wheel) {
         if (app.enc_still_ms[wheel] != 0u && now - app.enc_still_ms[wheel] >= 1000u) {
+            if (app.diag_pending) motor_diag_set(MOTOR_CAUSE_FEEDBACK, 2u, now);
             motor_fault_set(FAULT_ENCODER);
             app.enc_still_ms[wheel] = 0u;
         }
     }
 }
 
+static void build_motor_diag(Frame *reply, uint16_t sequence,
+                             const Snapshot *snap, const SafetyInputs *in,
+                             uint32_t now);
+
 static void control_step(uint32_t now)
 {
     heartbeat(0u, now);
+
+    /* STOP/DISARM is out-of-band and must win before any acquisition that can
+     * block (ADC, SPI/IMU, key filtering). The power-stage sequence is still
+     * advanced later in this tick, preserving the normal K1/K2 order. */
+    if (app.stop_latch) {
+        taskENTER_CRITICAL();
+        app.stop_latch = false;
+        taskEXIT_CRITICAL();
+        safety_stop(&app.safety);
+        invalidate_requests();
+        motor_fault_clear(now);
+        (void)board_motor_enable(false);
+    }
+
     board_analog_refresh();
 
     Snapshot snap = app.snapshot;
@@ -543,25 +691,43 @@ static void control_step(uint32_t now)
                                           app.rpm_valid[wheel]};
     }
 
-    /* PE3 clears a latched hard fault. V1.5.2: it is no longer required to arm
-     * from STANDBY, and the e-stop is display-only (pass estop_ok=true). */
-    if (reenable_press(now)) {
-        const SafetyInputs probe = gather_inputs(now);
-        if (safety_reenable(&app.safety, true, probe.interlocks_valid, now)) {
-            motor_fault_clear(now);
-        }
-    }
+    SafetyInputs in = gather_inputs(now, &snap.battery_mv);
+    estop_policy(&in, now);
 
-    SafetyInputs in = gather_inputs(now);
+    /* A STOP that arrived while ADC/IMU was running must win before requests
+     * and before any power/output write in this tick. */
     if (app.stop_latch) {
+        taskENTER_CRITICAL();
         app.stop_latch = false;
+        taskEXIT_CRITICAL();
         safety_stop(&app.safety);
         invalidate_requests();
         motor_fault_clear(now);
+        (void)board_motor_enable(false);
     }
+
+    /* PE3 clears a latched hard fault. It is rejected while active; if NC2 has
+     * been observed healthy, PE3 cannot clear an e-stop while the contact is
+     * still open. */
+    if (reenable_press(now)) {
+        const bool estop_ok = !(in.estop_monitored && app.estop_configured && in.estop);
+        if (safety_reenable(&app.safety, estop_ok, in.interlocks_valid, now)) {
+            motor_fault_clear(now);
+            invalidate_requests();
+        }
+    }
+
     const bool active_before_step = safety_active(&app.safety);
     safety_step(&app.safety, in, now);
     if (active_before_step && !safety_active(&app.safety)) {
+        if (app.safety.state == STANDBY) {
+            /* Soft disarm/link loss keeps the power stage for the long window;
+             * hold the present servo pulse instead of continuing an old target
+             * or snapping to centre. A new explicit SERVO is still required. */
+            const uint16_t held = servo_output_us(&app.servo);
+            app.safety.servo_us = held;
+            app.safety.servo_valid = held != 0u;
+        }
         motor_fault_clear(now);
         invalidate_requests();
     }
@@ -574,6 +740,12 @@ static void control_step(uint32_t now)
     unsigned processed = 0u;
     while (processed < 8u && pop_request(&req)) {
         ++processed;
+        if (req.type == MSG_MOTOR_DIAG) {
+            Frame reply;
+            build_motor_diag(&reply, req.sequence, &snap, &in, now);
+            push_reply(req.source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &reply);
+            continue;
+        }
         if (req.epoch != app.epoch ||
             ((req.type == MSG_MOTION || req.type == MSG_SERVO) &&
              req.session != app.safety.session)) {
@@ -581,13 +753,6 @@ static void control_step(uint32_t now)
             debug_nak(&stale, req.sequence, ACK_STATE);
             push_reply(req.source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &stale);
             continue;
-        }
-        /* Saving the parameter block erases a flash sector and stalls this task
-         * for up to two seconds. Cut the outputs first: no PWM, no relay, and
-         * the sequencer reset so the next power request starts from zero. */
-        if (req.type == MSG_PARAM_SAVE) {
-            board_motor_enable(false);
-            board_power_cut_now();
         }
         Frame frame = {0};
         frame.type = req.type;
@@ -597,11 +762,33 @@ static void control_step(uint32_t now)
         Frame reply;
         debug_apply(&app.debug, (Owner)req.source, &frame, &in, now, &reply);
         push_reply(req.source == (uint8_t)OWNER_PC ? LINK_PC : LINK_BLE, &reply);
+        if (req.type == MSG_MOTION && req.length == 4u) {
+            const int16_t dl = (int16_t)protocol_u16(req.payload);
+            const int16_t dr = (int16_t)protocol_u16(req.payload + 2);
+            if (dl != 0 || dr != 0) {
+                motor_diag_begin(dl, dr, req.sequence, (Owner)req.source, now);
+                if (reply.type == MSG_NAK) {
+                    const uint8_t reason = reply.payload[0];
+                    if (req.source == (uint8_t)OWNER_BLE &&
+                        reason == (uint8_t)ACK_DENIED) {
+                        motor_diag_set(MOTOR_CAUSE_BLE_ISOLATED, reason, now);
+                    } else {
+                        motor_diag_set(MOTOR_CAUSE_REJECTED, reason, now);
+                    }
+                }
+            }
+        }
         safety_step(&app.safety, in, now);
     }
     if (!active_before_requests && safety_active(&app.safety)) {
         motor_fault_clear(now);       /* fresh ARM: clear local latch */
+        motor_diag_clear();           /* first cause belongs to the previous session */
     } else if (active_before_requests && !safety_active(&app.safety)) {
+        if (app.safety.state == STANDBY) {
+            const uint16_t held = servo_output_us(&app.servo);
+            app.safety.servo_us = held;
+            app.safety.servo_valid = held != 0u;
+        }
         motor_fault_clear(now);
         invalidate_requests();
     }
@@ -620,20 +807,18 @@ static void control_step(uint32_t now)
     servo_step(&app.servo);
     const uint16_t pulse = servo_output_us(&app.servo);
 
-    /* Motor drive. The final gate is re-evaluated after power/relay updates;
-     * invalid supply, an open monitored e-stop, a local motor latch or a
-     * failed driver forces STBY low before the command is cleared. */
-    if (safety_active(&app.safety) && app.motor_faults == 0u &&
-        (app.safety.left != 0 || app.safety.right != 0) &&
-        (!in.voltage_valid || !in.power_ok ||
-         (in.estop_monitored && in.estop))) {
-        /* Latch rather than silently resuming the old motion when the
-         * supply/e-stop condition clears. STOP/ARM is required. */
-        motor_fault_set(FAULT_STALL);
+    /* Motor drive. Supply/e-stop are direct per-tick permits here; only a
+     * genuine driver/encoder failure is latched. Invalid voltage clears the
+     * target so a returning ADC sample cannot resurrect an old command. */
+    if (safety_active(&app.safety) && !in.voltage_valid) {
+        app.safety.left = 0;
+        app.safety.right = 0;
+        app.safety.motion_timeout_armed = false;
     }
-    bool motor_permit = chassis_motor_permit(armed, power_closed, in.voltage_valid,
-                                             in.power_ok, in.estop_monitored, in.estop,
-                                             app.motor_faults != 0u);
+    bool motor_permit = chassis_motor_permit(
+        armed, power_closed, in.voltage_valid, in.power_ok,
+        in.estop_monitored && app.estop_configured, in.estop,
+        app.motor_faults != 0u);
     int16_t target_left = motor_permit ? app.safety.left : 0;
     int16_t target_right = motor_permit ? app.safety.right : 0;
     const int16_t requested_left = target_left;
@@ -646,6 +831,7 @@ static void control_step(uint32_t now)
     if (app.speed_loop_on &&
         ((requested_left != 0 && speed_loop_invalid(&app.speed[0])) ||
          (requested_right != 0 && speed_loop_invalid(&app.speed[1])))) {
+        if (app.diag_pending) motor_diag_set(MOTOR_CAUSE_FEEDBACK, 3u, now);
         motor_fault_set(FAULT_ENCODER);
         motor_permit = false;
     }
@@ -659,12 +845,22 @@ static void control_step(uint32_t now)
     (void)chassis_set_wheels_at(&app.chassis, target_left, target_right,
                                 motor_permit, now);
     if (chassis_stall_tripped(&app.chassis)) {
+        if (app.diag_pending) motor_diag_set(MOTOR_CAUSE_OUTPUT_BUDGET, 0u, now);
         motor_fault_set(FAULT_STALL);
     }
     encoder_watch(now);
 
     /* Power stage: the request comes from the safety machine, never from a
      * command frame. */
+    if (app.stop_latch) {
+        taskENTER_CRITICAL();
+        app.stop_latch = false;
+        taskEXIT_CRITICAL();
+        safety_stop(&app.safety);
+        invalidate_requests();
+        motor_fault_clear(now);
+        (void)board_motor_enable(false);
+    }
     const bool want_power = safety_want_power(&app.safety);
     if (app.devices.power != NULL) {
         if (app.devices.power(app.devices.context, want_power) != DEV_OK && want_power) {
@@ -672,9 +868,20 @@ static void control_step(uint32_t now)
         }
     }
     const bool power_ready = board_power_ready();
+    if (app.stop_latch) {
+        taskENTER_CRITICAL();
+        app.stop_latch = false;
+        taskEXIT_CRITICAL();
+        safety_stop(&app.safety);
+        invalidate_requests();
+        motor_fault_clear(now);
+        (void)board_motor_enable(false);
+    }
+    const bool final_armed = safety_active(&app.safety) && CHEN_REAL_OUTPUTS;
     const bool final_permit = chassis_motor_permit(
-        armed, power_ready, in.voltage_valid, in.power_ok, in.estop_monitored,
-        in.estop, app.motor_faults != 0u);
+        final_armed, power_ready, in.voltage_valid, in.power_ok,
+        in.estop_monitored && app.estop_configured, in.estop,
+        app.motor_faults != 0u);
     int16_t left = final_permit ? chassis_wheel(&app.chassis, 0u) : 0;
     int16_t right = final_permit ? chassis_wheel(&app.chassis, 1u) : 0;
     bool motor_output_ok = false;
@@ -691,6 +898,7 @@ static void control_step(uint32_t now)
                 (void)app.devices.motor(app.devices.context, 0, 0);
             }
             motor_fault_set(FAULT_STALL);
+            if (app.diag_pending) motor_diag_set(MOTOR_CAUSE_DRIVER_FAIL, 0u, now);
             left = 0;
             right = 0;
         }
@@ -702,6 +910,30 @@ static void control_step(uint32_t now)
         }
         left = 0;
         right = 0;
+    }
+    if (motor_output_ok && (left != 0 || right != 0)) {
+        motor_diag_output_ok(now);
+    } else if (app.diag_pending && !app.diag_valid) {
+        if (!safety_active(&app.safety)) {
+            motor_diag_set(MOTOR_CAUSE_NOT_ARMED, 0u, now);
+        } else if (!in.voltage_valid) {
+            motor_diag_set(MOTOR_CAUSE_VOLTAGE_INVALID, 0u, now);
+        } else if (!in.power_ok) {
+            motor_diag_set(MOTOR_CAUSE_VOLTAGE_RANGE, 0u, now);
+        } else if ((app.motor_faults & FAULT_ENCODER) != 0u) {
+            motor_diag_set(MOTOR_CAUSE_FEEDBACK, 1u, now);
+        } else if ((app.motor_faults & FAULT_STALL) != 0u) {
+            motor_diag_set(MOTOR_CAUSE_MOTOR_LATCH, 1u, now);
+        } else if (!power_ready) {
+            motor_diag_set(MOTOR_CAUSE_POWER_WAIT, 0u, now);
+        } else if (!board_pwm_ready()) {
+            motor_diag_set(MOTOR_CAUSE_PWM_NOT_READY, 0u, now);
+        } else if (left == 0 && right == 0 &&
+                   app.safety.left == 0 && app.safety.right == 0) {
+            motor_diag_set(MOTOR_CAUSE_MOTION_TIMEOUT, 0u, now);
+        } else if (!motor_output_ok) {
+            motor_diag_set(MOTOR_CAUSE_DRIVER_FAIL, 0u, now);
+        }
     }
     if (app.devices.servo != NULL && CHEN_REAL_OUTPUTS) {
         (void)app.devices.servo(app.devices.context, pulse);
@@ -775,6 +1007,14 @@ void app_test_frame(Owner source, const Frame *request)
 {
     on_frame((void *)(uintptr_t)source, request);
 }
+void app_test_motor_diag(Frame *reply)
+{
+    Snapshot s;
+    app_snapshot(&s);
+    const uint32_t now = HAL_GetTick();
+    SafetyInputs in = gather_inputs(now, &s.battery_mv);
+    build_motor_diag(reply, 0u, &s, &in, now);
+}
 #endif
 
 /* -------------------------------------------------------------------- tasks */
@@ -794,11 +1034,11 @@ static void control_task(void *argument)
          * inside its own window (V1.5.0 §7.1). */
         const uint32_t now = HAL_GetTick();
         uint8_t mask = 0u;
-        if (now - app.beat[0] < CHEN_HEALTH_CONTROL_MS) mask |= SNAP_HEALTH_CONTROL;
-        if (now - app.beat[1] < CHEN_HEALTH_COMM_MS) mask |= SNAP_HEALTH_COMM;
-        if (now - app.beat[2] < CHEN_HEALTH_HMI_MS) mask |= SNAP_HEALTH_HMI;
-        if (now - app.beat[3] < CHEN_HEALTH_TELEMETRY_MS) mask |= SNAP_HEALTH_TELEMETRY;
-        if (now - app.beat[4] < CHEN_HEALTH_DIAG_MS) mask |= SNAP_HEALTH_DIAG;
+        if (app.beat_seen[0] && now - app.beat[0] < CHEN_HEALTH_CONTROL_MS) mask |= SNAP_HEALTH_CONTROL;
+        if (app.beat_seen[1] && now - app.beat[1] < CHEN_HEALTH_COMM_MS) mask |= SNAP_HEALTH_COMM;
+        if (app.beat_seen[2] && now - app.beat[2] < CHEN_HEALTH_HMI_MS) mask |= SNAP_HEALTH_HMI;
+        if (app.beat_seen[3] && now - app.beat[3] < CHEN_HEALTH_TELEMETRY_MS) mask |= SNAP_HEALTH_TELEMETRY;
+        if (app.beat_seen[4] && now - app.beat[4] < CHEN_HEALTH_DIAG_MS) mask |= SNAP_HEALTH_DIAG;
         app.health_mask = mask;
         if (mask == HEALTH_ALL) {
             board_iwdg_feed();
@@ -874,6 +1114,96 @@ static void fill_hmi(HmiSnapshot *out)
     out->fields[HMI_RESET_CAUSE] = value_of((int32_t)snap.reset_cause, true);
 }
 
+/* V1.5.4.4 minimal read-only first-cause snapshot. This is the only added
+ * command; it does not refresh motion, clear a latch, or alter STATUS/VERSION. */
+static void build_motor_diag(Frame *reply, uint16_t sequence,
+                             const Snapshot *snap, const SafetyInputs *in,
+                             uint32_t now)
+{
+    BoardMotorState motor;
+    memset(&motor, 0, sizeof(motor));
+    board_motor_get_state(&motor);
+    const uint8_t power_stage = board_power_ready() ? 2u :
+                                (board_power_closed() ? 1u : 0u);
+
+    const bool armed = safety_active(&app.safety) && CHEN_REAL_OUTPUTS;
+    const bool gate_now = chassis_motor_permit(
+        armed, board_power_ready(), in->voltage_valid, in->power_ok,
+        in->estop_monitored && app.estop_configured, in->estop,
+        app.motor_faults != 0u);
+    uint8_t flags1 = 0u;
+    if (armed) flags1 |= 0x01u;
+    if (motor.enabled) flags1 |= 0x02u;
+    if (board_pwm_ready()) flags1 |= 0x04u;
+    if (in->estop_monitored) flags1 |= 0x08u;
+    if (in->estop) flags1 |= 0x10u;
+    if (app.estop_configured) flags1 |= 0x20u;
+    if (app.speed_loop_on) flags1 |= 0x40u;
+    if (board_encoder_ready()) flags1 |= 0x80u;
+
+    uint8_t feedback = 0u;
+    if (app.rpm_valid[0]) feedback |= 0x01u;
+    if (app.rpm_valid[1]) feedback |= 0x02u;
+    if (app.speed_loop_on) feedback |= 0x04u;
+
+    uint8_t flags2 = 0u;
+    if (gate_now) flags2 |= 0x01u;
+    if (board_power_ready()) flags2 |= 0x02u;
+    if (chassis_stall_tripped(&app.chassis)) flags2 |= 0x04u;
+    if (app.diag_valid) flags2 |= 0x08u;
+    if (app.diag_pending) flags2 |= 0x10u;
+
+    uint16_t age = 0xFFFFu;
+    if (snap->battery_mv.valid && snap->battery_mv.time_ms <= now) {
+        const uint32_t delta = now - snap->battery_mv.time_ms;
+        age = delta > 0xFFFFu ? 0xFFFFu : (uint16_t)delta;
+    }
+
+    memset(reply, 0, sizeof(*reply));
+    reply->type = MSG_MOTOR_DIAG_REPLY;
+    reply->sequence = sequence;
+    reply->length = (uint8_t)MOTOR_DIAG_BYTES;
+    uint8_t *p = reply->payload;
+    p[0] = MOTOR_DIAG_VERSION;
+    p[1] = (uint8_t)CHEN_PROFILE;
+    p[2] = (uint8_t)app.safety.state;
+    p[3] = (uint8_t)app.safety.owner;
+    protocol_put_u32(p + 4, app.safety.faults);
+    p[8] = app.diag_cause;
+    p[9] = app.diag_detail;
+    p[10] = app.diag_wheel;
+    p[11] = app.diag_owner;
+    protocol_put_u16(p + 12, app.diag_seq);
+    protocol_put_u32(p + 14, app.diag_ms);
+    protocol_put_u16(p + 18, (uint16_t)app.diag_left_req);
+    protocol_put_u16(p + 20, (uint16_t)app.diag_right_req);
+    protocol_put_u16(p + 22, (uint16_t)app.safety.left);
+    protocol_put_u16(p + 24, (uint16_t)app.safety.right);
+    protocol_put_u16(p + 26, (uint16_t)snap->left_out);
+    protocol_put_u16(p + 28, (uint16_t)snap->right_out);
+    protocol_put_u16(p + 30, motor.left_ccr);
+    protocol_put_u16(p + 32, motor.right_ccr);
+    p[34] = (uint8_t)(int8_t)motor.left_dir;
+    p[35] = (uint8_t)(int8_t)motor.right_dir;
+    p[36] = power_stage;
+    p[37] = (uint8_t)(safety_want_power(&app.safety) ? 1u : 0u);
+    p[38] = (uint8_t)(in->voltage_valid ? 1u : 0u);
+    p[39] = (uint8_t)(in->power_ok ? 1u : 0u);
+    protocol_put_u16(p + 40, snap->battery_mv.valid ?
+                          (snap->battery_mv.value < 0 ? 0u :
+                           (snap->battery_mv.value > 0xFFFF ? 0xFFFFu :
+                            (uint16_t)snap->battery_mv.value)) : 0u);
+    protocol_put_u16(p + 42, age);
+    p[44] = flags1;
+    p[45] = feedback;
+    protocol_put_u16(p + 46, (uint16_t)(int16_t)app.rpm[0]);
+    protocol_put_u16(p + 48, (uint16_t)(int16_t)app.rpm[1]);
+    p[50] = flags2;
+    protocol_put_u32(p + 52, app.safety.session);
+    protocol_put_u32(p + 56, now / 1000u);
+    protocol_put_u32(p + 60, CHEN_FW_VERSION_CODE);
+}
+
 static bool panel_blit(void *context, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                        const uint8_t *pixels)
 {
@@ -887,20 +1217,17 @@ static void local_action(Key key)
 {
     if (app.hmi.page == HMI_PAGE_MOTOR) {
         if (key == KEY_CENTER) {
-            if (app.safety.owner == OWNER_LOCAL) {
-                (void)push_request((uint8_t)OWNER_LOCAL, MSG_STOP, 0u, NULL, 0u);
+            if (app.safety.owner != OWNER_NONE) {
+                /* Local STOP is out-of-band and must work even when the
+                 * request ring is full or another owner holds the session. */
+                app_request_stop();
             } else {
                 (void)push_request((uint8_t)OWNER_LOCAL, MSG_ARM, 0u, NULL, 0u);
             }
-        } else if (key == KEY_UP || key == KEY_DOWN) {
-            const int16_t step = (int16_t)(key == KEY_UP ? BOARD_LOCAL_JOG_PERMILLE
-                                                         : -BOARD_LOCAL_JOG_PERMILLE);
-            uint8_t payload[4];
-            ++app.local_seq;
-            protocol_put_u16(payload, (uint16_t)step);
-            protocol_put_u16(payload + 2, (uint16_t)step);
-            (void)push_request((uint8_t)OWNER_LOCAL, MSG_MOTION, app.local_seq, payload, 4u);
         }
+        /* Up/down on the motor page are navigation/browse keys only. The
+         * implicit ±300‰ jog was removed; motor motion requires the wired
+         * debug entry and an explicit session/intent. */
     } else if (app.hmi.page == HMI_PAGE_SERVO) {
         int32_t pulse = (int32_t)app.local_pulse;
         if (key == KEY_UP) pulse += BOARD_LOCAL_SERVO_STEP_US;
@@ -1116,5 +1443,6 @@ void app_start(void)
     /* Started only once the scheduler is about to run, so the start-up path is
      * not racing the watchdog. */
     board_iwdg_start(CHEN_IWDG_TIMEOUT_MS);
+    if (!board_iwdg_running()) board_fatal();
 #endif
 }

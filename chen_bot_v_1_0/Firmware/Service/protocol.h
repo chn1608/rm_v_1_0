@@ -39,6 +39,7 @@ enum {
     MSG_FAULTS = 0x0C,
     MSG_PARAM_SAVE = 0x0D,      /* V1.5.0: persist the parameter block */
     MSG_IMU = 0x0E,             /* V1.5.0: raw BMI088 counts */
+    MSG_MOTOR_DIAG = 0x0F,      /* V1.5.4.4: read-only motor first-cause query */
 
     MSG_STATUS_REPLY = 0x82,
     MSG_PARAM_REPLY = 0x83,
@@ -47,8 +48,33 @@ enum {
     MSG_VERSION_REPLY = 0x8B,
     MSG_FAULTS_REPLY = 0x8C,
     MSG_IMU_REPLY = 0x8E,
+    MSG_MOTOR_DIAG_REPLY = 0x8F,
     MSG_ACK = 0x90,
     MSG_NAK = 0x91
+};
+
+/* V1.5.4.4 additive read-only motor diagnostics. The reply layout is fixed
+ * little-endian; it is intentionally separate from the frozen STATUS 48 B and
+ * VERSION 12 B frames. */
+#define MOTOR_DIAG_BYTES 64u
+#define MOTOR_DIAG_VERSION 1u
+enum {
+    MOTOR_CAUSE_NONE = 0,
+    MOTOR_CAUSE_OK = 1,
+    MOTOR_CAUSE_NOT_ARMED = 2,
+    MOTOR_CAUSE_OWNER = 3,
+    MOTOR_CAUSE_REJECTED = 4,
+    MOTOR_CAUSE_POWER_WAIT = 5,
+    MOTOR_CAUSE_VOLTAGE_INVALID = 6,
+    MOTOR_CAUSE_VOLTAGE_RANGE = 7,
+    MOTOR_CAUSE_ESTOP = 8,
+    MOTOR_CAUSE_MOTOR_LATCH = 9,
+    MOTOR_CAUSE_PWM_NOT_READY = 10,
+    MOTOR_CAUSE_DRIVER_FAIL = 11,
+    MOTOR_CAUSE_FEEDBACK = 12,
+    MOTOR_CAUSE_MOTION_TIMEOUT = 13,
+    MOTOR_CAUSE_BLE_ISOLATED = 14,
+    MOTOR_CAUSE_OUTPUT_BUDGET = 15
 };
 
 typedef struct {

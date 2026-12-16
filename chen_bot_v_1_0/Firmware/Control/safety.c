@@ -95,11 +95,14 @@ void safety_disarm(Safety *s)
 
 bool safety_reenable(Safety *s, bool estop_ok, bool interlocks_ok, uint32_t now)
 {
-    if (s->state == BOOT) return false;
+    /* PE3 is a maintenance/hard-fault clear, not a second stop button. It may
+     * be pressed while idle, or to clear a latched hard fault/e-stop, but an
+     * active session must be stopped normally so no queued/old motion target
+     * can survive into a new session. */
+    if (s->state == BOOT || s->state == SELF_TEST ||
+        s->state == LOCAL_ACTIVE || s->state == REMOTE_ACTIVE) return false;
     if (!estop_ok || !interlocks_ok) return false;
-    /* The physical button is the only way out of a latched hard fault. It
-     * clears the hard bits and returns to STANDBY. V1.5.2 no longer requires
-     * the confirmation to arm; PE3 is now a hard-fault clear. */
+    disarm_motion(s, false);
     s->faults &= ~(uint32_t)FAULT_HARD_MASK;
     s->state = STANDBY;
     s->reenable_ok = true;
@@ -215,11 +218,10 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     if (in.reported_faults != 0u) return false;
     /* V1.5.2: PE2 is display-only; arming no longer requires PE3. */
     if ((s->faults & (uint32_t)FAULT_HARD_MASK) != 0u) return false;
-#if CHEN_PROFILE == CHEN_RUN
-    /* The vehicle build refuses to arm on an unknown supply: a missing ADC
-     * reading is not the same as a good one. */
+    /* Every profile that can really energise the outputs refuses to arm on an
+     * unknown supply: a missing ADC reading is not the same as a good one.
+     * The SIM profile never reaches this block (CHEN_REAL_OUTPUTS == 0). */
     if (!in.voltage_valid || !in.power_ok) return false;
-#endif
     if (owner == OWNER_LOCAL && !local_ack) return false;
     if (owner == OWNER_BLE && !in.ble_link) return false;
     if (owner == OWNER_PC && !in.pc_link) return false;
@@ -233,6 +235,8 @@ bool safety_arm(Safety *s, SafetyInputs in, Owner owner, bool local_ack, uint32_
     ++s->session;
     s->owner = owner;
     s->state = owner == OWNER_LOCAL ? LOCAL_ACTIVE : REMOTE_ACTIVE;
+    s->left = 0;
+    s->right = 0;
     s->last_motion_ms = now;
     s->last_arm_ms = now;
     s->have_seq = false;
@@ -263,8 +267,12 @@ bool safety_motion(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
     safety_step(s, in, now);
     if (!authority_ok(s, owner, session)) return false;
     /* Local motor faults keep the owner/session alive for steering, but a new
-     * motion must not bypass the latched motor stop. STOP/DISARM re-arms. */
-    if ((s->faults & (uint32_t)(FAULT_STALL | FAULT_ENCODER)) != 0u) return false;
+     * non-zero motion must not bypass the latched motor stop. A (0,0) request is
+     * always accepted so a client/heartbeat can stop cleanly without being
+     * pushed into a NAK/retry loop; it never clears the fault. */
+    const bool zero_target = left == 0 && right == 0;
+    if (!zero_target &&
+        (s->faults & (uint32_t)(FAULT_STALL | FAULT_ENCODER)) != 0u) return false;
     if (left < -1000 || left > 1000 || right < -1000 || right > 1000) return false;
     /* Sequence must strictly advance: replays and duplicates are dropped, and
      * wraparound is handled by comparing half-range. */
@@ -276,7 +284,7 @@ bool safety_motion(Safety *s, SafetyInputs in, Owner owner, uint32_t session,
     s->have_seq = true;
     s->motion_permitted = true;
     s->last_motion_ms = now;
-    s->motion_timeout_armed = (left != 0 || right != 0);
+    s->motion_timeout_armed = !zero_target;
     return true;
 }
 
