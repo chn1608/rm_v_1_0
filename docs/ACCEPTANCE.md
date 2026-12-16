@@ -1,5 +1,10 @@
 # 中期考核验收清单 V1.5.3 / V1.5.3M1 / Android M1a
 
+> ## 最终状态（2026-12-16 15:08）：V1.5.4.4 永久废除；开发暂停；V1.5.3 已恢复并现场确认功能回归
+>
+> V1.5.4.4 首次上机启动失败（F18），BOOT0 恢复并重烧 V1.5.3 后全部功能回归（F19）；**芯片未损坏，事故为启动路径软件缺陷**。V1.5.4.4 版本号永久废除，全部“待验证/候选”条目作废；以下 V1.5.4.4 增补为历史记录。  
+> 事故路径与教训：[`V1.5.4.4_INCIDENT_REPORT.md`](V1.5.4.4_INCIDENT_REPORT.md)；恢复卡：[`V1.5.3_RECOVERY_CARD.md`](V1.5.3_RECOVERY_CARD.md)；现行状态：[`CURRENT_STATE.md`](CURRENT_STATE.md)。
+
 > **V1.5.4.4 增补（2026-12-16）**：V1.5.4.4 是软件候选，不是实物验收；F13（V1.5.4.3 电机不动）在新候选上仍**未知**，F14/F16/F17 只分别证明手动空转、未接编码器照片和成功工程继电器听觉/舵机动作。  
 > 已执行：host（含 APP fake BSP）、ARM 三 profile、Keil RUN 0/0、PC 40、Android 5 向量+BLE、PC 调试入口 8 项通过。**未执行**：V1.5.4.4 烧录/上电、VERSION/LCD、K1 后 VM、PWM/STBY/方向、电机实际转动/停止、NC1/NC2 实测、编码器/闭环、双轮/带载/温升、Android 真机 BLE 电机。  
 > 首轮只批准单轮开环、无编码器、PC 有线、默认 ≤300‰、短时限流和硬件 STOP；BLE 电机/双轮/带载/闭环/长测不批准。工程入口为 ARM MDK（`MDK-ARM\chen_bot_v_1_0.uvprojx`）；`CreateHexFile=0`，不提供 HEX。详见 [`V1.5.4.4_FIELD_EVIDENCE.md`](V1.5.4.4_FIELD_EVIDENCE.md)、[`V1.5.4.4_RELEASE_MANIFEST.md`](V1.5.4.4_RELEASE_MANIFEST.md)、[`V1.5.4.4_KEIL_MDK_ENTRY.md`](V1.5.4.4_KEIL_MDK_ENTRY.md)。

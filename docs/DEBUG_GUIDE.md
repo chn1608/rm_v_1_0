@@ -1,5 +1,12 @@
 # 构建、烧录与调试指南 V1.5.3 / V1.5.3M1 / Android M1a（PC + Android 维护）
 
+> ## 最终状态（2026-12-16 15:08）：V1.5.4.4 永久废除；禁止构建/烧录 V1.5.4.4
+>
+> 本次 V1.5.4.4 首次上机启动失败（F18），经 BOOT0 进入系统 Bootloader 擦除并重烧 **V1.5.3 成功固件**后全部功能回归（F19）。  
+> **V1.5.4.4 版本号永久废除；开发暂停。** 下方 V1.5.4.4 构建/烧录说明全部废止，**不得执行**。  
+> 以后台/板卡恢复请只用 [`V1.5.3_RECOVERY_CARD.md`](V1.5.3_RECOVERY_CARD.md)；事故路径见 [`V1.5.4.4_INCIDENT_REPORT.md`](V1.5.4.4_INCIDENT_REPORT.md)。  
+> 注意：BOOT0/P14 短接 + MCU RESET 是本次实测有效的系统 Bootloader 恢复路径；正常启动必须断开 BOOT0。
+
 > **V1.5.4.4 增补（2026-12-16）**：原地在 V1.5.4.3 工作树增量构建，版本 `1.5.4.4`（VERSION 仍 1/5/4，LCD/Keil 工程/清单完整四段）。**工程入口统一为 ARM MDK；不提供 HEX**，`CreateHexFile=0`；详见 [`V1.5.4.4_KEIL_MDK_ENTRY.md`](V1.5.4.4_KEIL_MDK_ENTRY.md)。  
 > 工程入口：`C:\Users\33515\Desktop\rm_v_1_0_v1.5.4.3_clean\chen_bot_v_1_0\MDK-ARM\chen_bot_v_1_0.uvprojx`（Target `CHEN_BOT`，RUN）。  
 > 构建：`cd chen_bot_v_1_0` → `python Tools\build.py host`、`python Tools\build.py arm --profile all` → Keil RUN：`UV4.exe -r MDK-ARM\chen_bot_v_1_0.uvprojx -j0`，然后用 Keil Download 下载 AXF。  
