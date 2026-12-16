@@ -802,30 +802,21 @@ void board_iwdg_start(uint32_t timeout_ms)
     if (timeout_ms == 0u) timeout_ms = 1u;
     if (timeout_ms > 4095u) timeout_ms = 4095u;
 
-    /* The IWDG runs from the LSI. On the H7 the oscillator is not started for
-     * us, so enable it and wait for the ready flag with a bounded loop. */
-    RCC->CSR |= RCC_CSR_LSION;
-    uint32_t guard = 100000u;
-    while ((RCC->CSR & RCC_CSR_LSIRDY) == 0u) {
-        if (--guard == 0u) { iwdg_running = false; return; }
-    }
-
-    /* LSI ~32 kHz, /32 prescaler -> 1 kHz -> 1 ms per reload tick. */
+    /* Follow the ST HAL IWDG start sequence: starting IWDG turns LSI on
+     * automatically. Do not wait for LSIRDY *before* starting IWDG and do not
+     * make a register-update poll into a boot-fatal condition; V1.5.4.4's first
+     * field build hung in board_fatal() because the old custom order returned
+     * with iwdg_running=false. If the update flag is slow, start the counter
+     * anyway (same fallback as the successful baseline), then reload it. */
+    IWDG1->KR = 0xCCCCu;         /* start; LSI starts automatically */
     IWDG1->KR = 0x5555u;         /* unlock PR/RLR */
     IWDG1->PR = 3u;              /* /32 */
     IWDG1->RLR = timeout_ms;
-    guard = 100000u;
-    bool updated = true;
+    uint32_t guard = 2000000u;
     while ((IWDG1->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) {
-        if (--guard == 0u) { updated = false; break; }
-    }
-    if (!updated) {
-        /* Do not claim a watchdog is running with an unapplied timeout. */
-        iwdg_running = false;
-        return;
+        if (--guard == 0u) break;
     }
     IWDG1->KR = 0xAAAAu;         /* load the counter */
-    IWDG1->KR = 0xCCCCu;         /* start; cannot be stopped from software */
     iwdg_running = true;
 }
 

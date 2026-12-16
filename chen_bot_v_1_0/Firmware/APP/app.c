@@ -472,7 +472,11 @@ static bool reenable_press(uint32_t now)
 static SafetyInputs gather_inputs(uint32_t now, const Reading *battery)
 {
     SafetyInputs in = {0};
-    in.interlocks_valid = true;
+    /* If the independent watchdog could not be started, keep telemetry/LCD
+     * alive for diagnosis but refuse to arm/drive. Do not call board_fatal()
+     * before the scheduler: the first field build did that and produced a
+     * completely silent board. */
+    in.interlocks_valid = board_iwdg_running() || !CHEN_FEATURE_IWDG;
 
     /* BLE liveness: transport ready plus a recent application frame. The LINK
      * pin is reported as a diagnostic only, because its polarity is confirmed
@@ -1454,6 +1458,5 @@ void app_start(void)
     /* Started only once the scheduler is about to run, so the start-up path is
      * not racing the watchdog. */
     board_iwdg_start(CHEN_IWDG_TIMEOUT_MS);
-    if (!board_iwdg_running()) board_fatal();
 #endif
 }
